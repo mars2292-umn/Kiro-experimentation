@@ -134,7 +134,10 @@ instance (a b : Nat) : Decidable (Unread a b) := by unfold Unread; infer_instanc
 
 /-- What `decode32_static` answers for the halfwords `a`, `b` at `pc`
 (until 2026-12-21 `none` for a 32-bit conditional branch, which this file
-did not state; since then the branch to its target, `off21`). The
+did not state; since then the branch to its target, `off21`). Since the
+audit of 2026-12-20 a load of the PC from the stack is a return only in
+the post-indexed form (bits 11..8 of the second halfword 1011); until
+then every `F85D Fxxx` was. The
 answer `spUnread` (2026-11-27) is for an instruction of a class that can
 write SP (`Unread`) that no earlier case read a stack-pointer change
 from, and for `mrs` to SP: the Link_Checker refuses the function. Since
@@ -156,7 +159,7 @@ def D32 (a b pc : Nat) : Option AEff :=
   else if a = 0xF84D ∧ b / 256 % 8 = 5 then
     (if b % 4 = 0 then some (.spDown (b % 256)) else some .spUnread)
   else if a = 0xE96D then some (.spDown (4 * (b % 256)))
-  else if a = 0xF85D ∧ b / 4096 = 15 then some .ret
+  else if a = 0xF85D ∧ b / 4096 = 15 ∧ b / 256 % 16 = 11 then some .ret
   else if a = 0xF85D ∧ b / 256 % 16 = 11 then
     (if b % 4 = 0 then some (.spUp (b % 256)) else some .spUnread)
   else if b / 32768 % 2 = 0 ∧

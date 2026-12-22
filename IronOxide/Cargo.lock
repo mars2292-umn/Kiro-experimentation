@@ -808,6 +808,7 @@ dependencies = [
 name = "rsk-confcheck"
 version = "0.0.0"
 dependencies = [
+ "rsk-digest",
  "rsk-elf",
  "serde_json",
  "verus_builtin",
@@ -881,6 +882,7 @@ dependencies = [
 name = "rsk-link"
 version = "0.0.0"
 dependencies = [
+ "rsk-digest",
  "rsk-elf",
  "serde_json",
  "verus_builtin",

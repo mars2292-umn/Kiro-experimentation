@@ -42,6 +42,9 @@ pub struct Result_ {
     pub regions: Vec<stack::RegionBound>,
     pub violations: Vec<Violation>,
     pub notes: Vec<String>,
+    /// The binary hash (R33.3) of the binary the bounds were computed
+    /// from: `sha256:` over `Elf::hash_input` (audit of 2026-12-20, low).
+    pub binary: String,
 }
 
 impl Result_ {
@@ -70,6 +73,11 @@ impl Result_ {
             .collect();
         let v = serde_json::json!({
             "schema": "rsk-stack-bounds/1",
+            // The binary these bounds are of (audit of 2026-12-20, low):
+            // the Config_Checker compares it with the hash of the binary
+            // it is given, so that the bounds of one binary are not
+            // accepted for another.
+            "binary": self.binary,
             "functions": functions,
             "tasks": tasks,
             "regions": regions,
@@ -162,6 +170,7 @@ pub fn check_probed(elf_bytes: &[u8], model_text: &str, fetch_probes: &[String])
     }
     let model = stack::ModelInputs::parse(model_text)?;
     let mut out = Result_::default();
+    out.binary = rsk_digest::sha256_hex(&elf.hash_input().map_err(|e| format!("binary: {e}"))?);
     let mut g = graph::CallGraph::build(&elf)?;
     for path in fetch_probes {
         let i = g.declare_fetch_probe(path)?;

@@ -120,6 +120,42 @@ pub struct Linter<'a> {
     /// Application code of this file names one of the Kernel's two loop
     /// functions otherwise than by a call through a path (`kernel_names`).
     own_idle: bool,
+    /// The types this file defines that hold an interior-mutable type,
+    /// directly or through another of them (`interior_types`).
+    interior: Vec<String>,
+}
+
+/// The names an interior-mutable type is known by (PR-05).
+const INTERIOR: [&str; 5] = ["Cell", "RefCell", "UnsafeCell", "OnceCell", "ResourceCell"];
+
+/// Whether the text of a type names an interior-mutable type, or one of `more`.
+fn names_interior(ty: &str, more: &[String]) -> bool {
+    ty.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| INTERIOR.contains(&w) || w.contains("Atomic") || more.iter().any(|m| m == w))
+}
+
+/// The type definitions of a file: (name, the text of what it holds).
+#[derive(Default)]
+struct TypeDefs {
+    found: Vec<(String, String)>,
+}
+
+impl<'ast> Visit<'ast> for TypeDefs {
+    fn visit_item_struct(&mut self, i: &'ast syn::ItemStruct) {
+        self.found.push((i.ident.to_string(), i.fields.to_token_stream().to_string()));
+        visit::visit_item_struct(self, i);
+    }
+    fn visit_item_enum(&mut self, i: &'ast syn::ItemEnum) {
+        self.found.push((i.ident.to_string(), i.variants.to_token_stream().to_string()));
+        visit::visit_item_enum(self, i);
+    }
+    fn visit_item_union(&mut self, i: &'ast syn::ItemUnion) {
+        self.found.push((i.ident.to_string(), i.fields.to_token_stream().to_string()));
+        visit::visit_item_union(self, i);
+    }
+    fn visit_item_type(&mut self, i: &'ast syn::ItemType) {
+        self.found.push((i.ident.to_string(), i.ty.to_token_stream().to_string()));
+        visit::visit_item_type(self, i);
+    }
 }
 
 fn line_of<T: Spanned>(t: &T) -> usize {
@@ -609,7 +645,7 @@ impl syn::parse::Parse for Bound {
 
 impl<'a> Linter<'a> {
     pub fn new(file: &str, scope: Scope, items: &'a [CoreItem]) -> Linter<'a> {
-        Linter { file: file.to_string(), scope, items, fns: Vec::new(), findings: Vec::new(), loops: Vec::new(), own_idle: false }
+        Linter { file: file.to_string(), scope, items, fns: Vec::new(), findings: Vec::new(), loops: Vec::new(), own_idle: false, interior: Vec::new() }
     }
 
     pub fn run(&mut self, file: &syn::File) {
@@ -623,6 +659,7 @@ impl<'a> Linter<'a> {
         }
         if matches!(self.scope, Scope::Application) {
             self.kernel_names(file.to_token_stream());
+            self.interior_types(file);
         }
         for item in &file.items {
             self.visit_item(item);
@@ -646,6 +683,31 @@ impl<'a> Linter<'a> {
                     self.err("R17.5", id.span().start().line, "`generated`: a constructor of the Generator's (an EasyDMA channel or a handle of generated code) named in Partition code; a Task names a channel by a constant of `rsk_target::DMA`".to_string());
                 }
                 _ => {}
+            }
+        }
+    }
+
+    /// PR-05 (audit of 2026-12-20, low): the structs, enums, unions and
+    /// type aliases of this file that hold an interior-mutable type, by
+    /// its name or through another such type of the file. Until then the
+    /// check read the text of a static's type only, and `static X: S` with
+    /// `struct S { v: AtomicU32 }` passed. Not covered: a type defined in
+    /// another file (its name says nothing here); an atomic is named in no
+    /// Application code at all (PR-21), and the other interior-mutable
+    /// types are not `Sync`, so a static of such a type needs an `unsafe
+    /// impl`.
+    fn interior_types(&mut self, file: &syn::File) {
+        let mut defs = TypeDefs::default();
+        defs.visit_file(file);
+        loop {
+            let before = self.interior.len();
+            for (name, text) in &defs.found {
+                if !self.interior.contains(name) && names_interior(text, &self.interior) {
+                    self.interior.push(name.clone());
+                }
+            }
+            if self.interior.len() == before {
+                break;
             }
         }
     }
@@ -808,6 +870,12 @@ impl<'a> Linter<'a> {
     }
 
     fn core_path(&mut self, line: usize, path: &str) {
+        // Audit of 2026-12-20 (low): `core` under another name. Every path
+        // through the alias would begin with it and be read by no check.
+        if let Some(alias) = path.strip_prefix("core as ") {
+            self.err("PR-21", line, format!("`core` is given the name `{alias}`: the Core_Subset is checked on paths that begin with `core`, so the crate is named by no other name (R57.2)"));
+            return;
+        }
         match lookup(path, self.items) {
             None => self.err("PR-21", line, format!("`{path}` is no Core_Subset item (R57.2)")),
             Some(item) => {
@@ -1031,6 +1099,15 @@ impl<'ast, 'a> Visit<'ast> for Linter<'a> {
         }
     }
 
+    fn visit_item_extern_crate(&mut self, x: &'ast syn::ItemExternCrate) {
+        if x.ident == "core" {
+            if let Some((_, alias)) = &x.rename {
+                self.core_path(line_of(&x.ident), &format!("core as {alias}"));
+            }
+        }
+        visit::visit_item_extern_crate(self, x);
+    }
+
     fn visit_path(&mut self, p: &'ast syn::Path) {
         if p.segments.first().is_some_and(|s| s.ident == "core") && p.segments.len() > 1 {
             let path = p.segments.iter().map(|s| s.ident.to_string()).collect::<Vec<_>>().join("::");
@@ -1049,9 +1126,11 @@ impl<'ast, 'a> Visit<'ast> for Linter<'a> {
                 // emitted by the Generator only (Resources and per-Task state,
                 // `Generated` scope); a hand-written one is shared state outside
                 // a Resource (PR-05, PR-25).
-                let interior = ["Cell", "RefCell", "UnsafeCell", "OnceCell", "ResourceCell"].iter().any(|n| ty.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == *n)) || ty.contains("Atomic");
+                let interior = INTERIOR.iter().any(|n| ty.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == *n)) || ty.contains("Atomic");
                 if interior {
                     self.err("PR-05", line_of(&s.ident), format!("`static {}` has an interior-mutable type (`{ty}`); shared state outside the Kernel is a declared Resource (R15)", s.ident));
+                } else if names_interior(&ty, &self.interior) {
+                    self.err("PR-05", line_of(&s.ident), format!("`static {}` has a type (`{ty}`) that this file defines with an interior-mutable type inside it; shared state outside the Kernel is a declared Resource (R15)", s.ident));
                 }
             }
         }

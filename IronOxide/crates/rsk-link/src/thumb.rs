@@ -335,8 +335,15 @@ pub fn decode32_static(hw1: u16, hw2: u16, pc: u32) -> Decoded {
     if a == 0xE96D {
         return Decoded::Is(Effect::SpDown(4 * (b & 0xFF)));
     }
-    // ldr Rt, [sp], #imm8 with Rt = pc: F85D Fxxx (post-indexed): return
-    if both(a == 0xF85D, (b >> 12) == 0xF) {
+    // ldr Rt, [sp], #imm8 with Rt = pc: F85D FBxx (post-indexed, bits
+    // 11..8 = 1011): return. Until the audit of 2026-12-20 every F85D Fxxx
+    // was read so, and a load of the PC from the stack in another form
+    // (`ldr pc, [sp, r0, lsl #2]`, F85D F020: an indirect branch through a
+    // table on the stack) was a return to the Link_Checker. The other
+    // forms now fall to the cases below (`SpUnread` with a writeback,
+    // `Other` without), and a body with one has no certificate
+    // (`graph::pc_write_unread`).
+    if both(a == 0xF85D, both((b >> 12) == 0xF, (b >> 8) & 0xF == 0xB)) {
         return Decoded::Is(Effect::Return);
     }
     // ldr Rt, [sp], #imm8 (T4, P=0 U=1 W=1: bits 11..8 = 1011), the pop of

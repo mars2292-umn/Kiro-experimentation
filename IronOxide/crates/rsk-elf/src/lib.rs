@@ -186,6 +186,16 @@ impl Elf {
                 Err(reader_v::ImgErr::Unplaced(i)) => return Err(Error(format!("section `{}` has loaded bytes that lie in no PT_LOAD segment at the segment's offset for its address: the section headers and the program headers do not describe one image", name(i)))),
                 Err(reader_v::ImgErr::Overlap(i, k)) => return Err(Error(format!("sections `{}` and `{}` are both allocated and share an address", name(i), name(k)))),
             }
+            // Audit of 2026-12-20: and the bytes are put where they were
+            // checked (`reader_v::load_check`, verified): a load segment
+            // holding bytes of a section that is not writable (code, the
+            // vector table, constants) is loaded at its virtual address, and no two
+            // load segments with file content share a physical address.
+            match reader_v::load_check(&parsed.sections, &parsed.segments) {
+                Ok(()) => {}
+                Err(reader_v::LoadErr::Moved(j, i)) => return Err(Error(format!("PT_LOAD segment {j} holds bytes of section `{}`, which is not writable, and has a physical address ({:#010x}) other than its virtual address ({:#010x}): the bytes would be loaded elsewhere than where they were checked", name(i), parsed.segments[j].paddr, parsed.segments[j].vaddr))),
+                Err(reader_v::LoadErr::Shared(j, k)) => return Err(Error(format!("PT_LOAD segments {j} and {k} share a physical address: one's bytes would replace the other's on the device"))),
+            }
         }
         Ok(Elf {
             data,
@@ -281,9 +291,17 @@ impl Elf {
     /// The comparison is of bytes; for a `name` without the replacement
     /// character it finds what `symbols()` followed by a search for an
     /// equal `name` finds.
+    ///
+    /// Since the audit of 2026-12-20 a name that more than one entry has
+    /// is refused (`reader_v::lookup_only`, verified: `Some` is the only
+    /// entry of the name): until then the first was returned whatever
+    /// followed it, so a second symbol of an image's name went unseen.
     pub fn symbol_named(&self, name: &str, object: bool) -> Result<Option<Symbol>, Error> {
-        let found = reader_v::lookup(&self.data, &self.raw, name.as_bytes(), object).map_err(|e| Elf::refusal(&self.sections, e))?;
-        Ok(found.map(|s| self.symbol(&s)))
+        match reader_v::lookup_only(&self.data, &self.raw, name.as_bytes(), object).map_err(|e| Elf::refusal(&self.sections, e))? {
+            reader_v::Only::Absent => Ok(None),
+            reader_v::Only::One(s) => Ok(Some(self.symbol(&s))),
+            reader_v::Only::Several(a, b) => Err(Error(format!("the symbol tables hold more than one symbol named `{name}` (at {:#010x} and at {:#010x}): which one a checker should read is not decided", a.value, b.value))),
+        }
     }
 
     /// The loadable image: for each `PT_LOAD` segment with file content, in
@@ -686,6 +704,9 @@ mod tests {
             // reference, the reader before it, has no such check, and the
             // statement compared is of what both accept.
             (Err(n), Ok(_)) if n.0.contains("do not describe one image") || n.0.contains("share an address") => return,
+            // The refusals added by the audit of 2026-12-20 (`load_check`),
+            // likewise absent from the reference.
+            (Err(n), Ok(_)) if n.0.contains("other than its virtual address") || n.0.contains("share a physical address") => return,
             (n, o) => panic!("the reader and the reference disagree on parsing: {:?} against {:?}", n.map(|_| ()), o.map(|_| ())),
         };
         assert_eq!(elf.sections.len(), sections.len());
@@ -699,8 +720,15 @@ mod tests {
         for name in ["entry", "CONFIG", "", "absent", "XONFIG", "CONFI"] {
             for object in [false, true] {
                 let found = elf.symbol_named(name, object);
-                let expected = old_symbols.clone().map(|all| all.into_iter().find(|s| s.name == name && (!object || s.is_object())));
-                assert_eq!(found, expected, "symbol `{name}`, object {object}");
+                let wanted = old_symbols.clone().map(|all| all.into_iter().filter(|s| s.name == name && (!object || s.is_object())).collect::<Vec<_>>());
+                // Audit of 2026-12-20: a name more than one entry has is
+                // refused; until then the first entry was the answer, as
+                // the reference's search gives it.
+                match wanted {
+                    Ok(all) if all.len() > 1 => assert!(found.as_ref().is_err_and(|e| e.0.contains("more than one symbol named")), "symbol `{name}`, object {object}: {found:?}"),
+                    Ok(all) => assert_eq!(found, Ok(all.into_iter().next()), "symbol `{name}`, object {object}"),
+                    Err(e) => assert_eq!(found, Err(e), "symbol `{name}`, object {object}"),
+                }
             }
         }
         for &(addr, len) in addresses {
@@ -727,6 +755,35 @@ mod tests {
                 compare(&altered, &addresses);
             }
         }
+    }
+
+    /// Audit of 2026-12-20 (low): a load segment holding bytes of a
+    /// section that is not writable at another physical address than its
+    /// virtual one is refused, and so are two load segments that share a
+    /// physical address; the data segment, loaded in flash after the text
+    /// and used in RAM, is accepted (the sample). A name two entries have
+    /// is refused by the lookup.
+    #[test]
+    fn the_load_addresses_and_a_repeated_name_are_refused() {
+        let sample = sample();
+        let word = |b: &mut Vec<u8>, at: usize, v: u32| b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        // Program header 0 (the text) is at 52; its physical address at +12.
+        let mut moved = sample.clone();
+        word(&mut moved, 52 + 12, 0x8000);
+        assert!(Elf::parse(moved).is_err_and(|e| e.0.contains("`.text`") && e.0.contains("other than its virtual address")));
+        // Program header 1 (the data): loaded over the text's last bytes.
+        let mut shared = sample.clone();
+        word(&mut shared, 52 + 32 + 12, 0x1002);
+        assert!(Elf::parse(shared).is_err_and(|e| e.0.contains("share a physical address")));
+        // The second symbol given the first's name.
+        let entry: Vec<u8> = [7u32.to_le_bytes(), 0x2000_0000u32.to_le_bytes()].concat();
+        let at = sample.windows(8).position(|w| w == entry.as_slice()).expect("the CONFIG entry");
+        let mut twice = sample.clone();
+        word(&mut twice, at, 1);
+        let elf = Elf::parse(twice).expect("parses");
+        assert!(elf.symbol_named("entry", false).is_err_and(|e| e.0.contains("more than one symbol named `entry`")));
+        assert_eq!(elf.symbol_named("entry", true).expect("one object of the name").map(|s| s.value), Some(0x2000_0000));
+        assert_eq!(elf.symbol_named("CONFIG", true), Ok(None));
     }
 
     /// The lookup by name: the first entry in table order, by bytes; an

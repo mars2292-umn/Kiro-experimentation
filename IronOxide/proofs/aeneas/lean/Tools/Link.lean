@@ -909,7 +909,7 @@ def thumb.both (p : Bool) (q : Bool) : Result Bool := do
   else ok false
 
 /-- [rsk_link::thumb::sp_unread]:
-    Source: 'crates/rsk-link/src/thumb.rs', lines 494:0-550:1
+    Source: 'crates/rsk-link/src/thumb.rs', lines 501:0-557:1
     Visibility: public -/
 def thumb.sp_unread (a : Std.U32) (b : Std.U32) : Result Bool := do
   let top ← a >>> 11#i32
@@ -1039,7 +1039,7 @@ def thumb.thumb_expand_imm (imm12 : Std.U32) : Result Std.U32 := do
     unrotated <<< i4
 
 /-- [rsk_link::thumb::decode32_static]:
-    Source: 'crates/rsk-link/src/thumb.rs', lines 273:0-482:1
+    Source: 'crates/rsk-link/src/thumb.rs', lines 273:0-489:1
     Visibility: public -/
 def thumb.decode32_static
   (hw1 : Std.U16) (hw2 : Std.U16) (pc : Std.U32) : Result thumb.Decoded := do
@@ -1129,124 +1129,126 @@ def thumb.decode32_static
                       let i12 ← 4#u32 * i11
                       ok (thumb.Decoded.Is (thumb.Effect.SpDown i12))
                     else
-                      let b7 ← thumb.both (a = 63581#u32) (i3 = 15#u32)
-                      if b7
+                      let i11 ← lift (i9 &&& 15#u32)
+                      let b7 ← thumb.both (i3 = 15#u32) (i11 = 11#u32)
+                      let b8 ← thumb.both (a = 63581#u32) b7
+                      if b8
                       then ok (thumb.Decoded.Is thumb.Effect.Return)
                       else
-                        let i11 ← lift (i9 &&& 15#u32)
-                        let b8 ← thumb.both (a = 63581#u32) (i11 = 11#u32)
-                        if b8
+                        let i12 ← lift (i9 &&& 15#u32)
+                        let b9 ← thumb.both (a = 63581#u32) (i12 = 11#u32)
+                        if b9
                         then
-                          let i12 ← lift (b &&& 3#u32)
-                          if i12 != 0#u32
+                          let i13 ← lift (b &&& 3#u32)
+                          if i13 != 0#u32
                           then ok (thumb.Decoded.Is thumb.Effect.SpUnread)
                           else
-                            let i13 ← lift (b &&& 255#u32)
-                            ok (thumb.Decoded.Is (thumb.Effect.SpUp i13))
+                            let i14 ← lift (b &&& 255#u32)
+                            ok (thumb.Decoded.Is (thumb.Effect.SpUp i14))
                         else
-                          let i12 ← b >>> 15#i32
-                          let i13 ← lift (i12 &&& 1#u32)
-                          let i14 ← lift (a &&& 64511#u32)
-                          let i15 ← lift (a &&& 64495#u32)
-                          let b9 ←
-                            thumb.either (i15 = 61869#u32) (i14 = 62125#u32)
-                          let i16 ← lift (i9 &&& 15#u32)
-                          let b10 ← thumb.both b9 (i16 = 13#u32)
-                          let b11 ← thumb.both (i13 = 0#u32) b10
-                          if b11
+                          let i13 ← b >>> 15#i32
+                          let i14 ← lift (i13 &&& 1#u32)
+                          let i15 ← lift (a &&& 64511#u32)
+                          let i16 ← lift (a &&& 64495#u32)
+                          let b10 ←
+                            thumb.either (i16 = 61869#u32) (i15 = 62125#u32)
+                          let i17 ← lift (i9 &&& 15#u32)
+                          let b11 ← thumb.both b10 (i17 = 13#u32)
+                          let b12 ← thumb.both (i14 = 0#u32) b11
+                          if b12
                           then
-                            let i17 ← a >>> 10#i32
-                            let i18 ← lift (i17 &&& 1#u32)
+                            let i18 ← a >>> 10#i32
+                            let i19 ← lift (i18 &&& 1#u32)
                             let imm3 ← lift (i3 &&& 7#u32)
                             let imm8 ← lift (b &&& 255#u32)
-                            let i19 ← i18 <<< 11#i32
-                            let i20 ← imm3 <<< 8#i32
-                            let i21 ← lift (i19 ||| i20)
-                            let imm12 ← lift (i21 ||| imm8)
+                            let i20 ← i19 <<< 11#i32
+                            let i21 ← imm3 <<< 8#i32
+                            let i22 ← lift (i20 ||| i21)
+                            let imm12 ← lift (i22 ||| imm8)
                             let n ←
-                              if i14 = 62125#u32
+                              if i15 = 62125#u32
                               then ok imm12
                               else thumb.thumb_expand_imm imm12
-                            let i22 ← lift (n &&& 3#u32)
-                            if i22 != 0#u32
+                            let i23 ← lift (n &&& 3#u32)
+                            if i23 != 0#u32
                             then ok (thumb.Decoded.Is thumb.Effect.SpUnread)
                             else ok (thumb.Decoded.Is (thumb.Effect.SpDown n))
                           else
-                            let i17 ← lift (a &&& 64511#u32)
-                            let i18 ← lift (a &&& 64495#u32)
-                            let b12 ←
-                              thumb.either (i18 = 61709#u32) (i17 = 61965#u32)
-                            let i19 ← lift (i9 &&& 15#u32)
-                            let b13 ← thumb.both b12 (i19 = 13#u32)
-                            let b14 ← thumb.both (i13 = 0#u32) b13
-                            if b14
+                            let i18 ← lift (a &&& 64511#u32)
+                            let i19 ← lift (a &&& 64495#u32)
+                            let b13 ←
+                              thumb.either (i19 = 61709#u32) (i18 = 61965#u32)
+                            let i20 ← lift (i9 &&& 15#u32)
+                            let b14 ← thumb.both b13 (i20 = 13#u32)
+                            let b15 ← thumb.both (i14 = 0#u32) b14
+                            if b15
                             then
-                              let i20 ← a >>> 10#i32
-                              let i21 ← lift (i20 &&& 1#u32)
+                              let i21 ← a >>> 10#i32
+                              let i22 ← lift (i21 &&& 1#u32)
                               let imm3 ← lift (i3 &&& 7#u32)
                               let imm8 ← lift (b &&& 255#u32)
-                              let i22 ← i21 <<< 11#i32
-                              let i23 ← imm3 <<< 8#i32
-                              let i24 ← lift (i22 ||| i23)
-                              let imm12 ← lift (i24 ||| imm8)
+                              let i23 ← i22 <<< 11#i32
+                              let i24 ← imm3 <<< 8#i32
+                              let i25 ← lift (i23 ||| i24)
+                              let imm12 ← lift (i25 ||| imm8)
                               let n ←
-                                if i17 = 61965#u32
+                                if i18 = 61965#u32
                                 then ok imm12
                                 else thumb.thumb_expand_imm imm12
-                              let i25 ← lift (n &&& 3#u32)
-                              if i25 != 0#u32
+                              let i26 ← lift (n &&& 3#u32)
+                              if i26 != 0#u32
                               then ok (thumb.Decoded.Is thumb.Effect.SpUnread)
                               else ok (thumb.Decoded.Is (thumb.Effect.SpUp n))
                             else
-                              let b15 ←
+                              let b16 ←
                                 thumb.either (a = 60333#u32) (a = 60349#u32)
-                              let b16 ← thumb.either b15 (a = 60173#u32)
-                              let b17 ← thumb.either b16 (a = 60189#u32)
-                              let i20 ← lift (i9 &&& 15#u32)
-                              let b18 ← thumb.both b17 (i20 = 13#u32)
-                              if b18
+                              let b17 ← thumb.either b16 (a = 60173#u32)
+                              let b18 ← thumb.either b17 (a = 60189#u32)
+                              let i21 ← lift (i9 &&& 15#u32)
+                              let b19 ← thumb.both b18 (i21 = 13#u32)
+                              if b19
                               then ok (thumb.Decoded.Is thumb.Effect.SpDynamic)
                               else
-                                let i21 ← lift (a &&& 64495#u32)
-                                let i22 ← lift (a &&& 64496#u32)
-                                let b19 ←
-                                  thumb.either (i21 = 61519#u32) (i22 =
+                                let i22 ← lift (a &&& 64495#u32)
+                                let i23 ← lift (a &&& 64496#u32)
+                                let b20 ←
+                                  thumb.either (i22 = 61519#u32) (i23 =
                                     62016#u32)
-                                let i23 ← lift (i9 &&& 15#u32)
-                                let b20 ← thumb.both b19 (i23 = 13#u32)
-                                let b21 ← thumb.both (i13 = 0#u32) b20
-                                if b21
+                                let i24 ← lift (i9 &&& 15#u32)
+                                let b21 ← thumb.both b20 (i24 = 13#u32)
+                                let b22 ← thumb.both (i14 = 0#u32) b21
+                                if b22
                                 then
                                   ok (thumb.Decoded.Is thumb.Effect.SpDynamic)
                                 else
-                                  let b22 ← thumb.sp_unread a b
-                                  if b22
+                                  let b23 ← thumb.sp_unread a b
+                                  if b23
                                   then
                                     ok (thumb.Decoded.Is thumb.Effect.SpUnread)
                                   else
-                                    let i24 ← lift (a &&& 64496#u32)
                                     let i25 ← lift (a &&& 64496#u32)
-                                    let b23 ←
-                                      thumb.either (i24 = 62016#u32) (i25 =
+                                    let i26 ← lift (a &&& 64496#u32)
+                                    let b24 ←
+                                      thumb.either (i25 = 62016#u32) (i26 =
                                         62144#u32)
-                                    let b24 ← thumb.both (i13 = 0#u32) b23
-                                    if b24
+                                    let b25 ← thumb.both (i14 = 0#u32) b24
+                                    if b25
                                     then
                                       let imm4 ← lift (a &&& 15#u32)
-                                      let i26 ← a >>> 10#i32
-                                      let i27 ← lift (i26 &&& 1#u32)
+                                      let i27 ← a >>> 10#i32
+                                      let i28 ← lift (i27 &&& 1#u32)
                                       let imm3 ← lift (i3 &&& 7#u32)
-                                      let i28 ← lift (i9 &&& 15#u32)
-                                      let rd ← lift (UScalar.cast .U8 i28)
+                                      let i29 ← lift (i9 &&& 15#u32)
+                                      let rd ← lift (UScalar.cast .U8 i29)
                                       let imm8 ← lift (b &&& 255#u32)
-                                      let i29 ← imm4 <<< 12#i32
-                                      let i30 ← i27 <<< 11#i32
-                                      let i31 ← lift (i29 ||| i30)
-                                      let i32 ← imm3 <<< 8#i32
-                                      let i33 ← lift (i31 ||| i32)
-                                      let imm16 ← lift (i33 ||| imm8)
-                                      let i34 ← lift (a &&& 64496#u32)
-                                      if i34 = 62144#u32
+                                      let i30 ← imm4 <<< 12#i32
+                                      let i31 ← i28 <<< 11#i32
+                                      let i32 ← lift (i30 ||| i31)
+                                      let i33 ← imm3 <<< 8#i32
+                                      let i34 ← lift (i32 ||| i33)
+                                      let imm16 ← lift (i34 ||| imm8)
+                                      let i35 ← lift (a &&& 64496#u32)
+                                      if i35 = 62144#u32
                                       then
                                         let imm161 ← imm16 <<< 16#i32
                                         ok (thumb.Decoded.Is
@@ -1255,96 +1257,96 @@ def thumb.decode32_static
                                         ok (thumb.Decoded.Is
                                           (thumb.Effect.Constant rd imm16))
                                     else
-                                      let b25 ←
+                                      let b26 ←
                                         thumb.either (a = 63711#u32) (a =
                                           63583#u32)
-                                      if b25
+                                      if b26
                                       then
-                                        let i26 ← lift (i3 &&& 15#u32)
-                                        let rt ← lift (UScalar.cast .U8 i26)
-                                        let i27 ← pc + 4#u32
-                                        let i28 ← lift (~~~ 3#u32)
-                                        let base ← lift (i27 &&& i28)
+                                        let i27 ← lift (i3 &&& 15#u32)
+                                        let rt ← lift (UScalar.cast .U8 i27)
+                                        let i28 ← pc + 4#u32
+                                        let i29 ← lift (~~~ 3#u32)
+                                        let base ← lift (i28 &&& i29)
                                         if a = 63711#u32
                                         then
-                                          let i29 ← lift (b &&& 4095#u32)
-                                          let addr ← base + i29
+                                          let i30 ← lift (b &&& 4095#u32)
+                                          let addr ← base + i30
                                           ok (thumb.Decoded.Literal rt addr)
                                         else
-                                          let i29 ← lift (b &&& 4095#u32)
+                                          let i30 ← lift (b &&& 4095#u32)
                                           let addr ←
                                             lift (core.num.U32.wrapping_sub
-                                              base i29)
+                                              base i30)
                                           ok (thumb.Decoded.Literal rt addr)
                                       else
-                                        let i26 ← lift (a &&& 60416#u32)
-                                        let i27 ← lift (i9 &&& 14#u32)
-                                        let b26 ←
-                                          thumb.both (i26 = 60416#u32) (i27 =
+                                        let i27 ← lift (a &&& 60416#u32)
+                                        let i28 ← lift (i9 &&& 14#u32)
+                                        let b27 ←
+                                          thumb.both (i27 = 60416#u32) (i28 =
                                             10#u32)
-                                        if b26
+                                        if b27
                                         then
-                                          let i28 ← lift (a &&& 65024#u32)
-                                          if i28 = 60416#u32
+                                          let i29 ← lift (a &&& 65024#u32)
+                                          if i29 = 60416#u32
                                           then
                                             ok (thumb.Decoded.Is
                                               (thumb.Effect.Fp
                                               thumb.FpClass.Move))
                                           else
-                                            let i29 ← lift (a &&& 65504#u32)
-                                            let i30 ← lift (b &&& 16#u32)
-                                            let b27 ←
-                                              thumb.both (i29 = 60928#u32) (i30
+                                            let i30 ← lift (a &&& 65504#u32)
+                                            let i31 ← lift (b &&& 16#u32)
+                                            let b28 ←
+                                              thumb.both (i30 = 60928#u32) (i31
                                                 = 16#u32)
-                                            if b27
+                                            if b28
                                             then
                                               ok (thumb.Decoded.Is
                                                 (thumb.Effect.Fp
                                                 thumb.FpClass.Move))
                                             else
-                                              let i31 ← lift (b &&& 3856#u32)
-                                              let b28 ←
-                                                thumb.both (a = 61153#u32) (i31
+                                              let i32 ← lift (b &&& 3856#u32)
+                                              let b29 ←
+                                                thumb.both (a = 61153#u32) (i32
                                                   = 2576#u32)
-                                              if b28
+                                              if b29
                                               then
                                                 ok (thumb.Decoded.Is
                                                   (thumb.Effect.Fp
                                                   thumb.FpClass.FpscrWrite))
                                               else
-                                                let i32 ←
+                                                let i33 ←
                                                   lift (b &&& 3856#u32)
-                                                let b29 ←
+                                                let b30 ←
                                                   thumb.both (a = 61169#u32)
-                                                    (i32 = 2576#u32)
-                                                if b29
+                                                    (i33 = 2576#u32)
+                                                if b30
                                                 then
                                                   ok (thumb.Decoded.Is
                                                     (thumb.Effect.Fp
                                                     thumb.FpClass.FpscrRead))
                                                 else
-                                                  let i33 ←
-                                                    lift (a &&& 65456#u32)
                                                   let i34 ←
+                                                    lift (a &&& 65456#u32)
+                                                  let i35 ←
                                                     lift (b &&& 240#u32)
-                                                  let b30 ←
-                                                    thumb.both (i33 =
-                                                      61104#u32) (i34 = 0#u32)
-                                                  if b30
+                                                  let b31 ←
+                                                    thumb.both (i34 =
+                                                      61104#u32) (i35 = 0#u32)
+                                                  if b31
                                                   then
                                                     ok (thumb.Decoded.Is
                                                       (thumb.Effect.Fp
                                                       thumb.FpClass.Move))
                                                   else
-                                                    let i35 ←
-                                                      lift (a &&& 65471#u32)
                                                     let i36 ←
+                                                      lift (a &&& 65471#u32)
+                                                    let i37 ←
                                                       lift (b &&& 208#u32)
-                                                    let b31 ←
-                                                      thumb.both (i35 =
-                                                        61104#u32) (i36 =
+                                                    let b32 ←
+                                                      thumb.both (i36 =
+                                                        61104#u32) (i37 =
                                                         64#u32)
-                                                    if b31
+                                                    if b32
                                                     then
                                                       ok (thumb.Decoded.Is
                                                         (thumb.Effect.Fp
@@ -1354,62 +1356,62 @@ def thumb.decode32_static
                                                         (thumb.Effect.Fp
                                                         thumb.FpClass.Arith))
                                         else
-                                          let i28 ← lift (a &&& 65520#u32)
-                                          let i29 ← lift (b &&& 65504#u32)
-                                          let b27 ←
-                                            thumb.both (i28 = 59600#u32) (i29 =
+                                          let i29 ← lift (a &&& 65520#u32)
+                                          let i30 ← lift (b &&& 65504#u32)
+                                          let b28 ←
+                                            thumb.both (i29 = 59600#u32) (i30 =
                                               61440#u32)
-                                          if b27
+                                          if b28
                                           then
                                             ok (thumb.Decoded.Is
                                               thumb.Effect.SwitchTable)
                                           else
-                                            let i30 ← lift (a &&& 63488#u32)
-                                            let i31 ← lift (b &&& 53248#u32)
+                                            let i31 ← lift (a &&& 63488#u32)
                                             let i32 ← lift (b &&& 53248#u32)
-                                            let b28 ←
-                                              thumb.either (i31 = 53248#u32)
-                                                (i32 = 36864#u32)
+                                            let i33 ← lift (b &&& 53248#u32)
                                             let b29 ←
-                                              thumb.both (i30 = 61440#u32) b28
-                                            if b29
+                                              thumb.either (i32 = 53248#u32)
+                                                (i33 = 36864#u32)
+                                            let b30 ←
+                                              thumb.both (i31 = 61440#u32) b29
+                                            if b30
                                             then
-                                              let i33 ← a >>> 10#i32
-                                              let s ← lift (i33 &&& 1#u32)
-                                              let i34 ← b >>> 13#i32
-                                              let j1 ← lift (i34 &&& 1#u32)
-                                              let i35 ← b >>> 11#i32
-                                              let j2 ← lift (i35 &&& 1#u32)
-                                              let i36 ← lift (j1 ^^^ s)
-                                              let i37 ← lift (~~~ i36)
-                                              let i110 ← lift (i37 &&& 1#u32)
-                                              let i38 ← lift (j2 ^^^ s)
-                                              let i39 ← lift (~~~ i38)
-                                              let i210 ← lift (i39 &&& 1#u32)
+                                              let i34 ← a >>> 10#i32
+                                              let s ← lift (i34 &&& 1#u32)
+                                              let i35 ← b >>> 13#i32
+                                              let j1 ← lift (i35 &&& 1#u32)
+                                              let i36 ← b >>> 11#i32
+                                              let j2 ← lift (i36 &&& 1#u32)
+                                              let i37 ← lift (j1 ^^^ s)
+                                              let i38 ← lift (~~~ i37)
+                                              let i110 ← lift (i38 &&& 1#u32)
+                                              let i39 ← lift (j2 ^^^ s)
+                                              let i40 ← lift (~~~ i39)
+                                              let i210 ← lift (i40 &&& 1#u32)
                                               let imm10 ←
                                                 lift (a &&& 1023#u32)
                                               let imm11 ←
                                                 lift (b &&& 2047#u32)
-                                              let i40 ← s <<< 24#i32
-                                              let i41 ← i110 <<< 23#i32
-                                              let i42 ← lift (i40 ||| i41)
-                                              let i43 ← i210 <<< 22#i32
-                                              let i44 ← lift (i42 ||| i43)
-                                              let i45 ← imm10 <<< 12#i32
-                                              let i46 ← lift (i44 ||| i45)
-                                              let i47 ← imm11 <<< 1#i32
-                                              let raw ← lift (i46 ||| i47)
+                                              let i41 ← s <<< 24#i32
+                                              let i42 ← i110 <<< 23#i32
+                                              let i43 ← lift (i41 ||| i42)
+                                              let i44 ← i210 <<< 22#i32
+                                              let i45 ← lift (i43 ||| i44)
+                                              let i46 ← imm10 <<< 12#i32
+                                              let i47 ← lift (i45 ||| i46)
+                                              let i48 ← imm11 <<< 1#i32
+                                              let raw ← lift (i47 ||| i48)
                                               let imm ←
                                                 thumb.sign_extend raw 25#u32
-                                              let i48 ←
+                                              let i49 ←
                                                 lift (UScalar.hcast .I32 pc)
-                                              let i49 ← i48 + 4#i32
-                                              let i50 ← i49 + imm
+                                              let i50 ← i49 + 4#i32
+                                              let i51 ← i50 + imm
                                               let target ←
-                                                lift (IScalar.hcast .U32 i50)
-                                              let i51 ←
+                                                lift (IScalar.hcast .U32 i51)
+                                              let i52 ←
                                                 lift (b &&& 16384#u32)
-                                              if i51 = 16384#u32
+                                              if i52 = 16384#u32
                                               then
                                                 ok (thumb.Decoded.Is
                                                   (thumb.Effect.Call target))
@@ -1417,63 +1419,63 @@ def thumb.decode32_static
                                                 ok (thumb.Decoded.Is
                                                   (thumb.Effect.Branch target))
                                             else
-                                              let i33 ←
-                                                lift (a &&& 63488#u32)
                                               let i34 ←
+                                                lift (a &&& 63488#u32)
+                                              let i35 ←
                                                 lift (b &&& 53248#u32)
-                                              let b30 ←
-                                                thumb.both (i33 = 61440#u32)
-                                                  (i34 = 32768#u32)
-                                              if b30
+                                              let b31 ←
+                                                thumb.both (i34 = 61440#u32)
+                                                  (i35 = 32768#u32)
+                                              if b31
                                               then
-                                                let i35 ← a >>> 10#i32
-                                                let s ← lift (i35 &&& 1#u32)
-                                                let i36 ← a >>> 6#i32
+                                                let i36 ← a >>> 10#i32
+                                                let s ← lift (i36 &&& 1#u32)
+                                                let i37 ← a >>> 6#i32
                                                 let cond ←
-                                                  lift (i36 &&& 15#u32)
-                                                let i37 ←
+                                                  lift (i37 &&& 15#u32)
+                                                let i38 ←
                                                   lift (cond &&& 14#u32)
-                                                if i37 = 14#u32
+                                                if i38 = 14#u32
                                                 then
                                                   ok (thumb.Decoded.Is
                                                     thumb.Effect.Other)
                                                 else
-                                                  let i38 ← b >>> 13#i32
+                                                  let i39 ← b >>> 13#i32
                                                   let j1 ←
-                                                    lift (i38 &&& 1#u32)
-                                                  let i39 ← b >>> 11#i32
-                                                  let j2 ←
                                                     lift (i39 &&& 1#u32)
+                                                  let i40 ← b >>> 11#i32
+                                                  let j2 ←
+                                                    lift (i40 &&& 1#u32)
                                                   let imm6 ←
                                                     lift (a &&& 63#u32)
                                                   let imm11 ←
                                                     lift (b &&& 2047#u32)
-                                                  let i40 ← s <<< 20#i32
-                                                  let i41 ← j2 <<< 19#i32
-                                                  let i42 ←
-                                                    lift (i40 ||| i41)
-                                                  let i43 ← j1 <<< 18#i32
-                                                  let i44 ←
-                                                    lift (i42 ||| i43)
-                                                  let i45 ← imm6 <<< 12#i32
-                                                  let i46 ←
-                                                    lift (i44 ||| i45)
-                                                  let i47 ← imm11 <<< 1#i32
+                                                  let i41 ← s <<< 20#i32
+                                                  let i42 ← j2 <<< 19#i32
+                                                  let i43 ←
+                                                    lift (i41 ||| i42)
+                                                  let i44 ← j1 <<< 18#i32
+                                                  let i45 ←
+                                                    lift (i43 ||| i44)
+                                                  let i46 ← imm6 <<< 12#i32
+                                                  let i47 ←
+                                                    lift (i45 ||| i46)
+                                                  let i48 ← imm11 <<< 1#i32
                                                   let raw ←
-                                                    lift (i46 ||| i47)
+                                                    lift (i47 ||| i48)
                                                   let imm ←
                                                     thumb.sign_extend raw
                                                       21#u32
-                                                  let i48 ←
+                                                  let i49 ←
                                                     lift (UScalar.hcast .I32
                                                       pc)
-                                                  let i49 ← i48 + 4#i32
-                                                  let i50 ← i49 + imm
-                                                  let i51 ←
+                                                  let i50 ← i49 + 4#i32
+                                                  let i51 ← i50 + imm
+                                                  let i52 ←
                                                     lift (IScalar.hcast .U32
-                                                      i50)
+                                                      i51)
                                                   ok (thumb.Decoded.Is
-                                                    (thumb.Effect.Branch i51))
+                                                    (thumb.Effect.Branch i52))
                                               else
                                                 ok (thumb.Decoded.Is
                                                   thumb.Effect.Other)

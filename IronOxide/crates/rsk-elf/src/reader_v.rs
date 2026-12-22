@@ -1020,6 +1020,115 @@ pub fn read_at(d: &[u8], secs: &Vec<SecHdr>, addr: u32, len: usize) -> (r: Resul
     Ok(v)
 }
 
+/// What `lookup_only` found (audit of 2026-12-20, low).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Only {
+    /// No entry of the name.
+    Absent,
+    /// The one entry of the name.
+    One(RawSym),
+    /// More than one entry of the name: the first two, in table order.
+    Several(RawSym, RawSym),
+}
+
+/// Whether an entry after `i` is of the name (and an object when
+/// `object`): the index of the first such.
+pub fn find_after(d: &[u8], syms: &Vec<RawSym>, name: &[u8], object: bool, i: usize) -> (r: Option<usize>)
+    requires
+        forall|j: int| 0 <= j < syms@.len() ==> (#[trigger] syms@[j]).name_start <= syms@[j].name_end <= d@.len(),
+        i < syms@.len(),
+    ensures
+        match r {
+            Some(k) => i < k < syms@.len() && wanted(d@, syms@[k as int], name@, object),
+            None => forall|j: int| i < j < syms@.len() ==> !wanted(d@, #[trigger] syms@[j], name@, object),
+        },
+{
+    let n = syms.len();
+    let mut next: usize = i + 1;
+    while next < n
+        invariant
+            n == syms@.len(),
+            i < next <= syms@.len(),
+            forall|j: int| 0 <= j < syms@.len() ==> (#[trigger] syms@[j]).name_start <= syms@[j].name_end <= d@.len(),
+            forall|j: int| i < j < next ==> !wanted(d@, #[trigger] syms@[j], name@, object),
+        decreases syms@.len() - next,
+    {
+        if (!object || syms[next].info & 0xf == 1) && name_is(d, &syms[next], name) {
+            return Some(next);
+        }
+        next += 1;
+    }
+    None
+}
+
+/// The symbol of the name (an object when `object`) when the symbol
+/// tables hold exactly one; `Several` when they hold more, with the first
+/// two. `lookup` answers with the first entry whatever follows it, so
+/// that a second symbol of the name of an image, placed after the first
+/// by whoever makes the binary, went unseen; the checkers' lookups are
+/// this one since the audit of 2026-12-20.
+pub fn lookup_only(d: &[u8], secs: &Vec<SecHdr>, name: &[u8], object: bool) -> (r: Result<Only, ElfErr>)
+    ensures
+        match r {
+            Ok(Only::One(s)) => {
+                &&& sym_ok(d@, secs@, s)
+                &&& wanted(d@, s, name@, object)
+                &&& forall|o: RawSym| #[trigger] sym_ok(d@, secs@, o) && wanted(d@, o, name@, object) ==> o == s
+            },
+            Ok(Only::Several(a, b)) => {
+                &&& sym_ok(d@, secs@, a) && wanted(d@, a, name@, object)
+                &&& sym_ok(d@, secs@, b) && wanted(d@, b, name@, object)
+                &&& before(a, b)
+            },
+            Ok(Only::Absent) => forall|o: RawSym| #[trigger] sym_ok(d@, secs@, o) ==> !wanted(d@, o, name@, object),
+            Err(_) => true,
+        },
+{
+    let syms = match symbols(d, secs) { Ok(v) => v, Err(x) => { return Err(x); } };
+    let found = find(d, &syms, name, object);
+    proof {
+        assert forall|o: RawSym| #[trigger] sym_ok(d@, secs@, o) implies exists|j: int| 0 <= j < syms@.len() && syms@[j] == o by {
+            assert(valid_entry(d@, secs@, o.table as int, o.index as int));
+            assert(has(syms@, o.table as int, o.index as int));
+            let j = choose|j: int| 0 <= j < syms@.len() && (#[trigger] syms@[j]).table == o.table as int && syms@[j].index == o.index as int;
+            lemma_sym_unique(d@, secs@, syms@[j], o);
+        }
+    }
+    match found {
+        Some(i) => {
+            match find_after(d, &syms, name, object, i) {
+                Some(k) => {
+                    assert(before(syms@[i as int], syms@[k as int]));
+                    Ok(Only::Several(syms[i], syms[k]))
+                }
+                None => {
+                    proof {
+                        assert forall|o: RawSym| #[trigger] sym_ok(d@, secs@, o) && wanted(d@, o, name@, object) implies o == syms@[i as int] by {
+                            let j = choose|j: int| 0 <= j < syms@.len() && syms@[j] == o;
+                            if j < i {
+                                assert(!wanted(d@, syms@[j], name@, object));
+                            }
+                            if j > i {
+                                assert(!wanted(d@, syms@[j], name@, object));
+                            }
+                        }
+                    }
+                    Ok(Only::One(syms[i]))
+                }
+            }
+        }
+        None => {
+            proof {
+                assert forall|o: RawSym| #[trigger] sym_ok(d@, secs@, o) implies !wanted(d@, o, name@, object) by {
+                    let j = choose|j: int| 0 <= j < syms@.len() && syms@[j] == o;
+                    assert(!wanted(d@, syms@[j], name@, object));
+                }
+            }
+            Ok(Only::Absent)
+        }
+    }
+}
+
 // ------------------------------------ the sections and the load segments --
 //
 // Audit of 2026-12-03. The checkers read bytes by virtual address through
@@ -1157,6 +1266,148 @@ pub fn one_image_check(secs: &Vec<SecHdr>, segs: &Vec<Segment>) -> (r: Result<()
             }
         }
         i += 1;
+    }
+    Ok(())
+}
+
+// ------------------------------------------------ where the bytes are put --
+//
+// Audit of 2026-12-20 (low). `one_image` is over virtual addresses and
+// file offsets. A flashing tool puts a load segment's bytes at its
+// physical address, which nothing above reads: an image whose text
+// segment has another physical address than its virtual one passes every
+// check of the bytes at the addresses the processor runs, and is flashed
+// elsewhere; and a second segment whose physical range covers the first's
+// replaces, on the device, the bytes that were checked. `load_check`
+// decides `load_addresses`: every load segment with file content that
+// holds a byte of a section that is not writable is loaded at its virtual
+// address, and no two load segments with file content share a physical
+// address. Not decided: that every byte of a segment's file extent lies
+// in a section (linkers pad between the sections of a segment); with the
+// second clause such a byte is put on no address a checked byte has.
+
+/// The segment is a load segment with bytes in the file.
+pub open spec fn flashed(g: Segment) -> bool {
+    g.kind == PT_LOAD && g.filesz > 0
+}
+
+/// The section has loaded bytes that are used where they are loaded (it
+/// is not writable: code, the vector table, constants; a writable
+/// section's bytes are the initial image the start copies to its
+/// addresses), and one of its addresses is in the segment's file extent.
+pub open spec fn runs_in(s: SecHdr, g: Segment) -> bool {
+    &&& loaded(s) && s.flags & SHF_WRITE == 0
+    &&& s.addr < g.vaddr + g.filesz && g.vaddr < s.addr + s.size
+}
+
+/// The two segments share no physical address.
+pub open spec fn apart_loaded(a: Segment, b: Segment) -> bool {
+    a.paddr + a.filesz <= b.paddr || b.paddr + b.filesz <= a.paddr
+}
+
+/// See the comment above.
+pub open spec fn load_addresses(secs: Seq<SecHdr>, segs: Seq<Segment>) -> bool {
+    &&& forall|j: int, i: int| 0 <= j < segs.len() && 0 <= i < secs.len() && flashed(#[trigger] segs[j]) && runs_in(#[trigger] secs[i], segs[j]) ==> segs[j].paddr == segs[j].vaddr
+    &&& forall|j: int, k: int| 0 <= j < k < segs.len() && flashed(#[trigger] segs[j]) && flashed(#[trigger] segs[k]) ==> apart_loaded(segs[j], segs[k])
+}
+
+/// Why the load addresses are refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoadErr {
+    /// The segment of the first index holds bytes of the section of the
+    /// second, which is not writable, and is loaded at another address
+    /// than its virtual one.
+    Moved(usize, usize),
+    /// The two segments of these indices share a physical address.
+    Shared(usize, usize),
+}
+
+/// The first section that is not writable with loaded bytes in the segment's file extent.
+fn first_code_in(secs: &Vec<SecHdr>, g: &Segment) -> (r: Option<usize>)
+    ensures
+        match r {
+            Some(i) => i < secs@.len() && runs_in(secs@[i as int], *g),
+            None => forall|i: int| 0 <= i < secs@.len() ==> !runs_in(#[trigger] secs@[i], *g),
+        },
+{
+    let mut i: usize = 0;
+    while i < secs.len()
+        invariant i <= secs@.len(), forall|a: int| 0 <= a < i ==> !runs_in(#[trigger] secs@[a], *g),
+        decreases secs@.len() - i,
+    {
+        let s = secs[i];
+        if s.flags & SHF_ALLOC != 0 && s.size > 0 && s.kind != SHT_NOBITS && s.flags & SHF_WRITE == 0
+            && (s.addr as u64) < g.vaddr as u64 + g.filesz as u64 && (g.vaddr as u64) < s.addr as u64 + s.size as u64
+        {
+            assert(runs_in(secs@[i as int], *g));
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The first load segment with file content after `j` that shares a
+/// physical address with segment `j`.
+fn first_shared(segs: &Vec<Segment>, j: usize) -> (r: Option<usize>)
+    requires j < segs@.len(), flashed(segs@[j as int]),
+    ensures
+        match r {
+            Some(k) => j < k < segs@.len() && flashed(segs@[k as int]) && !apart_loaded(segs@[j as int], segs@[k as int]),
+            None => forall|b: int| j < b < segs@.len() && flashed(#[trigger] segs@[b]) ==> apart_loaded(segs@[j as int], segs@[b]),
+        },
+{
+    let n = segs.len();
+    let mut k: usize = j + 1;
+    while k < n
+        invariant
+            n == segs@.len(),
+            j < k <= segs@.len(),
+            forall|b: int| j < b < k && flashed(#[trigger] segs@[b]) ==> apart_loaded(segs@[j as int], segs@[b]),
+        decreases segs@.len() - k,
+    {
+        let a = &segs[j];
+        let t = &segs[k];
+        if t.kind == PT_LOAD && t.filesz > 0 && !(a.paddr as u64 + a.filesz as u64 <= t.paddr as u64 || t.paddr as u64 + t.filesz as u64 <= a.paddr as u64) {
+            assert(flashed(segs@[k as int]) && !apart_loaded(segs@[j as int], segs@[k as int]));
+            return Some(k);
+        }
+        k += 1;
+    }
+    None
+}
+
+/// Decides `load_addresses`; a refusal names the segment and the section,
+/// or the two segments.
+pub fn load_check(secs: &Vec<SecHdr>, segs: &Vec<Segment>) -> (r: Result<(), LoadErr>)
+    ensures
+        r is Ok ==> load_addresses(secs@, segs@),
+        match r {
+            Err(LoadErr::Moved(j, i)) => j < segs@.len() && i < secs@.len() && flashed(segs@[j as int]) && runs_in(secs@[i as int], segs@[j as int]) && segs@[j as int].paddr != segs@[j as int].vaddr,
+            Err(LoadErr::Shared(j, k)) => j < k < segs@.len() && flashed(segs@[j as int]) && flashed(segs@[k as int]) && !apart_loaded(segs@[j as int], segs@[k as int]),
+            Ok(_) => true,
+        },
+{
+    let mut j: usize = 0;
+    while j < segs.len()
+        invariant
+            j <= segs@.len(),
+            forall|a: int, i: int| 0 <= a < j && 0 <= i < secs@.len() && flashed(#[trigger] segs@[a]) && runs_in(#[trigger] secs@[i], segs@[a]) ==> segs@[a].paddr == segs@[a].vaddr,
+            forall|a: int, b: int| 0 <= a < j && a < b < segs@.len() && flashed(#[trigger] segs@[a]) && flashed(#[trigger] segs@[b]) ==> apart_loaded(segs@[a], segs@[b]),
+        decreases segs@.len() - j,
+    {
+        let g = &segs[j];
+        if g.kind == PT_LOAD && g.filesz > 0 {
+            if g.paddr != g.vaddr {
+                if let Some(i) = first_code_in(secs, g) {
+                    return Err(LoadErr::Moved(j, i));
+                }
+            }
+            if let Some(k) = first_shared(segs, j) {
+                return Err(LoadErr::Shared(j, k));
+            }
+        }
+        j += 1;
     }
     Ok(())
 }

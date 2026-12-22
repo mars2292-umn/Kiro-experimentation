@@ -87,6 +87,16 @@ pub fn core_paths(ts: &TokenStream, out: &mut Vec<(usize, String)>) {
     let mut i = 0;
     while i < v.len() {
         match &v[i] {
+            // `core as k` (audit of 2026-12-20): reported as a path of its
+            // own, which names no item.
+            TokenTree::Ident(id) if id == "core" && matches!(v.get(i + 1), Some(TokenTree::Ident(a)) if a == "as") => {
+                let alias = match v.get(i + 2) {
+                    Some(TokenTree::Ident(a)) => a.to_string(),
+                    _ => String::new(),
+                };
+                out.push((id.span().start().line, format!("core as {alias}")));
+                i += 2;
+            }
             TokenTree::Ident(id) if id == "core" && is_path_sep(v.get(i + 1), v.get(i + 2)) => {
                 let line = id.span().start().line;
                 let mut segs = vec!["core".to_string()];

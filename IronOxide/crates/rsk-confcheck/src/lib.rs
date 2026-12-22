@@ -78,7 +78,19 @@ pub fn check_with_bounds(model_text: &str, elf: Option<&[u8]>, bounds: Option<&s
         let json: Value = serde_json::from_str(text).map_err(|e| format!("stack bounds are not JSON: {e}"))?;
         let model_json: Value = serde_json::from_str(model_text).map_err(|e| format!("Task_Model is not JSON: {e}"))?;
         let model = model::Model::parse(&model_json)?;
-        recompute::check_stack_bounds(&model, &json, &mut out)?;
+        // The bounds are of the binary given (audit of 2026-12-20, low):
+        // its hash (R33.3, over the loadable image) is computed here.
+        let hash = match elf {
+            Some(bytes) => {
+                let e = rsk_elf::Elf::parse(bytes.to_vec()).map_err(|e| format!("binary: {e}"))?;
+                Some(rsk_digest::sha256_hex(&e.hash_input().map_err(|e| format!("binary: {e}"))?))
+            }
+            None => None,
+        };
+        if hash.is_none() {
+            out.notes.push("no binary given: the stack bounds were not checked to be of a binary (R37.4)".to_string());
+        }
+        recompute::check_stack_bounds(&model, &json, hash.as_deref(), &mut out)?;
     } else {
         out.notes.push("no stack bounds given: the stack region sizes were not checked against the Link_Checker (R26.2)".to_string());
     }

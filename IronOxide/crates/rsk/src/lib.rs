@@ -211,16 +211,27 @@ pub trait ExPlain: Copy {
     type ExternalTraitSpecificationFor: Plain;
 }
 
+/// The Resource whose value a cell holds (audit of 2026-12-20, low): an
+/// uninterpreted function of the cell. Nothing verified gives it a value;
+/// the one place that states it is the precondition of [`Shared::new`],
+/// which the Generator's emission meets (`rsk-gen`, `emit.rs`: the cell
+/// `R_<NAME>` of Resource `r` with the identifier `r`) and no prover checks
+/// (`docs/proof_assumptions.toml`, `Shared::new`).
+pub uninterp spec fn cell_resource<T>(cell: &ResourceCell<T>) -> u8;
+
 /// `ResourceCell::with` (UJ-051: "called only by `rsk::Shared::lock` while
 /// the Resource is held"): the closure is run once on the cell's value,
 /// whatever that value is (other Tasks change it between Critical_Sections),
-/// and its result returned. Requires the evidence of a granted lock.
+/// and its result returned. Requires the evidence of a granted lock of the
+/// cell's own Resource (`cell_resource`; until the audit of 2026-12-20 the
+/// evidence of any granted lock was enough).
 #[inline(always)]
 #[verifier::external_body]
 #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
 fn cell_with_held<T, R, F: FnOnce(&mut T) -> R>(cell: &ResourceCell<T>, f: F, Tracked(held): Tracked<&LockHeld>) -> (r: R)
     requires
         held.granted(),
+        held.resource() == cell_resource(cell),
         forall|v: &mut T| #[trigger] f.requires((v,)),
     ensures exists|v: &mut T| #[trigger] f.ensures((v,), r),
 {
@@ -495,10 +506,21 @@ impl<'a, T: 'static> Shared<'a, T> {
         self.id
     }
 
+    /// The cell is the one of the Resource named (audit of 2026-12-20,
+    /// low): every `Shared` is one of them, by the type's invariant, which
+    /// `new` requires of its arguments.
+    #[verifier::type_invariant]
+    closed spec fn cell_named(&self) -> bool {
+        cell_resource(self.cell) == self.id
+    }
+
     /// Constructed by generated code only (PR-06): the Resource identifier
-    /// is the one of Generated_Config.
+    /// is the one of Generated_Config, and the cell is that Resource's. The
+    /// precondition is the Generator's to meet (its emission is not
+    /// verified code): `docs/proof_assumptions.toml`.
     #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
     pub fn new(cell: &'a ResourceCell<T>, id: u8) -> (s: Shared<'a, T>)
+        requires cell_resource(cell) == id,
         ensures s.resource() == id,
     {
         Shared { cell, id }
@@ -532,6 +554,9 @@ impl<'a, T: 'static> Shared<'a, T> {
             exists|r1: u32, r2: u32, out: u32| #[trigger] svc_ret(SVC_UNLOCK, old(self).resource() as u32, r1, r2, out),
     {
         assert(self.resource() == self.id);
+        proof {
+            use_type_invariant(&*self);
+        }
         let (granted, held) = k_lock(self.id);
         if !granted {
             lock_refused();
@@ -794,9 +819,15 @@ fn endpoint_word(id: u8, role: u8, peer: u8) -> (a: u32)
 #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
 fn other_role_of(role: u8) -> (o: u8)
     ensures o == other_role(role), o <= 1, role <= 1 ==> o != role,
+        // Audit of 2026-12-20 (low): of the two roles each is the other's
+        // other. For a role above 1 it is not (the other of 2 is 1, whose
+        // other is 0).
+        role <= 1 ==> other_role(o) == role,
 {
     assert(role & 1 <= 1) by (bit_vector);
     assert(role <= 1 ==> role & 1 == role) by (bit_vector);
+    assert(0u8 & 1 == 0u8) by (bit_vector);
+    assert(1u8 & 1 == 1u8) by (bit_vector);
     1 - (role & 1)
 }
 
@@ -977,10 +1008,12 @@ impl<T: Plain, const W: usize, V: Validate<T>> Endpoint<T, W, V> {
 
     /// Constructed by generated code only (PR-06): the Endpoint index of
     /// Generated_Config and the Task's role: 0 or 1 for the plain form,
-    /// whose `send` and `recv` address `other_role` (1 - (role & 1), so a
-    /// role above 1 would address role 0 or 1 and not its peer; nothing
-    /// here refuses one, see the audit of 2026-12-20, low, open); up to 15
-    /// for a multiparty Endpoint, whose operations name the peer.
+    /// whose `send` and `recv` address `other_role` (1 - (role & 1)) and
+    /// require a role of at most 1 (audit of 2026-12-20, low: with it the
+    /// role addressed is the other of the two, whose other is this one; the
+    /// precondition is checked of verified callers only, and the Generator
+    /// refuses a plain Endpoint without exactly two roles, `validate.rs`);
+    /// up to 15 for a multiparty Endpoint, whose operations name the peer.
     #[cfg_attr(feature = "creusot", creusot_std::macros::ensures(result@ == (id, role)))]
     pub const fn new(id: u8, role: u8) -> (e: Endpoint<T, W, V>)
         ensures e.endpoint() == id, e.this_role() == role,
@@ -990,7 +1023,8 @@ impl<T: Plain, const W: usize, V: Validate<T>> Endpoint<T, W, V> {
 
     /// The other role of a two-role Endpoint (the plain form).
     fn other(&self) -> (o: u8)
-        ensures o == other_role(self.this_role()),
+        ensures o == other_role(self.this_role()), o <= 1, self.this_role() <= 1 ==> o != self.this_role(),
+            self.this_role() <= 1 ==> other_role(o) == self.this_role(),
     {
         other_role_of(self.role)
     }
@@ -1060,7 +1094,14 @@ impl<T: Plain, const W: usize, V: Validate<T>> Endpoint<T, W, V> {
     /// R40.4).
     #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
     pub fn send(&self, m: &T) -> (r: Result<(), SendError>)
-        ensures sent_to::<T, W>(self.endpoint(), self.this_role(), other_role(self.this_role()), *m, r),
+        // Audit of 2026-12-20 (low): the plain form is of two roles.
+        requires self.this_role() <= 1,
+        ensures
+            sent_to::<T, W>(self.endpoint(), self.this_role(), other_role(self.this_role()), *m, r),
+            // The role addressed addresses this one back: the two are the
+            // ends of one pair of channels. (That it is another role than
+            // this one holds of every role and says nothing here.)
+            other_role(other_role(self.this_role())) == self.this_role(),
     {
         self.send_to(self.other(), m)
     }
@@ -1076,7 +1117,14 @@ impl<T: Plain, const W: usize, V: Validate<T>> Endpoint<T, W, V> {
     /// empty, the Kernel having recorded it.
     #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
     pub fn recv(&self) -> (r: Result<Option<T>, RecvError>)
-        ensures received_from::<T, W, V>(self.endpoint(), self.this_role(), other_role(self.this_role()), r),
+        // Audit of 2026-12-20 (low): the plain form is of two roles.
+        requires self.this_role() <= 1,
+        ensures
+            received_from::<T, W, V>(self.endpoint(), self.this_role(), other_role(self.this_role()), r),
+            // The role addressed addresses this one back: the two are the
+            // ends of one pair of channels. (That it is another role than
+            // this one holds of every role and says nothing here.)
+            other_role(other_role(self.this_role())) == self.this_role(),
     {
         self.recv_from(self.other())
     }
@@ -1504,7 +1552,8 @@ pub struct DmaBuf<const N: usize> {
 /// A transfer in progress over a lent [`DmaBuf`]: held by the Task (in its
 /// per-Task state across Jobs) until it gives the transfer back with
 /// [`DmaBuf::reclaim`]. Not `Copy`, not `Clone`. Dropping it stops the
-/// transfer: no transfer runs on that no Task holds. The buffer of a
+/// transfer: no transfer runs on that no Task holds. (The same holds of
+/// a [`DmaHeld`] dropped with a transfer in it.) The buffer of a
 /// dropped transfer stays lent, and so unreachable, for the rest of the
 /// Partition's incarnation (the bytes cannot be shown to be at rest
 /// without the value that named their peripheral).
@@ -1599,6 +1648,30 @@ impl DmaHeld {
             self.present = 1;
             // Kept, not ended: its drop must not stop it.
             t.stop_requested = true;
+        }
+    }
+}
+
+impl Drop for DmaHeld {
+    /// A transfer kept here when the holder is dropped is stopped, as a
+    /// [`DmaTransfer`] dropped is: no transfer runs on that no Task holds
+    /// (audit of 2026-12-20, low: until then the holder had no drop, and
+    /// `put` marks the transfer it keeps so that the transfer's own drop
+    /// does not stop it). A holder in a Partition's static is never
+    /// dropped; this is for one a Job makes and lets go.
+    // Proven: a holder dropped with a transfer whose stop was not requested
+    // has it requested here (`stop_issued`), on the transfer's channel.
+    fn drop(&mut self)
+        ensures old(self).holds() && !old(self).held().stop_requested_spec() ==> stop_issued(old(self).held().channel_spec()),
+        opens_invariants none
+        no_unwind
+    {
+        if self.present != 0 && !self.stop_requested {
+            // The stop is the transfer's own (`request_stop`); the value
+            // made for it is marked, so that its drop does not ask again.
+            let t = DmaTransfer { channel: self.channel, window: self.window, buffer: self.buffer, stop_requested: true };
+            let _ = t.request_stop(trace_start());
+            self.stop_requested = true;
         }
     }
 }
@@ -1760,6 +1833,11 @@ impl<const N: usize> DmaBuf<N> {
             // the disarm of its channel was issued. Since 2026-12-21 the
             // disarm of every accepted transfer is issued, released or not.
             !(r is Err && r->Err_0 is NotThisBuffer) ==> disarm_issued(transfer.channel_spec()),
+            // Audit of 2026-12-20 (low): and released only when the Kernel
+            // answered that disarm with 0, which `svc_served` says is its
+            // answer exactly when it performed the disarm. Until then the
+            // reply was not read.
+            r is Ok ==> disarm_done(transfer.channel_spec()),
             // 2026-12-04 (the audit's finding on the order): the buffer is
             // released only on evidence read after the stop's four writes,
             // which were made in their order: the shortcuts off, the
@@ -1782,14 +1860,17 @@ impl<const N: usize> DmaBuf<N> {
         // the address and length it started with is the vendor's
         // statement (the two registers are read at the start task), which
         // no rule of the Hardware_Model states.
-        let (_, armed) = k_dma_disarm(transfer.channel, trace_start());
+        let (disarmed, armed) = k_dma_disarm(transfer.channel, trace_start());
         let trace = transfer.request_stop(armed);
         transfer.stop_requested = true;
         let (stopped, _trace) = transfer.stopped(trace);
         proof {
             lemma_disarmed_then_stopped(_trace@.calls(), transfer.channel, transfer.window, stopped);
         }
-        if stopped {
+        // A disarm the Kernel refused leaves the channel's address and
+        // length as they were: the buffer stays lent, as for a stop not
+        // reported, and a later Job asks again.
+        if stopped && disarmed {
             self.lent = 0;
             Ok(())
         } else {
@@ -1952,6 +2033,13 @@ pub open spec fn stop_evidence(window: u32) -> bool {
 /// its reply's (`svc_served`: only for a channel of the Partition).
 pub open spec fn disarm_issued(channel: u8) -> bool {
     exists|r1: u32, r2: u32, out: u32| #[trigger] svc_ret(SVC_DMA_DISARM, channel as u32, r1, r2, out)
+}
+
+/// The disarm of `channel` was issued and the Kernel's reply was 0 (audit
+/// of 2026-12-20, low): the reply `svc_served` gives exactly when the
+/// channel is the Partition's and its pointer and count were cleared.
+pub open spec fn disarm_done(channel: u8) -> bool {
+    exists|r1: u32, r2: u32| #[trigger] svc_ret(SVC_DMA_DISARM, channel as u32, r1, r2, 0)
 }
 
 /// The stop of a transfer on `channel` was requested (see the comment

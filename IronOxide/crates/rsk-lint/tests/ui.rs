@@ -40,6 +40,16 @@ fn pr09_async() {
     expect("async_task.rs", &[("PR-09", 3), ("PR-09", 6), ("PR-09", 8), ("PR-09", 9)]);
 }
 
+/// PR-21, PR-05 (audit of 2026-12-20, low): `core` given another name (by
+/// `use`, with a leading `::`, by `extern crate`, inside `verus!`) is
+/// reported, and so is a static whose type is one this file defines with
+/// an interior-mutable type inside it, through any number of the file's
+/// types. `extern crate core;` and a static of a plain type are not.
+#[test]
+fn pr21_core_alias_and_pr05_through_a_type() {
+    expect("core_alias.rs", &[("PR-21", 3), ("PR-21", 4), ("PR-21", 5), ("PR-05", 14), ("PR-05", 15), ("PR-05", 16), ("PR-05", 17), ("PR-21", 21)]);
+}
+
 /// R35.1: each loop with neither a Loop_Bound_Annotation nor an iteration
 /// count derivable from compile-time constants is reported naming PR-16;
 /// annotated and derived loops are accepted.

@@ -347,12 +347,16 @@ theorem decode32_spec (hw1 hw2 : U16) (pc : U32) (hpc : pc.val < 1073741824) :
   have n_strd : ¬ (hw1.val = 59757) := by
     have e : a.val ≠ 59757 := fun e => c_strd ((UScalar.eq_equiv _ _).2 e)
     omega
+  step as ⟨ x11r, h_x11r, _ ⟩
+  have v_x11r : x11r.val = s8.val % 16 := by
+    rw [h_x11r, and_val]; exact and_F _ (by omega)
+  step with (both_spec _ _) as ⟨ b7i, h_b7i ⟩
   step with (both_spec _ _) as ⟨ b7, h_b7 ⟩
   by_cases c_ldrpc : b7 = true
   · rw [if_pos c_ldrpc]
-    have p_ldrpc : hw1.val = 63581 ∧ hw2.val / 4096 = 15 := by
-      rw [h_b7] at c_ldrpc
-      bool_nat at c_ldrpc
+    have p_ldrpc : hw1.val = 63581 ∧ hw2.val / 4096 = 15 ∧ hw2.val / 256 % 16 = 11 := by
+      rw [h_b7, h_b7i] at c_ldrpc
+      unread_nat at c_ldrpc
       omega
     have hD : D32 hw1.val hw2.val pc.val = some (.ret) := by
       unfold LinkThumb.D32
@@ -363,9 +367,9 @@ theorem decode32_spec (hw1 hw2 : U16) (pc : U32) (hpc : pc.val < 1073741824) :
     cases hx
     rfl
   rw [if_neg c_ldrpc]
-  have n_ldrpc : ¬ (hw1.val = 63581 ∧ hw2.val / 4096 = 15) := by
-    rw [h_b7] at c_ldrpc
-    bool_nat at c_ldrpc
+  have n_ldrpc : ¬ (hw1.val = 63581 ∧ hw2.val / 4096 = 15 ∧ hw2.val / 256 % 16 = 11) := by
+    rw [h_b7, h_b7i] at c_ldrpc
+    unread_nat at c_ldrpc
     omega
   step as ⟨ x11, h_x11, _ ⟩
   have v_x11 : x11.val = s8.val % 16 := by

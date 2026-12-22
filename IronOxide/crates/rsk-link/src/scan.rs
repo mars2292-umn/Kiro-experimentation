@@ -323,6 +323,12 @@ pub fn scan(g: &CallGraph, facts: &Facts, inputs: &ScanInputs, violations: &mut 
             if let Some((addr, class)) = f.fp.first() {
                 violations.push(Violation { rule: "PR-31", message: format!("FPU-free Task `{id}` reaches `{}`, which executes a floating-point instruction ({class:?}) at 0x{addr:08x}", f.name) });
             }
+            // `vpush` and `vpop` move floating-point registers too (audit
+            // of 2026-12-20, low: the decoder reads them as stack effects,
+            // and until then this scan did not see them).
+            if let Some(addr) = f.fp_stack.first() {
+                violations.push(Violation { rule: "PR-31", message: format!("FPU-free Task `{id}` reaches `{}`, which executes a vpush or vpop at 0x{addr:08x}", f.name) });
+            }
         }
     }
 
@@ -589,7 +595,7 @@ mod tests {
 
     /// A graph of hand-built functions with their realms: `(name, realm, callees' addresses)`.
     fn fixture(funcs: Vec<(&str, Realm, Vec<u32>)>) -> (CallGraph, Vec<Function>, Vec<Realm>) {
-        let functions: Vec<Function> = funcs.iter().enumerate().map(|(i, (name, _, direct))| Function { name: name.to_string(), address: 0x100 * (i as u32 + 1), size: 4, frame: 8, dynamic_sp: false, sp_unread: vec![], uncertified: None, direct: direct.clone(), stray: vec![], indirect_sites: 0, indirect_branches: 0, materialised: vec![], svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![], unmasked_prologue: None, mask_writes: vec![] }).collect();
+        let functions: Vec<Function> = funcs.iter().enumerate().map(|(i, (name, _, direct))| Function { name: name.to_string(), address: 0x100 * (i as u32 + 1), size: 4, frame: 8, dynamic_sp: false, sp_unread: vec![], uncertified: None, direct: direct.clone(), stray: vec![], indirect_sites: 0, indirect_branches: 0, materialised: vec![], svcs: vec![], fp: vec![], fp_stack: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![], unmasked_prologue: None, mask_writes: vec![] }).collect();
         let realm = funcs.iter().map(|f| f.1).collect();
         (CallGraph::from_functions(functions.clone()), functions, realm)
     }
@@ -669,6 +675,26 @@ mod tests {
         let rules: Vec<&str> = v.iter().map(|x| x.rule).collect();
         assert_eq!(rules, vec!["R16.11", "R6.6", "R6.6", "PR-31"], "{v:?}");
         assert!(v[0].message.contains("data-movement") && v[1].message.contains("arithmetic") && v[2].message.contains("FPSCR") && v[3].message.contains("FPU-free Task `control`"));
+    }
+
+    /// PR-31 (audit of 2026-12-20): a vpush or vpop reachable from an
+    /// FPU-free Task is reported; one in Kernel code, or reached by a Task
+    /// with the FPU, is not.
+    #[test]
+    fn a_vpush_reached_by_an_fpu_free_task_is_reported() {
+        let make = || {
+            let (_, mut f, r) = fixture(vec![("Reset", Realm::Kernel, vec![0x200]), ("_ZN10rsk_kernel4boot17h0000000000000000E", Realm::Kernel, vec![]), ("_ZN13p1_demo_part08rsk_jobs7control17h0000000000000000E", Realm::Partition, vec![0x400]), ("_ZN3rsk5debug17h0000000000000000E", Realm::Shared, vec![])]);
+            f[1].fp_stack = vec![0x200];
+            f[3].fp_stack = vec![0x400];
+            (f, r)
+        };
+        let (f, r) = make();
+        let v = scan_fixture(f, r, vec![("control".into(), 2, false)], vec![0], &[HANDLER], &[], CORE);
+        assert_eq!(v.iter().map(|x| x.rule).collect::<Vec<_>>(), vec!["PR-31"], "{v:?}");
+        assert!(v[0].message.contains("vpush or vpop") && v[0].message.contains("FPU-free Task `control`"));
+        let (f, r) = make();
+        let v = scan_fixture(f, r, vec![("control".into(), 2, true)], vec![0], &[HANDLER], &[], CORE);
+        assert!(v.is_empty(), "{v:?}");
     }
 
     /// R16.3, R16.10, PR-22: a Task reaching Kernel code other than through an

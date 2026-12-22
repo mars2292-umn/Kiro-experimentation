@@ -314,8 +314,8 @@ evidence = "The few lines of `Words`, `message_to_words` and `message_from_words
 file = "crates/rsk/src/lib.rs"
 construct = "#[verifier::external_body]"
 item = "cell_with_held"
-why = "`ResourceCell::with` dereferences an `UnsafeCell` pointer (UJ-051), which Verus cannot model without a permission the API does not carry. Specification: requires the evidence of a granted lock (`LockHeld`) and the closure's precondition for every value; the closure was run once on some value and its result is returned. Nothing is said of which value."
-evidence = "The four lines of `ResourceCell` in crates/rsk-kernel/src/arch/cm4/unsafe_module/mod.rs (UJ-050 to UJ-054), read against this specification; the demo configurations' runs under QEMU and on the rig exercise each access; the App_Prover's contracts of `Shared::lock` and `PerTask::with` say the same of the closure."
+why = "`ResourceCell::with` dereferences an `UnsafeCell` pointer (UJ-051), which Verus cannot model without a permission the API does not carry. Specification: requires the evidence of a granted lock (`LockHeld`) of the Resource the cell is of (`cell_resource`, an uninterpreted function of the cell, since 2026-12-22; audit of 2026-12-20) and the closure's precondition for every value; the closure was run once on some value and its result is returned. Nothing is said of which value."
+evidence = "The four lines of `ResourceCell` in crates/rsk-kernel/src/arch/cm4/unsafe_module/mod.rs (UJ-050 to UJ-054), read against this specification; the demo configurations' runs under QEMU and on the rig exercise each access; the App_Prover's contracts of `Shared::lock` and `PerTask::with` say the same of the closure. That a cell is of the Resource it is locked under is supposed where the two are paired, in the precondition of `Shared::new` (`cell_resource(cell) == id`), which no prover checks of its caller: the caller is the Generator's emission (rsk-gen emit.rs: `::rsk::Shared::new(&rsk_cells::R_<NAME>, <r>)`, the cell declared for Resource r with the index r), and PR-06 keeps the constructor to generated code."
 
 [[assumption]]
 file = "crates/rsk/src/lib.rs"

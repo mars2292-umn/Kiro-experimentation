@@ -2510,7 +2510,7 @@ harness = "any_operation_from_any_state_keeps_the_bytes_out_of_reach"
 id = "kani-dma-reclaim-without-the-stop"
 kills = "any_operation_from_any_state_keeps_the_bytes_out_of_reach (R17.5; 2026-11-21): `reclaim` releases the buffer only when the transfer's peripheral is not enabled or reports STOPPED"
 file = "crates/rsk/src/lib.rs"
-find = "        if stopped {\n            self.lent = 0;\n"
+find = "        if stopped && disarmed {\n            self.lent = 0;\n"
 replace = "        if stopped || true {\n            self.lent = 0;\n"
 expect = ["VERIFICATION:- FAILED"]
 package = "rsk"
@@ -3944,8 +3944,8 @@ package = "rsk"
 id = "rsk-reclaim-without-the-stop"
 kills = "DmaBuf::reclaim (rsk, 2026-11-26; R17.5): the buffer stops being lent only on the evidence that its peripheral is not enabled or reported STOPPED (stop_evidence)"
 file = "crates/rsk/src/lib.rs"
-find = "        if stopped {\n            self.lent = 0;\n"
-replace = "        if stopped || transfer.stop_requested {\n            self.lent = 0;\n"
+find = "        if stopped && disarmed {\n            self.lent = 0;\n"
+replace = "        if (stopped || transfer.stop_requested) && disarmed {\n            self.lent = 0;\n"
 expect = ["lib.rs"]
 package = "rsk"
 
@@ -4682,8 +4682,8 @@ prover = "lean"
 id = "lean-link-decoder-sub-sp-top-immediate-bit-dropped"
 kills = "decode32_spec, decode32_arm (Tools/LinkThumbProofs32.lean, Tools/LinkThumbArm.lean, 2026-11-27; R37.1): the compiled decoder reads `sub sp, sp, #const` whose immediate has its top bit set (first halfword F5AD, F5BD: `sub.w sp, sp, #0x6b0`, the boot's frame) as lowering SP by the expanded constant, as the semantics' operation does; with the i bit not masked out of the test (the decoder as it was until 2026-11-27) the instruction is not this case"
 file = "proofs/aeneas/lean/Tools/Link.lean"
-find = "                          let i15 ← lift (a &&& 64495#u32)\n"
-replace = "                          let i15 ← lift (a &&& 65519#u32)\n"
+find = "                          let i16 ← lift (a &&& 64495#u32)\n"
+replace = "                          let i16 ← lift (a &&& 65519#u32)\n"
 expect = ["Tools/LinkThumb"]
 prover = "lean"
 
@@ -8422,8 +8422,8 @@ package = "rsk-kernel"
 id = "rsk-reclaim-without-the-disarm"
 kills = "DmaBuf::reclaim (rsk, 2026-12-03; R17.5; restated 2026-12-21 with the disarm made first): the disarm of an accepted transfer's channel is issued"
 file = "crates/rsk/src/lib.rs"
-find = "        let (_, armed) = k_dma_disarm(transfer.channel, trace_start());\n"
-replace = "        let armed = trace_start();\n"
+find = "        let (disarmed, armed) = k_dma_disarm(transfer.channel, trace_start());\n"
+replace = "        let armed = trace_start();\n        let disarmed = true;\n"
 expect = ["lib.rs"]
 package = "rsk"
 
@@ -10527,8 +10527,8 @@ package = "rsk-link"
 id = "rsk-reclaim-disarms-after-the-evidence"
 kills = "DmaBuf::reclaim's contract, `disarmed_then_stopped` (rsk, 2026-12-21; R17.5; audit of 2026-12-20, M7): the channel is disarmed before the stop's writes and the evidence, not after them (the order until that date)"
 file = "crates/rsk/src/lib.rs"
-find = "        let (_, armed) = k_dma_disarm(transfer.channel, trace_start());\n        let trace = transfer.request_stop(armed);\n        transfer.stop_requested = true;\n        let (stopped, _trace) = transfer.stopped(trace);\n"
-replace = "        let trace = transfer.request_stop(trace_start());\n        transfer.stop_requested = true;\n        let (stopped, trace) = transfer.stopped(trace);\n        let (_, _trace) = k_dma_disarm(transfer.channel, trace);\n"
+find = "        let (disarmed, armed) = k_dma_disarm(transfer.channel, trace_start());\n        let trace = transfer.request_stop(armed);\n        transfer.stop_requested = true;\n        let (stopped, _trace) = transfer.stopped(trace);\n"
+replace = "        let trace = transfer.request_stop(trace_start());\n        transfer.stop_requested = true;\n        let (stopped, trace) = transfer.stopped(trace);\n        let (disarmed, _trace) = k_dma_disarm(transfer.channel, trace);\n"
 expect = ["lib.rs"]
 package = "rsk"
 
@@ -10608,3 +10608,75 @@ find = "        Some(irq) => r.read(addr::NVIC_ISPR + 4 * (irq / 32)) & (1 << (i
 replace = "        Some(irq) => r.read(addr::NVIC_ISPR + 4 * (irq / 32)) & (1 << (irq % 16)) != 0,\n"
 expect = ["drivers.rs", "postcondition not satisfied"]
 package = "rsk-kernel"
+
+[[mutation]]
+id = "rsk-lock-reaches-a-cell-not-shown-its-own"
+kills = "cell_with_held's precondition and Shared's type invariant (rsk, 2026-12-22; audit of 2026-12-20, low; R8.1): the cell reached under a granted lock is the cell of the Resource that lock named (cell_resource); without the invariant's use nothing says so and the access is refused"
+file = "crates/rsk/src/lib.rs"
+find = "        proof {\n            use_type_invariant(&*self);\n        }\n        let (granted, held) = k_lock(self.id);\n"
+replace = "        let (granted, held) = k_lock(self.id);\n"
+expect = ["lib.rs", "precondition not satisfied"]
+package = "rsk"
+
+[[mutation]]
+id = "rsk-reclaim-releases-on-a-refused-disarm"
+kills = "DmaBuf::reclaim's contract, disarm_done (rsk, 2026-12-22; audit of 2026-12-20, low; R17.5): the buffer is released only when the Kernel answered the disarm with 0; with the reply not read (the code until that date) a refused disarm releases it"
+file = "crates/rsk/src/lib.rs"
+find = "        if stopped && disarmed {\n            self.lent = 0;\n"
+replace = "        if stopped {\n            self.lent = 0;\n"
+expect = ["lib.rs", "postcondition not satisfied"]
+package = "rsk"
+
+[[mutation]]
+id = "rsk-plain-send-from-a-third-role"
+kills = "Endpoint::send's contract (rsk, 2026-12-22; audit of 2026-12-20, low; R38.1): the role the plain form addresses is one whose own plain operations address the sender back (the two are the ends of one pair of channels), which holds for a role of at most 1; without the precondition a role above 1 addresses role 0 or 1, which answers to the other of them"
+file = "crates/rsk/src/lib.rs"
+find = "        requires self.this_role() <= 1,\n        ensures\n            sent_to::<T, W>"
+replace = "        ensures\n            sent_to::<T, W>"
+expect = ["lib.rs", "postcondition not satisfied"]
+package = "rsk"
+
+[[mutation]]
+id = "rsk-held-transfer-dropped-without-the-stop"
+kills = "DmaHeld's drop (rsk, 2026-12-22; audit of 2026-12-20, low; R17.5): a holder dropped with a transfer whose stop was not requested has it requested, on the transfer's channel; here only for channel 0"
+file = "crates/rsk/src/lib.rs"
+find = "        if self.present != 0 && !self.stop_requested {\n"
+replace = "        if self.present != 0 && !self.stop_requested && self.channel == 0 {\n"
+expect = ["lib.rs", "postcondition not satisfied"]
+package = "rsk"
+
+[[mutation]]
+id = "elf-lookup-only-skips-the-next-entry"
+kills = "find_after's contract, on which lookup_only's `One` rests (rsk-elf reader_v, 2026-12-22; audit of 2026-12-20, low; R26.4): no entry after the first found is of the name; with the search begun two entries on, a second symbol of the name placed right after the first is not seen"
+file = "crates/rsk-elf/src/reader_v.rs"
+find = "    let mut next: usize = i + 1;\n"
+replace = "    let mut next: usize = if i + 2 <= n { i + 2 } else { n };\n"
+expect = ["reader_v.rs"]
+package = "rsk-elf"
+
+[[mutation]]
+id = "elf-load-check-accepts-code-loaded-below"
+kills = "load_check's contract, load_addresses (rsk-elf reader_v, 2026-12-22; audit of 2026-12-20, low; R33.3): a load segment holding bytes of a section that is not writable is loaded at its virtual address; with the test one-sided a segment loaded below it passes"
+file = "crates/rsk-elf/src/reader_v.rs"
+find = "            if g.paddr != g.vaddr {\n"
+replace = "            if g.paddr > g.vaddr {\n"
+expect = ["reader_v.rs", "postcondition not satisfied"]
+package = "rsk-elf"
+
+[[mutation]]
+id = "elf-load-check-compares-virtual-addresses"
+kills = "first_shared's contract, apart_loaded (rsk-elf reader_v, 2026-12-22; audit of 2026-12-20, low; R33.3): no two load segments with file content share a physical address; compared by one segment's virtual address, a data image loaded over the text passes"
+file = "crates/rsk-elf/src/reader_v.rs"
+find = "t.paddr as u64 + t.filesz as u64 <= a.paddr as u64) {\n"
+replace = "t.paddr as u64 + t.filesz as u64 <= a.vaddr as u64) {\n"
+expect = ["reader_v.rs"]
+package = "rsk-elf"
+
+[[mutation]]
+id = "lean-link-decoder-any-stack-load-of-the-pc-a-return"
+kills = "decode32_spec, decode32_arm (Tools/LinkThumbProofs32.lean, Tools/LinkThumbArm.lean, 2026-12-22; audit of 2026-12-20, low; R37.1): the compiled decoder reads a load of the PC from the stack as a return only in the post-indexed form (bits 11..8 of the second halfword 1011); with every F85D Fxxx read so (the decoder until that date) `ldr pc, [sp, r0, lsl #2]` is a return"
+file = "proofs/aeneas/lean/Tools/Link.lean"
+find = "                      let b8 ← thumb.both (a = 63581#u32) b7\n"
+replace = "                      let b8 ← thumb.both (a = 63581#u32) (i3 = 15#u32)\n"
+expect = ["Tools/LinkThumb"]
+prover = "lean"

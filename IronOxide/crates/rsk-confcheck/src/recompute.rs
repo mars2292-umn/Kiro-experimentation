@@ -556,11 +556,18 @@ pub fn check_model(m: &Model, out: &mut Outcome) {
 /// the declared stack regions (R26.2): every Partition has a bound, its
 /// `available` is the declared size, and the bound fits; the Kernel MSP
 /// bound is within the bytes available, and those within the Kernel's RAM
-/// as the Task_Model states it.
-pub fn check_stack_bounds(m: &Model, bounds: &serde_json::Value, out: &mut Outcome) -> Result<(), String> {
+/// as the Task_Model states it. With `binary` (the hash of the binary the
+/// Config_Checker was given, R33.3), the export's `binary` is that hash
+/// (audit of 2026-12-20, low): until then nothing tied the file to the
+/// binary, and the bounds of another build of the same Task_Model passed.
+pub fn check_stack_bounds(m: &Model, bounds: &serde_json::Value, binary: Option<&str>, out: &mut Outcome) -> Result<(), String> {
     let schema = bounds.get("schema").and_then(|v| v.as_str()).unwrap_or("");
     if schema != "rsk-stack-bounds/1" {
         return Err(format!("stack bounds: unsupported schema `{schema}`"));
+    }
+    if let Some(hash) = binary {
+        let theirs = bounds.get("binary").and_then(|v| v.as_str()).unwrap_or("absent");
+        out.mismatch("stack bounds: the binary they were computed from (R37.4)", hash, theirs);
     }
     let regions = bounds.get("regions").and_then(|v| v.as_array()).ok_or("stack bounds: no regions")?;
     for p in &m.partitions {
@@ -2012,9 +2019,24 @@ mod tests {
             let mut regions: Vec<serde_json::Value> = m.partitions.iter().map(|p| serde_json::json!({ "name": p.id, "kind": "partition", "bound": 64, "available": p.stack, "ok": true })).collect();
             regions.push(msp);
             let mut out = Outcome::default();
-            check_stack_bounds(&m, &serde_json::json!({ "schema": "rsk-stack-bounds/1", "regions": regions }), &mut out).unwrap();
+            check_stack_bounds(&m, &serde_json::json!({ "schema": "rsk-stack-bounds/1", "regions": regions }), None, &mut out).unwrap();
             out.discrepancies.iter().map(|d| d.item.clone()).collect::<Vec<_>>()
         };
+        // Audit of 2026-12-20 (low): the bounds are of the binary given.
+        let tied = |theirs: Option<&str>| {
+            let mut regions: Vec<serde_json::Value> = m.partitions.iter().map(|p| serde_json::json!({ "name": p.id, "kind": "partition", "bound": 64, "available": p.stack, "ok": true })).collect();
+            regions.push(serde_json::json!({ "name": "kernel", "kind": "msp", "bound": 1_000, "available": 2_000, "ok": true }));
+            let mut file = serde_json::json!({ "schema": "rsk-stack-bounds/1", "regions": regions });
+            if let Some(t) = theirs {
+                file["binary"] = serde_json::json!(t);
+            }
+            let mut out = Outcome::default();
+            check_stack_bounds(&m, &file, Some("sha256:aa"), &mut out).unwrap();
+            out.discrepancies.iter().map(|d| d.item.clone()).collect::<Vec<_>>()
+        };
+        assert!(tied(Some("sha256:aa")).is_empty());
+        assert_eq!(tied(Some("sha256:bb")), ["stack bounds: the binary they were computed from (R37.4)"]);
+        assert_eq!(tied(None), ["stack bounds: the binary they were computed from (R37.4)"]);
         let msp = |bound: u64, available: u64, ok: bool| serde_json::json!({ "name": "kernel", "kind": "msp", "bound": bound, "available": available, "ok": ok });
         assert!(run(msp(1_000, 2_000, true)).is_empty());
         // The finding's scenario: a bound above the room with `ok: true`.

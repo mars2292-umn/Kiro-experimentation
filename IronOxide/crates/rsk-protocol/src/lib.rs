@@ -99,7 +99,9 @@ pub struct Checked {
     /// The largest bound over the channels (0 for a Protocol with no message).
     pub k: u32,
     /// The configurations of the product of the projections, each certified
-    /// by the verified check of `progress` (task 21.6, R41.3).
+    /// by the verified check of `progress` (task 21.6, R41.3): the length
+    /// of the list that check was given (`progress::certify`), for a
+    /// Protocol of two roles or more.
     pub configurations: usize,
     /// The roles' states from the verified flattening (A-P1, 2026-11-09;
     /// R38.4, 2026-11-21): per role in the declared order, what each state
@@ -183,6 +185,7 @@ pub fn check_protocol(text: &str, roles: &[&str], capacity: u32) -> Result<Check
     let mut verified_trans: Vec<progress::Trans> = Vec::new();
     let mut verified_labels: Vec<String> = Vec::new();
     let mut verified_channels: Option<Vec<Channel>> = None;
+    let mut verified_configurations: Option<usize> = None;
     if roles.len() == 2 {
         // The general theorem's hypothesis for two roles (theory.rs,
         // `theorem_two_role_progress`): the structural acceptance decided
@@ -217,6 +220,7 @@ pub fn check_protocol(text: &str, roles: &[&str], capacity: u32) -> Result<Check
             return Err(ProtocolError { rule: "R41.3", message: "the certificate check refused the verified exploration's own list; the two disagree".into() });
         }
         verified_channels = Some(verified_channel_bounds(roles, &list, &exploration.channels)?);
+        verified_configurations = Some(list.len());
         // The certificate's two further clauses (2026-12-04,
         // `progress::theorem_clean`): no reachable configuration has a
         // message for a role that has finished, and none an oldest message
@@ -260,6 +264,7 @@ pub fn check_protocol(text: &str, roles: &[&str], capacity: u32) -> Result<Check
             return Err(ProtocolError { rule: "R41.3", message: "the certificate check refused the verified exploration's own list; the two disagree".into() });
         }
         verified_channels = Some(verified_channel_bounds(roles, &list, &exploration.channels)?);
+        verified_configurations = Some(list.len());
         // The certificate's two further clauses (2026-12-04,
         // `progress::theorem_clean`): no reachable configuration has a
         // message for a role that has finished, and none an oldest message
@@ -272,6 +277,19 @@ pub fn check_protocol(text: &str, roles: &[&str], capacity: u32) -> Result<Check
     // explorer's were compared with them one by one.
     let channels = verified_channels.unwrap_or(exploration.channels);
     let k = channels.iter().map(|c| c.k).max().unwrap_or(0);
-    Ok(Checked { global, locals, channels, k, configurations: exploration.configurations, tables: verified_tables, trans: verified_trans, labels: verified_labels })
+    // The count returned is the length of the list the verified check
+    // certified (audit of 2026-12-20, low: until then it was the
+    // explorer's own count, which nothing compared with that list). The
+    // explorer's count remains for a Protocol of fewer than two roles,
+    // for which there is no verified exploration.
+    // The two counts are compared, as the bounds are: a difference is a
+    // discrepancy between the explorer and the verified exploration.
+    if let Some(n) = verified_configurations {
+        if n != exploration.configurations {
+            return Err(ProtocolError { rule: "R41.3", message: format!("the verified exploration lists {n} configuration(s), the explorer {}; the two disagree", exploration.configurations) });
+        }
+    }
+    let configurations = verified_configurations.unwrap_or(exploration.configurations);
+    Ok(Checked { global, locals, channels, k, configurations, tables: verified_tables, trans: verified_trans, labels: verified_labels })
 }
 

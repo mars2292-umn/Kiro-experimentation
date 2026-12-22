@@ -40,6 +40,10 @@ pub struct Function {
     pub fp: Vec<(u32, FpClass)>,
     /// `msr`/`mrs`/`cps`: (address, description).
     pub privileged: Vec<(u32, String)>,
+    /// The `vpush` and `vpop` of the body (audit of 2026-12-20): not in
+    /// `fp`, whose classes the Kernel scan judges; an FPU-free Task must
+    /// reach none.
+    pub fp_stack: Vec<u32>,
     /// Addresses in the Private Peripheral Bus (0xE000_0000..0xE010_0000) the body materialises.
     pub ppb_refs: Vec<(u32, u32)>,
     /// `cbz`/`cbnz` instructions whose target lies outside the function (ORQ-32), and `nop`s.
@@ -101,6 +105,95 @@ pub fn pc_write_unread(first: u16, second: Option<u16>) -> bool {
             load || multiple
         }
     }
+}
+
+/// An instruction of the system class in an encoding the decoders do not
+/// read as one (audit of 2026-12-20, low): `cpsie`/`cpsid` with one of the
+/// two should-be-zero bits set (bits 3 and 2 of `1011 0110 011 im (0) (0)
+/// I F`), `msr` with the should-be-zero bit of either halfword set (bit 4
+/// of the first, bit 13 of the second: `F390 8814`, `F380 A814`), `mrs`
+/// with a should-be-one bit of the first halfword clear or bit 13 of the
+/// second set. Such an encoding is UNPREDICTABLE, and a processor may
+/// execute it as the instruction; the decoders answer `Other` for it. The
+/// graph lists it with the privileged instructions and the mask writes, so
+/// that it is refused wherever those are (PR-22, A10).
+pub fn system_unread(first: u16, second: Option<u16>) -> Option<&'static str> {
+    match second {
+        None => (first & 0xFFE0 == 0xB660 && first & 0x000C != 0).then_some("cpsie/cpsid with a should-be-zero bit set"),
+        Some(b) => {
+            let msr = first & 0xFFE0 == 0xF380 && b & 0xD000 == 0x8000 && !(first & 0xFFF0 == 0xF380 && b & 0xF000 == 0x8000);
+            let mrs = first & 0xFFE0 == 0xF3E0 && b & 0xD000 == 0x8000 && !(first == 0xF3EF && b & 0xF000 == 0x8000);
+            if msr {
+                Some("msr with a should-be-zero bit set")
+            } else if mrs {
+                Some("mrs with a should-be-one bit clear or a should-be-zero bit set")
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// `vpush` or `vpop` (`ED2D`/`ED6D`, `ECBD`/`ECFD`): the forms the decoder
+/// reads as a change of SP and not as a floating-point instruction (audit
+/// of 2026-12-20, low). They move floating-point registers, so a Task
+/// declared without the FPU must not reach one (PR-31); in the Kernel they
+/// are the stubs' context preservation, a stack effect.
+pub fn fp_stack(first: u16, second: Option<u16>) -> bool {
+    second.is_some() && (first & 0xFFBF == 0xED2D || first & 0xFFBF == 0xECBD)
+}
+
+/// The returns and indirect branches of a body that are not shown to be
+/// preceded by a `dsb` on every path (erratum 838869, R11.6). `insns` is
+/// the body in address order and `cond` says which instructions are under
+/// an `it`. A return passes when a `dsb` that is not under an `it` ends at
+/// the address where the return begins, with nothing between them but
+/// `cpsie`/`cpsid`, each beginning where the one before ends, and no
+/// direct branch of the body lands after the `dsb` and at or before the
+/// return; a body with a table branch passes no return. Until the audit of
+/// 2026-12-20 the test was the order of the list alone: a branch to the
+/// return, a `dsb` under an `it`, or bytes not reached between the two
+/// passed.
+pub fn returns_without_dsb(insns: &[crate::thumb::Insn], cond: &[bool]) -> Vec<u32> {
+    let mut out = Vec::new();
+    // (the address after the `dsb`, the return's address) of each return passed so far.
+    let mut passed: Vec<(u32, u32)> = Vec::new();
+    // Where the instruction after the last `dsb` (and the `cps` that follow it) begins.
+    let mut after: Option<(u32, u32)> = None;
+    for (k, insn) in insns.iter().enumerate() {
+        match &insn.effect {
+            Effect::Dsb => {
+                let under_it = cond.get(k).copied().unwrap_or(true);
+                after = if under_it { None } else { Some((insn.address + insn.len, insn.address + insn.len)) };
+            }
+            Effect::Cps => {
+                after = match after {
+                    Some((start, next)) if next == insn.address => Some((start, insn.address + insn.len)),
+                    _ => None,
+                };
+            }
+            Effect::IndirectBranch(_) | Effect::Return => {
+                match after {
+                    Some((start, next)) if next == insn.address => passed.push((start, insn.address)),
+                    _ => out.push(insn.address),
+                }
+                after = None;
+            }
+            _ => after = None,
+        }
+    }
+    let table = insns.iter().any(|i| matches!(i.effect, Effect::SwitchTable));
+    for (start, at) in passed {
+        let landed = insns.iter().any(|i| match i.effect {
+            Effect::Branch(t) | Effect::CompareBranch(t) | Effect::Call(t) => start <= t && t <= at,
+            _ => false,
+        });
+        if table || landed {
+            out.push(at);
+        }
+    }
+    out.sort_unstable();
+    out
 }
 
 /// Whether the instruction is one that only writes a core register other
@@ -372,6 +465,7 @@ impl CallGraph {
                 svcs: Vec::new(),
                 fp: Vec::new(),
                 privileged: Vec::new(),
+                fp_stack: Vec::new(),
                 ppb_refs: Vec::new(),
                 nonlocal_cbz: Vec::new(),
                 nops: Vec::new(),
@@ -383,19 +477,23 @@ impl CallGraph {
                 mask_writes: Vec::new(),
             };
             let mut partial: BTreeMap<u8, u32> = BTreeMap::new();
-            // Instructions since the last `dsb`, `cps` not counted; `None` before any.
-            let mut since_dsb: Option<u32> = None;
+            f.returns_without_dsb = returns_without_dsb(insns, &flow.cond);
             for insn in insns {
-                match &insn.effect {
-                    Effect::Dsb => since_dsb = Some(0),
-                    Effect::Cps => {}
-                    Effect::IndirectBranch(_) | Effect::Return => {
-                        if since_dsb != Some(0) {
-                            f.returns_without_dsb.push(insn.address);
-                        }
-                        since_dsb = None;
+                // The forms the decoders do not read as what they are
+                // (audit of 2026-12-20, low), from the halfwords.
+                let raw = |a: u32| -> Option<u16> {
+                    let o = a.checked_sub(*address)? as usize;
+                    Some(u16::from_le_bytes([*code.get(o)?, *code.get(o + 1)?]))
+                };
+                if let Some(w) = raw(insn.address) {
+                    let second = if insn.len == 4 { raw(insn.address + 2) } else { None };
+                    if let Some(what) = system_unread(w, second) {
+                        f.privileged.push((insn.address, what.to_string()));
+                        f.mask_writes.push((insn.address, what.to_string()));
                     }
-                    _ => since_dsb = since_dsb.map(|n| n + 1),
+                    if fp_stack(w, second) {
+                        f.fp_stack.push(insn.address);
+                    }
                 }
                 match &insn.effect {
                     // The frame, the dynamic-SP mark and the direct edges are
@@ -840,6 +938,36 @@ mod tests {
     /// The audit of 2026-12-20, H8: a panic path is `core::panicking::*`
     /// or the panic handler, by the symbol's path in either mangling; a
     /// name that only holds their text is an ordinary function.
+    /// Erratum 838869 (audit of 2026-12-20): a return passes only with a
+    /// `dsb` ending where it begins (a `cps` between allowed), not under an
+    /// `it`, and with no branch of the body landing between the two.
+    #[test]
+    fn a_return_needs_its_dsb_on_every_path() {
+        let i = |address: u32, len: u32, effect: Effect| crate::thumb::Insn { address, len, effect };
+        let plain = vec![i(0x100, 2, Effect::Other), i(0x102, 4, Effect::Dsb), i(0x106, 2, Effect::IndirectBranch(14))];
+        assert!(returns_without_dsb(&plain, &[false, false, false]).is_empty());
+        let with_cps = vec![i(0x100, 4, Effect::Dsb), i(0x104, 2, Effect::Cps), i(0x106, 2, Effect::Return)];
+        assert!(returns_without_dsb(&with_cps, &[false, false, false]).is_empty());
+        // No dsb, or an instruction between.
+        assert_eq!(returns_without_dsb(&[i(0x100, 2, Effect::Other), i(0x102, 2, Effect::Return)], &[false, false]), vec![0x102]);
+        let between = vec![i(0x100, 4, Effect::Dsb), i(0x104, 2, Effect::Other), i(0x106, 2, Effect::Return)];
+        assert_eq!(returns_without_dsb(&between, &[false, false, false]), vec![0x106]);
+        // A branch that lands on the return: the dsb is not on that path.
+        let jumped = vec![i(0x100, 2, Effect::Branch(0x108)), i(0x104, 4, Effect::Dsb), i(0x108, 2, Effect::Return)];
+        assert_eq!(returns_without_dsb(&jumped, &[false, false, false]), vec![0x108]);
+        let jumped_cps = vec![i(0x100, 2, Effect::CompareBranch(0x108)), i(0x104, 4, Effect::Dsb), i(0x108, 2, Effect::Cps), i(0x10a, 2, Effect::Return)];
+        assert_eq!(returns_without_dsb(&jumped_cps, &[false, false, false, false]), vec![0x10a]);
+        // A branch to the dsb itself is a path through it.
+        let to_dsb = vec![i(0x100, 2, Effect::Branch(0x104)), i(0x104, 4, Effect::Dsb), i(0x108, 2, Effect::Return)];
+        assert!(returns_without_dsb(&to_dsb, &[false, false, false]).is_empty());
+        // The dsb under an `it`, bytes not reached between the two, a table branch.
+        assert_eq!(returns_without_dsb(&plain, &[false, true, false]), vec![0x106]);
+        let gap = vec![i(0x100, 4, Effect::Dsb), i(0x106, 2, Effect::Return)];
+        assert_eq!(returns_without_dsb(&gap, &[false, false]), vec![0x106]);
+        let table = vec![i(0x0fc, 4, Effect::SwitchTable), i(0x102, 4, Effect::Dsb), i(0x106, 2, Effect::Return)];
+        assert_eq!(returns_without_dsb(&table, &[false, false, false]), vec![0x106]);
+    }
+
     #[test]
     fn a_panic_path_is_matched_by_its_path_not_by_a_part_of_its_text() {
         for name in [
@@ -916,6 +1044,26 @@ mod tests {
         assert!(!register_move(0x4685, None), "mov sp, r0");
         assert!(!register_move(0x4687, None), "mov pc, r0");
         assert!(!register_move(0x6001, None), "str r1, [r0]");
+        // A load of the PC from the stack in a form that is not the
+        // post-indexed return (audit of 2026-12-20): no return to the
+        // decoder, and a write of the PC not read.
+        let dec = |a: u16, b: u16| crate::thumb::decode32_static(a, b, 0x100);
+        assert_eq!(dec(0xf85d, 0xfb04), crate::thumb::Decoded::Is(Effect::Return), "ldr pc, [sp], #4");
+        assert_eq!(dec(0xf85d, 0xf020), crate::thumb::Decoded::Is(Effect::Other), "ldr pc, [sp, r0, lsl #2]");
+        assert_eq!(dec(0xf85d, 0xfc04), crate::thumb::Decoded::Is(Effect::Other), "ldr pc, [sp, #-4]");
+        assert_eq!(dec(0xf85d, 0xff04), crate::thumb::Decoded::Is(Effect::SpUnread), "ldr pc, [sp, #4]!");
+        assert!(pc_write_unread(0xf85d, Some(0xf020)) && pc_write_unread(0xf85d, Some(0xfc04)));
+        // The system forms with a should-be-zero bit set (audit of 2026-12-20).
+        assert!(system_unread(0xf390, Some(0x8814)).is_some(), "msr with bit 4 of the first halfword");
+        assert!(system_unread(0xf380, Some(0xa814)).is_some(), "msr with bit 13 of the second halfword");
+        assert!(system_unread(0xf3ef, Some(0xa010)).is_some() && system_unread(0xf3ee, Some(0x8010)).is_some(), "mrs");
+        assert!(system_unread(0xb676, None).is_some() && system_unread(0xb66a, None).is_some(), "cps with bit 2, bit 3");
+        assert!(system_unread(0xf380, Some(0x8811)).is_none() && system_unread(0xf3ef, Some(0x8010)).is_none(), "msr BASEPRI, r0; mrs r0, PRIMASK");
+        assert!(system_unread(0xb672, None).is_none() && system_unread(0xb662, None).is_none() && system_unread(0xb671, None).is_none(), "cpsid i, cpsie i, cpsid f");
+        assert!(system_unread(0xf000, Some(0xf800)).is_none() && system_unread(0xf3bf, Some(0x8f4f)).is_none(), "bl, dsb");
+        // vpush and vpop, with and without the D bit.
+        assert!(fp_stack(0xed2d, Some(0x8b02)) && fp_stack(0xed6d, Some(0x0a01)) && fp_stack(0xecbd, Some(0x8b02)) && fp_stack(0xecfd, Some(0x0a01)));
+        assert!(!fp_stack(0xed9d, Some(0x0a00)) && !fp_stack(0xb510, None), "vldr s0, [sp]; push");
         // The writes of the PC the decoders read no branch from (2026-12-03).
         assert!(pc_write_unread(0x4687, None), "mov pc, r0");
         assert!(pc_write_unread(0x4697, None), "mov pc, r2");
@@ -939,7 +1087,7 @@ mod tests {
     fn graph(funcs: Vec<(&str, u32, u32, Vec<u32>, u32, Vec<u32>, bool)>) -> CallGraph {
         let mut functions = Vec::new();
         for (name, address, frame, direct, indirect, materialised, dynamic) in funcs {
-            functions.push(Function { name: name.into(), address, size: 4, frame, dynamic_sp: dynamic, sp_unread: vec![], uncertified: None, direct, stray: vec![], indirect_sites: indirect, indirect_branches: 0, materialised, svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![], unmasked_prologue: None, mask_writes: vec![] });
+            functions.push(Function { name: name.into(), address, size: 4, frame, dynamic_sp: dynamic, sp_unread: vec![], uncertified: None, direct, stray: vec![], indirect_sites: indirect, indirect_branches: 0, materialised, svcs: vec![], fp: vec![], fp_stack: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![], unmasked_prologue: None, mask_writes: vec![] });
         }
         CallGraph::from_functions(functions)
     }
@@ -1043,7 +1191,7 @@ mod tests {
     /// taken so.
     #[test]
     fn a_bx_is_an_exception_return_only_in_the_reviewed_stubs_in_kernel_text() {
-        let f = |name: &str, address: u32| Function { name: name.into(), address, size: 4, frame: 8, dynamic_sp: false, sp_unread: vec![], uncertified: None, direct: vec![], stray: vec![], indirect_sites: 0, indirect_branches: 1, materialised: vec![], svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![], unmasked_prologue: None, mask_writes: vec![] };
+        let f = |name: &str, address: u32| Function { name: name.into(), address, size: 4, frame: 8, dynamic_sp: false, sp_unread: vec![], uncertified: None, direct: vec![], stray: vec![], indirect_sites: 0, indirect_branches: 1, materialised: vec![], svcs: vec![], fp: vec![], fp_stack: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![], unmasked_prologue: None, mask_writes: vec![] };
         let mut g = CallGraph::from_functions(vec![f("rsk_irq_entry", 0x100), f("rsk_unwind", 0x200), f("rsk_other", 0x300), f("rsk_irq_entry_copy", 0x400)]);
         g.section_of = vec![KERNEL_TEXT.to_string(), ".p0.text".to_string(), KERNEL_TEXT.to_string(), KERNEL_TEXT.to_string()];
         assert_eq!(g.exception_returns(), vec!["rsk_irq_entry".to_string()]);
