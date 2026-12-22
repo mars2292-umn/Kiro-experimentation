@@ -144,6 +144,12 @@ impl KernelTiming {
     /// placeholder (a measurement replaces a nominal value whatever its
     /// size); the set's binary hash and build settings stay this set's.
     /// Returns the symbols taken from `other`.
+    ///
+    /// No tool calls this (audit of 2026-12-20, low): the Analyzer merges
+    /// with the verified `copy_v::overlay_parameters`, and this is the
+    /// rule in plain Rust that its tests hold that function against
+    /// (`task_19_3_the_verified_merge_is_the_models` and the task 19.3
+    /// tests of `rsk-analyzer/tests/rules.rs`).
     pub fn overlay(&mut self, other: &KernelTiming) -> Vec<String> {
         let mut taken = Vec::new();
         for p in &other.parameters {

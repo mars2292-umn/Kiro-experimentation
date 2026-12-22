@@ -685,7 +685,10 @@ pub enum RecvError {
     PeerChanged,
     /// R42.4: the oldest message was taken from the channel and the role's
     /// validation function rejected it; the Kernel has recorded the fault
-    /// of the sending Partition. Nothing is delivered for it.
+    /// of the sending Partition. Nothing is delivered for it. A report the
+    /// Kernel permits also re-initializes the whole Endpoint
+    /// (`svc_abi::report_served`, `endpoint_restarted`): both channels are
+    /// emptied and every role's next operation returns `PeerChanged`.
     Rejected,
 }
 
@@ -973,7 +976,11 @@ impl<T: Plain, const W: usize, V: Validate<T>> Endpoint<T, W, V> {
     }
 
     /// Constructed by generated code only (PR-06): the Endpoint index of
-    /// Generated_Config and the Task's role (0 or 1).
+    /// Generated_Config and the Task's role: 0 or 1 for the plain form,
+    /// whose `send` and `recv` address `other_role` (1 - (role & 1), so a
+    /// role above 1 would address role 0 or 1 and not its peer; nothing
+    /// here refuses one, see the audit of 2026-12-20, low, open); up to 15
+    /// for a multiparty Endpoint, whose operations name the peer.
     #[cfg_attr(feature = "creusot", creusot_std::macros::ensures(result@ == (id, role)))]
     pub const fn new(id: u8, role: u8) -> (e: Endpoint<T, W, V>)
         ensures e.endpoint() == id, e.this_role() == role,
@@ -1062,7 +1069,8 @@ impl<T: Plain, const W: usize, V: Validate<T>> Endpoint<T, W, V> {
     /// one was there and the validation function accepts it, `Ok(None)`
     /// when the channel is empty (R40.4), `Err(RecvError::Rejected)` when
     /// the function rejected it (R42.4: the message is consumed and the
-    /// fault of the sending Partition reported), `Err(RecvError::
+    /// fault of the sending Partition reported, on which the Kernel
+    /// re-initializes the Endpoint, see `RecvError::Rejected`), `Err(RecvError::
     /// PeerChanged)` once after the other Partition's stop or restart
     /// (R42.3). A refusal (API misuse, a fault of the Partition) reads as
     /// empty, the Kernel having recorded it.
@@ -2497,7 +2505,11 @@ pub mod hw_dt {
 /// Every attempt the MPU refuses is a MemManage fault of the Partition
 /// (R16.4), the PPB attempts a BusFault (unprivileged, HW-08, HW-11);
 /// an attempt that returns is recorded by the caller as a mismatch.
-/// Endpoint storage has no attempt: no Endpoint exists before Phase 4.
+/// Endpoint storage has no attempt of its own (the text here gave as the
+/// reason that no Endpoint exists before Phase 4, which is past): the
+/// attempt on the Kernel's RAM is at `kernel_ram + 0x100` only, so R16.1
+/// for the Kernel-owned Endpoint storage is not exercised by this matrix
+/// (audit of 2026-12-20, low; open).
 #[cfg(feature = "hw-dt")]
 pub mod matrix {
     /// The memory map, from `rsk_target::layout`.

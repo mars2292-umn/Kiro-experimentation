@@ -592,8 +592,16 @@ pub fn terms_for(tasks: &[AnalysedTask], i: usize) -> Vec<terms::TermOf> {
 }
 
 /// The housekeeping event's term of a prepared set (`terms::spec_hk`).
+///
+/// Its jitter is J_rel, which a prepared set carries as every Task's `j`
+/// (`prepare`); the verified path takes `j_rel` itself. Audit of
+/// 2026-12-20 (low): until 2026-12-22 the jitter here was the first Task's
+/// `j`, which is J_rel only for such a set. For a set whose Tasks differ
+/// (the property tests build them) it is now the largest `j`, which is
+/// the same value on a prepared set and the larger term otherwise.
 pub fn housekeeping(tasks: &[AnalysedTask]) -> crate::rta::Term {
-    let (jitter, period, cost) = tasks.first().map(|t| (t.j, t.hk_period, t.hk_cost)).unwrap_or((0, 1, 0));
+    let (period, cost) = tasks.first().map(|t| (t.hk_period, t.hk_cost)).unwrap_or((1, 0));
+    let jitter = tasks.iter().map(|t| t.j).max().unwrap_or(0);
     crate::rta::Term { jitter, period: period.max(1), bound: cost }
 }
 

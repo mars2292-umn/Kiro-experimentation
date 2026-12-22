@@ -205,17 +205,42 @@ pub unsafe extern "C" fn rsk_default_entry() {
 #[panic_handler]
 #[link_section = ".text.rsk_shared.panic"]
 fn panic(_info: &core::panic::PanicInfo<'_>) -> ! {
-    // In Handler mode (IPSR != 0) the panic is the Kernel's; in Thread mode
-    // it is the executing Job's. A Job may execute only this shared-region
-    // code, so its path is the inlined panic SVC (SVC 5): the Kernel ends
-    // the Job and never returns here (two-step return). Calling into
-    // Kernel flash from a Job faulted with MemManage (fi-PR-19, 2026-10-23).
+    // In Handler mode (IPSR != 0) the panic is the Kernel's; in
+    // unprivileged Thread mode it is the executing Job's. A Job may execute
+    // only this shared-region code, so its path is the inlined panic SVC
+    // (SVC 5): the Kernel ends the Job and never returns here (two-step
+    // return). Calling into Kernel flash from a Job faulted with MemManage
+    // (fi-PR-19, 2026-10-23).
+    //
+    // Audit of 2026-12-20 (low): privileged Thread mode (CONTROL.nPRIV
+    // clear) is the Kernel's too: the reset path up to the start, and the
+    // idle activity (R7.6). Until 2026-12-22 the test was on IPSR alone,
+    // so a panic during the boot took the Job's path: the `svc`, which
+    // cannot be taken under the PRIMASK the reset path holds, escalated to
+    // a HardFault, and the safe state was entered with the event of a
+    // HardFault where a panic's (PR-19) belongs. A Job cannot clear nPRIV
+    // (an unprivileged write of CONTROL is ignored, Armv7-M B5.2.3), and
+    // an unprivileged read of CONTROL returns it (B5.2.2).
     let ipsr: u32 = ipsr();
-    if ipsr == 0 {
+    if ipsr == 0 && control() & 1 != 0 {
         stubs::svc_panic();
         loop {}
     }
     arch::panic::<Sys>(true)
+}
+
+fn control() -> u32 {
+    #[cfg(all(target_arch = "arm", target_os = "none"))]
+    {
+        let v: u32;
+        // SAFETY (UJ-109): MRS CONTROL has no memory effect.
+        unsafe { core::arch::asm!("mrs {0}, control", out(reg) v, options(nomem, nostack, preserves_flags)) };
+        v
+    }
+    #[cfg(not(all(target_arch = "arm", target_os = "none")))]
+    {
+        1
+    }
 }
 
 fn ipsr() -> u32 {

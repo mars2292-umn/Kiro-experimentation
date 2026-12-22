@@ -1,6 +1,9 @@
 //! The MPU layout (DD-07, R20.4, R24.5, Property 12): one code and one RAM
-//! region per Partition, power-of-two sized and aligned, placed largest
-//! first after the Kernel's reservations, with the waste of a non-power-of-
+//! region per Partition, power-of-two sized and aligned, placed in one
+//! order for both memories (largest code first, then largest RAM, then by
+//! name: the RAM regions are therefore not placed largest first, and a
+//! declaration whose RAM would fit in another order can be refused)
+//! after the Kernel's reservations, with the waste of a non-power-of-
 //! two request trimmed by subregion disables; peripheral windows grouped
 //! into 32 KiB blocks with subregion disables for the slots the Partition
 //! does not own. A layout that needs more than the Target's regions, or
@@ -116,8 +119,9 @@ fn fixed(base: u32, bytes: u32) -> Region {
     }
 }
 
-/// Places the regions (R24.5). Partitions are placed largest first, ties
-/// by name, so that the result does not depend on the declaration order
+/// Places the regions (R24.5). Partitions are placed by code size, largest
+/// first, then by RAM size, then by name, the code and the RAM regions in
+/// that one order, so that the result does not depend on the declaration order
 /// (Property 13) while each Partition keeps its declared identity.
 pub fn plan(decl: &Declaration, target: &Target) -> Result<Plan, Vec<Diagnostic>> {
     let mut errors = Vec::new();

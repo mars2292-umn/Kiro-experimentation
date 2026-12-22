@@ -140,7 +140,8 @@ pub struct Inbox {
     /// A command came (at most one is taken in a Job), and its message.
     pub has_command: bool,
     pub command: [u32; pm_core::wire::PROGRAM_WORDS],
-    /// The command's parameter set as `pm_core::validate` returned it, when
+    /// The command's parameter set as `pm_core::validate` (a Program) or
+    /// `pm_core::validate_temporary` (a Temporary) returned it, when
     /// the command is a Program or a Temporary: [`Inbox::take`] validates,
     /// so the Job does it before its Critical_Section and not inside it
     /// (2026-11-28; until then `taken` called `validate` under `timing`).

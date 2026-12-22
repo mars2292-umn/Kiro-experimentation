@@ -126,7 +126,7 @@ Items 2 to 5 are work on this project's tools. Item 1 is a different kind of too
 
 ### Open findings that touch it
 
-From the audit's low items: `svc #255` is neither served nor faulted; the panic handler treats a panic during boot as a Job's; `fault_prs` names the wrong rule for some faults. None is a run-time error of the kind this claim excludes; each is a wrong answer in a corner case.
+From the audit's low items, each closed on 2026-12-22: `svc #255` was neither served nor faulted (it is now faulted as any unknown number); the panic handler treated a panic during boot as a Job's; `fault_prs` named the wrong rule for some faults. None was a run-time error of the kind this claim excludes; each was a wrong answer in a corner case.
 
 ## 7. Scheduling is correct
 
@@ -183,7 +183,7 @@ The dispatch path with the vector disabled while a dispatch waits is not proved 
 
 ### Open findings that touch it
 
-Audit low items: the panic handler treats a boot panic as a Job's; a spurious overlap report for a Job killed and not unwound; `DmaHeld` has no `Drop`, against its documentation.
+Audit low items: the panic handler treated a boot panic as a Job's, and a spurious overlap was reported for a Job killed and not unwound (both closed 2026-12-22); `DmaHeld` has no `Drop`, against its documentation (open).
 
 ## 9. What boots is what was declared
 

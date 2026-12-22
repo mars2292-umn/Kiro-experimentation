@@ -816,9 +816,14 @@ pub fn fpu_configure_eager(flush_to_zero: bool) {
     barrier();
 }
 
-/// Per-Job coprocessor access: kept enabled (see `fpu_configure_eager`);
-/// the flag is recorded for the Link_Checker's view of which Tasks may use
-/// the FPU (PR-31, LK).
+/// Per-Job coprocessor access: kept enabled (see `fpu_configure_eager`),
+/// so this writes nothing. The contracts on `HwModel::fpu_access`
+/// (`dispatch_job_core`, `epilogue_core`) state the request, not an
+/// enforcement by the processor: which Tasks execute floating-point
+/// instructions is checked in their code by the Link_Checker (PR-31, LK).
+/// (Audit of 2026-12-20, low: until 2026-12-22 the text here said the flag
+/// was recorded for the Link_Checker, which reads the binary and the
+/// declaration, not this call.)
 pub fn fpu_set_access(_on: bool) {}
 
 // ------------------------------------------------------------------ MPU
@@ -1061,6 +1066,15 @@ pub fn dma_program(ptr_reg: u32, ptr: u32, cnt_reg: u32, len: u32) {
 /// the edge's instant in hardware; the intake handler reads CC[3] and
 /// records the lag to its own timestamp. Kernel-owned PPI and TIMER0 (DD-08,
 /// DD-05); the channel is set after the boot's clearing of every channel.
+///
+/// Audit of 2026-12-20 (low): the probe takes channel 15 only when the
+/// configuration left it free. The boot writes the declared channels
+/// before this runs (`ppi_boot`, channels 0 to n - 1, each enabled); a
+/// configuration that declares sixteen or more has channel 15 enabled
+/// here, and the probe then writes nothing, so that a HIL build routes
+/// what the Flight_Build routes (no stamp is latched in such a build:
+/// CC[3] stays 0). Until 2026-12-22 the declared channel was overwritten.
+/// CHENSET reads as the enabled channels (nRF52840 PS 6.16).
 #[cfg(all(feature = "trace-ram", not(feature = "board-qemu-mps2")))]
 pub fn stamp_probe_init() {
     const PPI: u32 = 0x4001_F000;
@@ -1069,6 +1083,9 @@ pub fn stamp_probe_init() {
     const CH15_TEP: u32 = 0x514 + 15 * 8;
     const GPIOTE_EVENTS_IN0: u32 = 0x4000_6100;
     const TIMER0_TASKS_CAPTURE3: u32 = 0x04C;
+    if mmio_read(PPI + CHENSET) & (1 << 15) != 0 {
+        return;
+    }
     mmio_write(PPI + CH15_EEP, GPIOTE_EVENTS_IN0);
     mmio_write(PPI + CH15_TEP, addr::NRF_TIMER0 + TIMER0_TASKS_CAPTURE3);
     mmio_write(PPI + CHENSET, 1 << 15);

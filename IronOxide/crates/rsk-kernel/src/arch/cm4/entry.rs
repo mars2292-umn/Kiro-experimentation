@@ -239,6 +239,9 @@ pub enum Action {
     DwtEnable,
     /// MPU RBAR/RASR for every region of a Partition's view (HW-09).
     LoadView(u8, View),
+    /// The floating-point access of the Job about to run, as declared for
+    /// its Task. Recorded in the model (`HwModel::fpu_access`); no register
+    /// is written for it.
     FpuAccess(bool),
     /// The initial exception frame of a Job at (frame address, entry address) (HW-06).
     WriteFrame(u32, u32),
@@ -303,6 +306,10 @@ pub struct HwModel {
     pub compare: Option<int>,
     /// The Partition whose view is loaded, `None` for the Kernel map.
     pub view: Option<int>,
+    /// The floating-point access last requested (`Action::FpuAccess`). A
+    /// flag of this model only: the hardware operation writes no register
+    /// (`hw::fpu_set_access`), and CPACR grants the coprocessors to every
+    /// Job (audit of 2026-12-20, low).
     pub fpu_access: bool,
     pub primask: bool,
     /// Whether an action has cleared PRIMASK since this model was created
@@ -1024,9 +1031,14 @@ fn charge_point<A: KernelArch>(hw: &A, state: &mut ArchState) -> (elapsed: u32)
     elapsed
 }
 
-/// The first step of every Kernel entry but the time base's own and the
-/// start (2026-12-03): the time base is read and the reading handed to the
-/// Kernel (`KernelOps::observe`), before the entry's core runs.
+/// The first step of every Kernel entry but the start (2026-12-03): the
+/// time base is read and the reading handed to the Kernel
+/// (`KernelOps::observe`), before the entry's core runs. The interrupt
+/// entry's shell calls it for every vector, the time base's own included
+/// (`irq_entry_shell`; `timer_core` then reads the time base a second
+/// time for `timer_event`), so a time-base entry makes two readings. (The
+/// text said "but the time base's own" until 2026-12-22; audit of
+/// 2026-12-20.)
 ///
 /// The Budget event of a Job is armed at the Kernel's reading plus the
 /// Job's remaining Budget (`Kernel::arm_budget`). A dispatch, a Job's end,
@@ -4687,10 +4699,18 @@ fn dispatch_job_core<K: KernelOps, A: KernelArch, T: Tables>(
             && view_matches(*final(state), final(hw))
             && arch_inv(final(k), *final(state), 0)
             && dispatched(*old(state), *final(state), exc_return as int),
-        // R11.7, R11.1 (2026-11-17): the dispatched Job can execute
-        // floating-point instructions exactly when its Task is declared
-        // FPU-using, so a Task that is not cannot change the registers of
-        // one that is.
+        // R11.7, R11.1 (2026-11-17): the floating-point access requested
+        // for the dispatched Job is its Task's declaration.
+        // (Audit of 2026-12-20, low; reworded 2026-12-22.) What is proven
+        // is the value of the model's flag `HwModel::fpu_access`: the
+        // request made at this point is the Task's declaration. The flag
+        // has no register: `hw::fpu_set_access` writes nothing and CPACR
+        // grants the coprocessors to every Job (`fpu_configure_eager`). That
+        // a Task not declared FPU-using executes no floating-point
+        // instruction is the Link_Checker's scan of its code (PR-31), and
+        // that its registers are kept from another Job's is the frame with
+        // the floating-point state stacked at every exception entry
+        // (R11.2, HW-10); neither is this clause.
         r.0.psp != 0 ==> final(hw).hw().fpu_access == old(k).spec_fpu()[t as int],
         r.1 ==> final(hw).hw().basepri == 0,
         // A1 (R7, 2026-11-21): with or without a dispatch, the entry ends with
@@ -5373,6 +5393,14 @@ pub fn irq_entry_core<K: KernelOps, A: KernelArch, T: Tables>(
                 }
                 (DispatchPlan { psp: 0, control, exc_return, hop }, safe)
             } else {
+                // Audit of 2026-12-20 (low): a Kernel-bound vector other
+                // than the time base's. Nothing is done for it and its
+                // source is not acknowledged, so a level-triggered source
+                // on such a line would re-enter at the Kernel level without
+                // end. Not reachable with a generated table: the Generator
+                // binds `Binding::Kernel` to the time base's vector alone
+                // (rsk-gen `emit.rs`). No clause of `tables_wf` states it,
+                // so the branch is dead by that construction, not by proof.
                 proof {
                     lemma_kernel_entry(k, &k0, *state, s0, 0);
                     lemma_pends_same(k, tables, hp, hw.hw());
@@ -5842,10 +5870,11 @@ pub fn epilogue_core<K: KernelOps, A: KernelArch, T: Tables>(
                 == old(state).levels[old(state).chain_levels@.last()].previous_task as int
             && final(state).pending_unwind == 0
             && arch_matches(final(k), *final(state)),
-        // R11.7, R11.1 (2026-11-21): the Job the unwind resumes can execute
-        // floating-point instructions exactly when its Task is declared
-        // FPU-using, as a dispatched Job can (`dispatch_job_core`): the
-        // access is restored with the view, from the same table.
+        // R11.7, R11.1 (2026-11-21): the floating-point access requested
+        // for the Job the unwind resumes is its Task's declaration, as for
+        // a dispatched Job (`dispatch_job_core`, whose note on what the
+        // flag is applies here): restored with the view, from the same
+        // table.
         r.0.3 == 0 && !r.1 && final(k).spec_depth() > 0
             ==> final(hw).hw().fpu_access == final(k).spec_fpu()[crate::arch::bound::top_task(final(k))],
         // The unwound level's record is no longer active; no other record changes.

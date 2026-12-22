@@ -1077,6 +1077,10 @@ prover = "lean"
 # no longer counts a Job's locks and unlocks; their time is taken from the
 # Job's execution. `lean-lock-charge-dropped` was `lean-lock-count-dropped`
 # and `lean-unlock-charge-dropped` was `lean-unlock-count-dropped`.
+# `lean-lock-entry-bound-dropped` and `lean-unlock-entry-bound-dropped` were
+# deleted the same day on the user's word: the bound's proof no longer uses
+# `c ≤ Δ_lock_in` and `c ≤ Δ_lock_out`, the entries' time being inside the
+# Job's execution; the two hypotheses stay in the run.
 [[mutation]]
 id = "lean-lock-charge-dropped"
 kills = "Wf.step (a lock takes its entry's time, and at least one unit, from the execution the Job still needs, which stays positive: a Job in progress has execution left)"
@@ -1093,24 +1097,6 @@ file = "proofs/aeneas/lean/Sched/Run.lean"
 find = "      (hru : c < st.run (stk st.s (st.s.depth.val - 1)))\n"
 replace = "      (hru : True)\n"
 expect = ["Sched/Run.lean"]
-prover = "lean"
-
-[[mutation]]
-id = "lean-lock-entry-bound-dropped"
-kills = "level_step (a lock takes at most Δ_lock_in)"
-file = "proofs/aeneas/lean/Sched/Run.lean"
-find = "      (hc : c ≤ P.Kin)\n"
-replace = "      (hc : True)\n"
-expect = ["Sched/Stage.lean"]
-prover = "lean"
-
-[[mutation]]
-id = "lean-unlock-entry-bound-dropped"
-kills = "level_step (an unlock takes at most Δ_lock_out)"
-file = "proofs/aeneas/lean/Sched/Run.lean"
-find = "      (hc : c ≤ P.Kout)\n"
-replace = "      (hc : True)\n"
-expect = ["Sched/Stage.lean"]
 prover = "lean"
 
 [[mutation]]
@@ -2128,7 +2114,7 @@ package = "rsk-gen"
 
 [[mutation]]
 id = "dispatch-grants-fpu-to-every-job"
-kills = "dispatch_job_core: FPU access is the dispatched Task's declaration (R11.1, R11.7: a Task not declared FPU-using cannot execute floating-point instructions, so cannot change another Job's registers)"
+kills = "dispatch_job_core: the FPU access requested is the dispatched Task's declaration (R11.1, R11.7). The clause is on the model's flag HwModel::fpu_access, which has no register (hw::fpu_set_access writes nothing, CPACR is open to every Job); that a Task not declared FPU-using executes no floating-point instruction is the Link_Checker's scan (PR-31), not this clause (text corrected 2026-12-22, audit of 2026-12-20)"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 find = "    hw.apply(Action::FpuAccess(info.fpu));\n"
 replace = "    hw.apply(Action::FpuAccess(true));\n"
@@ -2354,7 +2340,7 @@ expect = ["plan.rs", "assertion failed"]
 
 [[mutation]]
 id = "unwind-leaves-the-fpu-access-of-the-ended-job"
-kills = "epilogue_core's floating-point clause (R11.1, R11.7; 2026-11-21): the Job an unwind resumes has floating-point access exactly when its Task is declared FPU-using"
+kills = "epilogue_core's floating-point clause (R11.1, R11.7; 2026-11-21): the floating-point access requested for the Job an unwind resumes is its Task's declaration (the model's flag HwModel::fpu_access, which has no register; text corrected 2026-12-22, audit of 2026-12-20)"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 find = "        hw.apply(Action::FpuAccess(k.job_info(k.stack_at(idx)).fpu));\n"
 replace = ""
@@ -10603,3 +10589,22 @@ find = "        if image[at] != ceilings[k] {\n"
 replace = "        if image[at] != ceilings[k] && k > 0 {\n"
 expect = ["image_v.rs"]
 package = "rsk-analyzer"
+
+# Audit of 2026-12-20, the Kernel's low items (2026-12-22).
+
+[[mutation]]
+id = "kernel-svc-255-read-as-the-stale-mark"
+kills = "svc_of's contract and spec_svc_of (rsk-kernel svc_abi, 2026-12-22): the immediate 255 of an `svc` instruction is read as SVC_UNASSIGNED, a number of no service that svc_core faults, and not as the stale mark, for which nothing is served and nothing recorded"
+file = "crates/rsk-kernel/src/arch/cm4/svc_abi.rs"
+find = "    if n == SVC_STALE {\n        return SVC_UNASSIGNED;\n    }\n    n\n"
+replace = "    n\n"
+expect = ["svc_abi.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "pending-bit-read-of-another-line"
+kills = "nvic_is_pending's contract with read_step and line_reading (rsk-kernel drivers, 2026-12-22): the reading of exception n's pending bit is the bit of its own line in the pending lines of its word, the state Pend and ClearPending write"
+file = "crates/rsk-kernel/src/arch/cm4/drivers.rs"
+find = "        Some(irq) => r.read(addr::NVIC_ISPR + 4 * (irq / 32)) & (1 << (irq % 32)) != 0,\n"
+replace = "        Some(irq) => r.read(addr::NVIC_ISPR + 4 * (irq / 32)) & (1 << (irq % 16)) != 0,\n"
+expect = ["drivers.rs", "postcondition not satisfied"]
+package = "rsk-kernel"

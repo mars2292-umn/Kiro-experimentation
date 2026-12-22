@@ -65,12 +65,18 @@ theorem prs_ownership_total : logic.kernel.PRS_OWNERSHIP ⦃ _ => True ⦄ := by
   unfold logic.kernel.PRS_OWNERSHIP
   step*
 
+theorem prs_dma_total : logic.kernel.PRS_DMA ⦃ _ => True ⦄ := by
+  unfold logic.kernel.PRS_DMA
+  step*
+
 theorem fault_prs_total (kind : U8) : logic.kernel.fault_prs kind ⦃ _ => True ⦄ := by
   unfold logic.kernel.fault_prs
   repeat' first
     | exact prs_panic_total
     | exact prs_privilege_total
     | exact prs_ownership_total
+    | exact prs_dma_total
+    | exact (WP.spec_ok _).mpr trivial
     | split
   refine WP.spec_bind prs_panic_total (fun i _ => ?_)
   refine WP.spec_bind prs_ownership_total (fun i1 _ => ?_)

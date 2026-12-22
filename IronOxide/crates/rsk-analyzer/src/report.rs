@@ -96,6 +96,11 @@ pub fn render_text(r: &Report) -> String {
     }
     s.push_str(&format!("Utilization (Σ E_j/T_j): {}%\n", r.utilization_percent));
     s.push_str("Tasks:\n");
+    // Audit of 2026-12-20 (low): for an over-utilized set (R29.9) no
+    // recurrence is iterated, so no Task has a response time or a lower
+    // bound on one: the R column's 0 is "not computed". Until 2026-12-22
+    // such a row read "R=0 NOT schedulable (lower bound)".
+    let not_iterated = r.rejections.iter().any(|x| x.starts_with("[R29.9]"));
     for t in &r.tasks {
         s.push_str(&format!(
             "  {} (Partition {}, level {}, Priority {}): T={} D={} C={} B={} (from {}) O={} J={} R={} {} slack={}\n",
@@ -111,7 +116,13 @@ pub fn render_text(r: &Report) -> String {
             t.o_cycles,
             t.j_cycles,
             t.r_cycles,
-            if t.schedulable { "schedulable" } else { "NOT schedulable (lower bound)" },
+            if t.schedulable {
+                "schedulable"
+            } else if not_iterated {
+                "NOT schedulable (R29.9: not iterated, R is not computed)"
+            } else {
+                "NOT schedulable (lower bound)"
+            },
             t.slack_cycles
         ));
         for i in &t.interference {

@@ -99,13 +99,37 @@ pub open spec fn write_step(s: RegState, a: u32, v: u32) -> RegState {
     }
 }
 
+/// A word read (audit of 2026-12-20, low): a set-pending register reads
+/// as the pending lines of its word (Armv7-M B3.4.5), the state its
+/// writes and the clear-pending registers' act on; any other register
+/// reads as the value kept. Until 2026-12-22 every read was of the value
+/// kept, which no write to a pending register changes, so the reading of
+/// a pending bit (`line_reading`) was related to no `Pend` and no
+/// `ClearPending`. The Lean model has the same rule (`Hw.modelR`,
+/// `Hw/IsPending.lean`).
+pub open spec fn read_step(s: RegState, a: u32) -> u32 {
+    if let Some(w) = nvic_word(a, addr::NVIC_ISPR) {
+        s.pending[w]
+    } else {
+        s.mem[a]
+    }
+}
+
+/// A read of a register that is no set-pending register is of the value
+/// kept: every read of the drivers but `nvic_is_pending`'s.
+pub proof fn lemma_read_kept(s: RegState, a: u32)
+    requires a < addr::NVIC_ISPR || a >= addr::NVIC_ISPR + 64,
+    ensures read_step(s, a) == s.mem[a],
+{
+}
+
 /// A register file: word reads and writes, and the byte write of the
 /// NVIC's priority array.
 pub trait Regs {
     spec fn st(&self) -> RegState;
 
     fn read(&mut self, a: u32) -> (v: u32)
-        ensures final(self).st() == old(self).st(), v == old(self).st().mem[a];
+        ensures final(self).st() == old(self).st(), v == read_step(old(self).st(), a);
 
     fn write(&mut self, a: u32, v: u32)
         ensures final(self).st() == write_step(old(self).st(), a, v);
@@ -282,12 +306,37 @@ pub fn nvic_set_pending<R: Regs>(r: &mut R, n: u16)
 }
 
 /// What the pending bit of exception `n` reads in state `s`: the line's bit
-/// of its ISPR word; a number that names no line reads as not pending.
+/// of the pending lines of its word (`read_step` of its ISPR word; until
+/// 2026-12-22 a bit of the value kept at that address, which nothing
+/// writes); a number that names no line reads as not pending.
 pub open spec fn line_reading(s: RegState, n: u16) -> bool {
     match spec_irq_of(n) {
         None => false,
-        Some(irq) => s.mem[(addr::NVIC_ISPR + 4 * (irq / 32)) as u32] & (1u32 << (irq % 32)) != 0,
+        Some(irq) => s.pending[(irq / 32) as int] & (1u32 << (irq % 32)) != 0,
     }
+}
+
+/// Audit of 2026-12-20 (low): the reading follows the writes. After
+/// `nvic_set_pending` of a line it reads as pending, after
+/// `nvic_clear_pending` as not pending (`set_line`, `clear_line`).
+pub proof fn lemma_line_reading_set(s: RegState, n: u16)
+    requires spec_irq_of(n).is_some(),
+    ensures line_reading(RegState { pending: set_line(s.pending, spec_irq_of(n).unwrap()), ..s }, n),
+{
+    let irq = spec_irq_of(n).unwrap();
+    let w = s.pending[(irq / 32) as int];
+    let sh = (irq % 32) as u32;
+    assert(sh < 32 ==> (w | (1u32 << sh)) & (1u32 << sh) != 0) by (bit_vector);
+}
+
+pub proof fn lemma_line_reading_clear(s: RegState, n: u16)
+    requires spec_irq_of(n).is_some(),
+    ensures !line_reading(RegState { pending: clear_line(s.pending, spec_irq_of(n).unwrap()), ..s }, n),
+{
+    let irq = spec_irq_of(n).unwrap();
+    let w = s.pending[(irq / 32) as int];
+    let sh = (irq % 32) as u32;
+    assert(sh < 32 ==> (w & !(1u32 << sh)) & (1u32 << sh) == 0) by (bit_vector);
 }
 
 /// `entry::PendRead::pending` (2026-12-16): one read of the line's ISPR word.

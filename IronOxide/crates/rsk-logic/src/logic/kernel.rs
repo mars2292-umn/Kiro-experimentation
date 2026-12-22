@@ -33,8 +33,9 @@
 //! of a Sporadic_Task is never forgotten and only moves at least one MIT
 //! later, and only an accepted Release moves it, to its own due instant.
 //! That two accepted Releases never become due less than one MIT apart
-//! follows by induction over a run of entry points; stating it as one
-//! theorem over the ghost history (`history`, task 4.14) is open.
+//! follows by induction over a run of entry points, and is one theorem
+//! over the ghost history (`history::lemma_mit_spacing_over_run`, task
+//! 4.14; this text said "is open" until 2026-12-22).
 //!
 //! The ghost history (task 4.11). `history` records every scheduling
 //! transition as a `Step` (`super::history`): dispatch, Job end, lock,
@@ -134,10 +135,27 @@ pub const PRS_PRIVILEGE: u64 = 1u64 << 22;
 /// PR-29 with PR-22: memory and peripheral ownership (MemManage).
 pub const PRS_OWNERSHIP: u64 = (1u64 << 29) | (1u64 << 22);
 
-/// R3.9: the restriction identifiers a fault event concerns, by the
+/// PR-29 alone: an EasyDMA request outside the requesting Partition's
+/// memory (R17.1), refused by the Kernel's check and not by the MPU.
+pub const PRS_DMA: u64 = 1u64 << 29;
+
+/// R3.9, R14.6: the restriction identifiers a fault event concerns, by the
 /// detecting mechanism: a panic is PR-19; a BusFault or UsageFault is a
-/// privilege or PPB violation (PR-22); a MemManage fault is an ownership
-/// violation (PR-29, through the MPU view of PR-22); a HardFault may be any.
+/// privilege or PPB violation (PR-22); a MemManage fault or a stack
+/// violation is an ownership violation (PR-29, through the MPU view of
+/// PR-22); a refused EasyDMA request is PR-29; a HardFault may be any of
+/// the three.
+///
+/// Audit of 2026-12-20 (low): every other kind a fault is raised with (an
+/// API misuse, a rejected message, an interrupt on an unbound line, and
+/// any kind not named here) concerns no restriction that the Profile
+/// enforces at run time, and carries no identifier. Until 2026-12-22 the
+/// last branch was the HardFault's for every kind not named, so those
+/// events were logged with PR-19, PR-22 and PR-29. (The `EV_API_MISUSE`
+/// events of `svc_lock`, `svc_unlock` and `job_return` are pushed there
+/// with PR-07, the Resource rule they concern; an API misuse raised as a
+/// fault is of an Endpoint or a signal call, which no restriction with a
+/// run-time category names.)
 pub fn fault_prs(kind: u8) -> u64 {
     if kind == EV_PANIC {
         PRS_PANIC
@@ -145,8 +163,12 @@ pub fn fault_prs(kind: u8) -> u64 {
         PRS_PRIVILEGE
     } else if kind == EV_MEMMANAGE || kind == super::log::EV_STACK_VIOLATION {
         PRS_OWNERSHIP
-    } else {
+    } else if kind == super::log::EV_DMA_REJECTED {
+        PRS_DMA
+    } else if kind == super::log::EV_HARDFAULT {
         PRS_PANIC | PRS_OWNERSHIP
+    } else {
+        0
     }
 }
 
@@ -1896,9 +1918,20 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         }
     }
 
-    /// PR-34: Init and the checks of Requirement 12 are complete; instant 0
-    /// is now. Arms the first release of every Periodic_Task, the
-    /// end-of-operation slot, and the housekeeping slot.
+    /// PR-34: Init and the checks of Requirement 12 are complete. Arms the
+    /// first release of every Periodic_Task, the end-of-operation slot, and
+    /// the housekeeping slot.
+    ///
+    /// Audit of 2026-12-20 (low; the text said "instant 0 is now" until
+    /// 2026-12-22): the instant of this call is not instant 0 of the time
+    /// base. This function neither reads nor rebases it; Kernel_Arch
+    /// starts the counter in the boot (`boot_core`), before the boot
+    /// checks. The offsets, the end of the operating duration and the
+    /// housekeeping instants therefore count from the counter's start, and
+    /// the start comes later by the time of the boot checks: a first
+    /// Release whose offset is below that time is due at once and late by
+    /// the difference. R9.1 counts offsets from the instant of PR-34; the
+    /// difference is the boot's duration, which nothing here bounds.
     pub fn start(&mut self, cfg: &Config<NT, NR, NP>)
         requires old(self).inv(cfg), !old(self).started,
         ensures final(self).deadline_kept(old(self), cfg), final(self).inv(cfg), final(self).history_extends(old(self)), final(self).started,
@@ -2234,8 +2267,11 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         all
     }
 
-    /// The instant the MIT window of `t` is over (`last_due + MIT`, within
-    /// the operating duration), for the unmask event (DD-06).
+    /// The instant the mask of `t`'s source ends, for the unmask event
+    /// (DD-06): `mask_until`, which `Timing::mask` sets to the instant of
+    /// the event that masked it plus one MIT (later than `last_due + MIT`
+    /// after a deferral or a discard; the text said `last_due + MIT` until
+    /// 2026-12-22), cut to the operating duration.
     fn unmask_instant(&self, cfg: &Config<NT, NR, NP>, t: u8) -> (at: u64)
         requires self.inv(cfg), (t as int) < NT,
         ensures at <= cfg.operating_duration,
@@ -3148,8 +3184,16 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         // a Release already pending is discarded as before (R9.8).
         if !self.stopped[partition as usize] && within_duration {
             if self.sched.release[t as usize] == REL_NONE && !self.safe_state {
-                if self.sched.job[t as usize] != JOB_NONE {
+                if self.sched.job[t as usize] == JOB_RUNNING {
                     // R9.7: the previous Job has not completed; the Release waits.
+                    // Audit of 2026-12-20 (low): a Job that a Health_Monitor
+                    // action ended and Kernel_Arch has not unwound yet
+                    // (`JOB_KILLED`) has ended (R7.1); the Release waits
+                    // for the unwind all the same, but no overlap is
+                    // reported for it. Until 2026-12-22 the test was
+                    // `!= JOB_NONE`, and the Release after a Partition's
+                    // restart was reported as an overlap with the Job the
+                    // restart ended.
                     self.push_event(cfg, EV_RELEASE_OVERLAP, t, partition, PRS_RELEASE, 0);
                 }
                 self.sched.make_pending(cfg, t);
@@ -4414,3 +4458,32 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
 }
 
 } // verus!
+
+#[cfg(test)]
+mod tests {
+    use super::super::log::{
+        EV_API_MISUSE, EV_BOOT_CHECK, EV_BUSFAULT, EV_DMA_REJECTED, EV_HARDFAULT, EV_INIT_FAULT, EV_MEMMANAGE, EV_MESSAGE_REJECTED, EV_PANIC,
+        EV_STACK_VIOLATION, EV_UNBOUND_IRQ, EV_USAGEFAULT,
+    };
+    use super::fault_prs;
+
+    /// Audit of 2026-12-20 (low): the restriction identifiers of a fault
+    /// event (R3.9, R14.6). The processor faults and the panic as before;
+    /// a refused EasyDMA request is PR-29; the kinds that concern no
+    /// restriction enforced at run time carry none (until 2026-12-22 they
+    /// were logged with PR-19, PR-22 and PR-29, the HardFault's set).
+    #[test]
+    fn a_fault_event_carries_the_identifiers_of_its_kind_only() {
+        let (pr19, pr22, pr29) = (1u64 << 19, 1u64 << 22, 1u64 << 29);
+        assert_eq!(fault_prs(EV_PANIC), pr19);
+        assert_eq!(fault_prs(EV_BUSFAULT), pr22);
+        assert_eq!(fault_prs(EV_USAGEFAULT), pr22);
+        assert_eq!(fault_prs(EV_MEMMANAGE), pr29 | pr22);
+        assert_eq!(fault_prs(EV_STACK_VIOLATION), pr29 | pr22);
+        assert_eq!(fault_prs(EV_HARDFAULT), pr19 | pr22 | pr29);
+        assert_eq!(fault_prs(EV_DMA_REJECTED), pr29);
+        for kind in [EV_API_MISUSE, EV_MESSAGE_REJECTED, EV_UNBOUND_IRQ, EV_INIT_FAULT, EV_BOOT_CHECK, 0, 200, 255] {
+            assert_eq!(fault_prs(kind), 0, "kind {kind}");
+        }
+    }
+}

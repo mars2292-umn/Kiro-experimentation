@@ -37,8 +37,9 @@ handwritten (Verification_Plan 7.3). -/
 
 /-- `Proto/Proto.lean`: the Aeneas translation of `rsk-protocol`'s
 `multiparty::accept_multiparty` and what it calls (the well-formedness
-check, the full merge, the projection), from the crate as rustc compiles it
-without Verus, generated and committed. The other files are handwritten:
+check, the full merge, the projection), of `api::role_ops`,
+`progress::certify` and `theory::proj_exec` (the recipe is in the README),
+from the crate as rustc compiles it without Verus, generated and committed. The other files are handwritten:
 `Proto/Spec.lean` states the Protocol's syntax, the acceptance condition and
 the asynchronous semantics, `Proto/Progress.lean` proves that an accepted
 Protocol has no reachable waiting set (R41.3), and `Proto/Exec.lean` that

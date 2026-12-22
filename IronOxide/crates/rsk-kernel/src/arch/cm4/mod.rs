@@ -1830,4 +1830,31 @@ mod tests {
         assert_eq!(basepri_for_ceiling(0), 0);
         assert_eq!(basepri_for_ceiling(5), encode_level(5));
     }
+
+    /// Audit of 2026-12-20 (low): the reading of a pending bit follows the
+    /// pends and the clears of its word. Until 2026-12-22 the simulated
+    /// read of a set-pending register was the last word written to it:
+    /// line 3 read as not pending after line 5 of the same word was
+    /// pended, and as pending after its own clear.
+    #[test]
+    fn the_pending_bit_read_follows_the_pends_and_the_clears() {
+        use entry::{KernelArch, PendRead};
+        let _g = sim_lock();
+        sim::reset();
+        let mut cm4 = Cm4Hw::new();
+        assert!(!cm4.pending(16 + 3));
+        cm4.apply(Action::Pend(16 + 3));
+        cm4.apply(Action::Pend(16 + 5));
+        assert!(cm4.pending(16 + 3));
+        assert!(cm4.pending(16 + 5));
+        assert!(!cm4.pending(16 + 4));
+        cm4.apply(Action::ClearPending(16 + 3));
+        assert!(!cm4.pending(16 + 3));
+        assert!(cm4.pending(16 + 5));
+        // A line of another word, and a number that names no line.
+        cm4.apply(Action::Pend(16 + 40));
+        assert!(cm4.pending(16 + 40));
+        assert!(!cm4.pending(16 + 8));
+        assert!(!cm4.pending(3));
+    }
 }

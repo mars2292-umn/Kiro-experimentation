@@ -238,7 +238,8 @@ theorem release_at0 {cfg : logic.Config NT NR NP} (hc : Rel0 cfg)
     hr hi.safe
   refine ⟨hmp, ?_⟩
   have kper : (logic.KIND_PERIODIC != logic.KIND_PERIODIC) = false := by simp
-  have kjob : (logic.sched.JOB_NONE != logic.sched.JOB_NONE) = false := by simp
+  have kjob : ¬ (logic.sched.JOB_NONE = logic.sched.JOB_RUNNING) := by
+    rw [job_none, job_running]; decide
   unfold logic.kernel.Kernel.periodic_release at h
   simp only [lift, bind_ok, bind_eq_ok] at h
   obtain ⟨tc, h1, nom, h2, tc1, h3, h⟩ := h
@@ -267,7 +268,7 @@ theorem release_at0 {cfg : logic.Config NT NR NP} (hc : Rel0 cfg)
   obtain ⟨j, hj1, k2, hk2, s, hs, t1, ht1, tc3, h8, dl, h9, ds, h10, s1, hs1, hk1⟩ := hk1
   cases hjob j hj1
   cases htc tc3 h8
-  simp only [kjob, Bool.false_eq_true, ↓reduceIte] at hk2
+  simp only [kjob, ↓reduceIte] at hk2
   cases ok_inj hk2
   cases ok_inj hk1
   have hdlv := u64_add_ok h9

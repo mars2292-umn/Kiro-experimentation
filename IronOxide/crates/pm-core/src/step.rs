@@ -54,8 +54,10 @@
 //! The step reads the Mode by its letters, and reads a parameter only in
 //! the Modes Table 19-3, as amended by Table 19-4, gives it to (PM5.8): the
 //! Dynamic AV Delay and PVARP Extension in the Modes that track, the
-//! Sensed AV Delay Offset in DDD. What it does not deliver yet (hysteresis,
-//! the sensor rate, the State machine) is the work of tasks 16 and 19.
+//! Sensed AV Delay Offset in DDD. Hysteresis, the sensor rate and the State
+//! machine, which this text listed as not delivered until 2026-12-22, are
+//! here since tasks 16 and 19 (`escape`, the therapy State's transitions
+//! below).
 //! In the ventricular-based cycle the atrium's refractory periods are the
 //! AV delay and the PVARP; the ARP is the single-chamber atrial Modes'
 //! (PM12.2).

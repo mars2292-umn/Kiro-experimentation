@@ -7,16 +7,19 @@
 //!
 //! Task 6.1 (`docs/pacemaker/tasks.md`) defines the types:
 //!
-//! - [`Micros`]: an instant of the therapy timer, 32 bits of microseconds,
-//!   compared by signed difference so that the counter's wrap is harmless;
+//! - [`Micros`]: an instant of the therapy, 64 bits of microseconds that
+//!   do not wrap, compared as numbers (`time.rs`; 32 bits compared by
+//!   signed difference until the investigation of 2026-11-24);
 //! - [`Chamber`], [`Mode`]: a Mode is its four properties, not a name;
 //! - [`Params`]: Table 19-1 with every interval already in microseconds;
 //! - [`State`]: everything the step function carries from one event to the
 //!   next. Its all-zero value is the Power-On Reset State (PM30.4);
 //! - [`Event`], [`Arming`]: what the step function is given and returns.
 //!
-//! Tasks 6.2 and 6.3 add [`validate`] and [`step`] for the single-chamber
-//! Modes of stage E1 (Off, AOO, VOO, AAI, VVI).
+//! Tasks 6.2 and 6.3 added [`validate`] and [`step`] for the single-chamber
+//! Modes of stage E1 (Off, AOO, VOO, AAI, VVI); the later stages added the
+//! dual-chamber, triggered and rate-adaptive Modes (`mode.rs`,
+//! `Mode::PROGRAMMABLE`).
 #![no_std]
 // The contracts stacked on `step` nest one attribute expansion each; the
 // default limit of 128 was reached on 2026-11-29, and 256 later the same day. The App_Prover's build only.

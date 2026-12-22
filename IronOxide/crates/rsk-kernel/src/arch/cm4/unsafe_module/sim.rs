@@ -152,8 +152,22 @@ pub fn partition_reinit(p: u8) {
 
 /// KS-01: the stub asserts the precondition of UJ-001 on every read, so a
 /// harness that reaches an address the Kernel may not access fails.
+///
+/// Audit of 2026-12-20 (low): a set or clear register of the NVIC reads
+/// as the state of KS-11 its writes act on (Armv7-M B3.4.4, B3.4.5: the
+/// enabled lines for ISER and ICER, the pending lines for ISPR and ICPR).
+/// Until 2026-12-22 it read as the last word written to that one address,
+/// so a line pended before another of its word read as not pending and a
+/// `ClearPending` was never seen (`drivers::nvic_is_pending`).
 pub fn read(a: u32) -> u32 {
-    assert!(super::hw::addr::kernel_access_ok(a), "mmio_read of an address outside the Kernel's registers (UJ-001)");
+    use super::hw::addr;
+    assert!(addr::kernel_access_ok(a), "mmio_read of an address outside the Kernel's registers (UJ-001)");
+    if let Some(w) = nvic_word(a, addr::NVIC_ISER).or(nvic_word(a, addr::NVIC_ICER)) {
+        return STORE.enabled[w].get();
+    }
+    if let Some(w) = nvic_word(a, addr::NVIC_ISPR).or(nvic_word(a, addr::NVIC_ICPR)) {
+        return STORE.pending[w].get();
+    }
     match slot(a) {
         Some(i) => STORE.values[i].get(),
         None => 0,

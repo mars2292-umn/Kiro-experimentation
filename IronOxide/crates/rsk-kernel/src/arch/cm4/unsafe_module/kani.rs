@@ -1327,6 +1327,38 @@ fn nvic_actions_step_the_enabled_and_pending_sets() {
     assert!(after.inten == before.inten && after.basepri == before.basepri && after.primask == before.primask);
 }
 
+/// `PendRead::pending` (`drivers::nvic_is_pending`; audit of 2026-12-20,
+/// low): from any state the hardware keeps, after a `Pend` or a
+/// `ClearPending` of any exception number, the reading of any exception
+/// number is that line's bit of the pending lines of KS-11 (a number that
+/// names no line reads as not pending), and the read changes nothing.
+/// Until 2026-12-22 the stub's read of a set-pending register returned
+/// the last word written to it, which this harness fails on.
+#[kani::proof]
+#[kani::unwind(48)]
+fn pending_read_follows_the_writes() {
+    sim::reset();
+    let _ = any_kept();
+    let n: u16 = kani::any();
+    let m: u16 = kani::any();
+    let mut cm4 = Cm4Hw::new();
+    if kani::any() {
+        cm4.apply(if kani::any() { Action::Pend(n) } else { Action::ClearPending(n) });
+    }
+    let before = kept();
+    let writes = sim::write_count();
+    let p = crate::arch::cm4::entry::PendRead::pending(&cm4, m);
+    let after = kept();
+    let expected = match hw::irq_of(m) {
+        Some(irq) => before.pending[(irq / 32) as usize] & (1u32 << (irq % 32)) != 0,
+        None => false,
+    };
+    assert!(p == expected);
+    assert!(sim::write_count() == writes);
+    assert!(same_lines(&before, &after, usize::MAX));
+    assert!(before.inten == after.inten && before.basepri == after.basepri && before.primask == after.primask);
+}
+
 /// `Action::SetBasepri`, `PrimaskSet`, `PrimaskClear`, `SetPriority`
 /// (HW-01, HW-03, HW-04): each writes the one field its step names. The
 /// priority byte of the line is the encoding given (an encoding of HW-01:

@@ -128,7 +128,8 @@ const NRF52840_PERIPHERALS: &[Peripheral] = &[
 
 /// nRF52840 (Cortex-M4F r0p1): 64 MHz CPU, TIMER0 at 16 MHz as the time
 /// base (DD-05), 3 priority bits, 8 MPU regions, 48 interrupt lines, SWI/EGU
-/// lines 20 to 25 as dispatch vectors. The Kernel's flash is 128 KiB since
+/// lines 20 to 25 and line 40 (UARTE1, unused by the Kernel) as dispatch
+/// vectors. The Kernel's flash is 128 KiB since
 /// 2026-11-06: the HIL isolation build (the differential-test probes, the
 /// trace, the Δ_stamp probe) outgrew 64 KiB by 840 bytes.
 pub const NRF52840: Target = Target {
@@ -156,7 +157,7 @@ pub const NRF52840: Target = Target {
 /// The nRF52840 with the Kernel's regions enlarged (256 KiB of flash,
 /// 64 KiB of RAM: powers of two, as the layout's intervals are) for the Kernel coverage build of task 19.5 (Verification_Plan
 /// section 14): the instrumented Kernel's code and its counters do not fit
-/// the Flight layout's 64 KiB and 32 KiB. The Partitions' regions follow as
+/// the Flight layout's 128 KiB and 32 KiB. The Partitions' regions follow as
 /// on the plain Target; the model name stays `nrf52840` (the same silicon).
 /// Since 2026-11-27 also the Target of the builds whose Kernel stack did
 /// not fit the plain Target's 32 KiB of Kernel RAM under the main-stack

@@ -473,12 +473,24 @@ pub open spec fn is_svc(halfword: u16) -> bool {
     halfword >> 8 == 0xDF
 }
 
+/// The number an `svc #255` is taken as (audit of 2026-12-20, low): no
+/// service has it, so `svc_core` answers it as any unknown number, with a
+/// fault of the executing Job's Partition. The immediate 255 itself is the
+/// stale mark's value (`SVC_STALE`); until 2026-12-22 a Job's `svc #255`
+/// was therefore read as a stale entry, neither served nor faulted.
+pub const SVC_UNASSIGNED: u8 = 0xFE;
+
 /// The number the Kernel takes from the halfword before the return
-/// address: the immediate of an `svc`, `SVC_STALE` for any other
-/// instruction.
+/// address: the immediate of an `svc`, but `SVC_UNASSIGNED` for the
+/// immediate 255, so that no `svc` instruction is read as `SVC_STALE`;
+/// `SVC_STALE` for any other instruction.
 pub open spec fn spec_svc_of(halfword: u16) -> u8 {
     if is_svc(halfword) {
-        (halfword & 0xFF) as u8
+        if (halfword & 0xFF) as u8 == SVC_STALE {
+            SVC_UNASSIGNED
+        } else {
+            (halfword & 0xFF) as u8
+        }
     } else {
         SVC_STALE
     }
@@ -491,20 +503,31 @@ pub fn svc_of(halfword: u16) -> (n: u8)
     if halfword >> 8 != 0xDF {
         return SVC_STALE;
     }
-    (halfword & 0xFF) as u8
+    let n = (halfword & 0xFF) as u8;
+    if n == SVC_STALE {
+        return SVC_UNASSIGNED;
+    }
+    n
 }
 
-/// The encoding of `svc #n` is read back as `n`, for every `n`; and a
-/// halfword that is read as a number other than `SVC_STALE` is the
-/// encoding of the `svc` of that number.
+/// The encoding of `svc #n` is read back as `n`, for every `n` but 255,
+/// which is read as `SVC_UNASSIGNED`; an `svc` is never read as
+/// `SVC_STALE`, and a halfword read as a number other than `SVC_STALE` is
+/// an `svc`: the one of that number, unless the number is
+/// `SVC_UNASSIGNED` (`svc #254` and `svc #255`).
 pub proof fn lemma_svc_of(n: u8, halfword: u16)
     ensures
         is_svc(0xDF00u16 | n as u16),
-        spec_svc_of(0xDF00u16 | n as u16) == n,
-        spec_svc_of(halfword) != SVC_STALE ==> halfword == 0xDF00u16 | spec_svc_of(halfword) as u16,
+        n != SVC_STALE ==> spec_svc_of(0xDF00u16 | n as u16) == n,
+        spec_svc_of(0xDF00u16 | SVC_STALE as u16) == SVC_UNASSIGNED,
+        is_svc(halfword) == (spec_svc_of(halfword) != SVC_STALE),
+        spec_svc_of(halfword) != SVC_STALE && spec_svc_of(halfword) != SVC_UNASSIGNED
+            ==> halfword == 0xDF00u16 | spec_svc_of(halfword) as u16,
 {
     assert((0xDF00u16 | n as u16) >> 8 == 0xDF) by (bit_vector);
     assert(((0xDF00u16 | n as u16) & 0xFF) as u8 == n) by (bit_vector);
+    assert((0xDF00u16 | 0xFFu16) >> 8 == 0xDF) by (bit_vector);
+    assert(((0xDF00u16 | 0xFFu16) & 0xFF) as u8 == 0xFFu8) by (bit_vector);
     assert(halfword >> 8 == 0xDF ==> halfword == 0xDF00u16 | ((halfword & 0xFF) as u8) as u16) by (bit_vector);
 }
 
@@ -518,8 +541,16 @@ mod tests {
     /// on the host (until this date it was compiled for the Target only).
     #[test]
     fn the_number_of_a_supervisor_call_is_the_svc_instructions_immediate() {
-        for n in 0..=255u16 {
+        for n in 0..255u16 {
             assert_eq!(svc_of(0xDF00 | n), n as u8);
+        }
+        // Audit of 2026-12-20: `svc #255` is not read as the stale mark
+        // (until 2026-12-22 the loop above ran to 255 and passed because
+        // 255 is the mark's value); it is read as a number of no service.
+        assert_eq!(svc_of(0xDFFF), SVC_UNASSIGNED);
+        assert_ne!(svc_of(0xDFFF), SVC_STALE);
+        for n in [SVC_JOB_END, SVC_LOCK, SVC_UNLOCK, SVC_NOW, SVC_DMA, SVC_RAISE, SVC_SEND, SVC_RECV, SVC_VIOLATION, SVC_DMA_DISARM] {
+            assert_ne!(n, SVC_UNASSIGNED);
         }
         // Every halfword that is not an `svc`: a `bx lr`, a `nop`, an
         // undefined instruction of the same class (`udf`, 0xDExx), zero.
@@ -556,7 +587,11 @@ mod tests {
         }
         assert_eq!(svc_number_of(&Flash, 0x0005_0102), 0x01);
         assert_eq!(svc_number_of(&Flash, 2), 0);
-        assert_eq!(svc_number_of(&Flash, SVC_SITE_END), 0xFF);
+        // The last halfword of this flash is `svc #255`: read, and taken as
+        // a number of no service, not as the stale mark (until 2026-12-22
+        // this line expected 0xFF, the mark's own value).
+        assert_eq!(svc_number_of(&Flash, SVC_SITE_END), SVC_UNASSIGNED);
+        assert_eq!(svc_number_of(&Flash, SVC_SITE_END - 0x100), 0xFE);
         assert_eq!(svc_number_of(&Flash, 0x0000_0702), 0x07);
         for pc in outside {
             assert_eq!(svc_number_of(&Flash, pc), SVC_STALE, "{pc:#010x}");

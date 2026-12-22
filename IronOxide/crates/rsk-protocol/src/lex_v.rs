@@ -5,9 +5,10 @@
 //! the punctuation), the executable lexer refining it (`lex_chars`), and
 //! the composition with the grammar (`sp_parse_text`, `parse_chars`,
 //! `parse_text`): the type the text denotes is the one `parse` returns.
-//! The one unverified step left is `chars_of`, the standard library's
-//! decoding of the `str` into its characters (an `external_body` with the
-//! view as its contract, registered in `docs/proof_assumptions.toml`).
+//! `chars_of`, the decoding of the `str` into its characters, is a checked
+//! loop since 2026-12-06 (until then an `external_body`, and this text
+//! still said so until 2026-12-22): what is taken as given is vstd's
+//! specification of `str::chars` and of the iterator's `next` (TBR-04).
 //!
 //! Identifiers are ASCII (`_`, letters, then digits too), as the generated
 //! role modules need them; the whitespace is Unicode's (`char::is_whitespace`).

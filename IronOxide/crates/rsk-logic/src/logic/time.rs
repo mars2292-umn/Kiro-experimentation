@@ -3,9 +3,13 @@
 //!
 //! Time. Instants are `u64` ticks of the Kernel time base (DD-05: a TIMER
 //! at 16 MHz extended to 64 bits by Kernel_Arch). Every instant the Kernel
-//! computes lies at or before the declared operating duration (R9.9), which
-//! `Config::wf` bounds below 2^62, so sums of two instants and of an
-//! instant and a period never overflow (R9.5: distinct instants have
+//! computes lies at or before the declared operating duration (R9.9), but
+//! for the end of a deferral and of a mask (`deferred_until`,
+//! `mask_until`), which lie at most one period or MIT after it
+//! (`Timing::inv`; this text said "every instant" until 2026-12-22). The
+//! operating duration `Config::wf` bounds below 2^62, so sums of two
+//! instants and of an instant and a period never overflow (R9.5: distinct
+//! instants have
 //! distinct, ordered representations across every hardware counter wrap).
 //!
 //! Slots. Timed events live in a static table with one slot per declared
@@ -481,9 +485,8 @@ impl<const NT: usize> Timing<NT> {
         self.job_due[t as usize] = self.due[t as usize];
     }
 
-    /// Property 9 (source masking): the source is unmasked only once its
-    /// MIT window has elapsed and its Job has ended (DD-06). Returns
-    /// whether it was unmasked.
+    /// Property 9 (source masking). Returns nothing: whether the window
+    /// is over is the caller's test (`serve_slot`, on `mask_until`).
     /// Unmasks the source of `t` (DD-06): the MIT window is over and its
     /// Job has ended (`SLOT_UNMASK`), or the Partition is restarted and the
     /// window is re-armed from the kept MIT state.

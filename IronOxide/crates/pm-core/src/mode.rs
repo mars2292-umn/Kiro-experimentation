@@ -208,9 +208,6 @@ impl Mode {
         self.senses.has(c)
     }
 
-    /// The Chamber whose events start the escape interval: the ventricle in
-    /// every Mode that paces or senses it, the atrium in the atrial Modes
-    /// (PM9.2, PM9.3; design PD-06).
     /// Whether the Mode tracks atrial Senses with ventricular Paces: VDD
     /// and DDD and their rate-adaptive forms. These are the Modes Table
     /// 19-3, as amended by Table 19-4, gives the Upper Rate Limit as a limit
@@ -253,6 +250,9 @@ impl Mode {
         self.tracks() && self.paces(Chamber::A)
     }
 
+    /// The Chamber whose events start the escape interval: the ventricle in
+    /// every Mode that paces or senses it, the atrium in the atrial Modes
+    /// (PM9.2, PM9.3; design PD-06).
     #[inline(always)]
     #[must_use]
     pub const fn timing_chamber(self) -> Chamber {

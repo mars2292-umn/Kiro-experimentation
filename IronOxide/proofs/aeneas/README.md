@@ -417,11 +417,23 @@ Regenerating the translation:
 ```sh
 cd crates/rsk-protocol
 ../../../aeneas/charon/bin/charon cargo --preset=aeneas \
-    --start-from 'crate::multiparty::accept_multiparty' \
+    --start-from 'crate::multiparty::accept_multiparty,crate::api::role_ops,crate::progress::certify,crate::theory::proj_exec' \
     --include 'vstd::seq::Seq' --include 'verus_builtin::Ghost' --include 'verus_builtin::Tracked' \
+    --include 'vstd::pervasive::_' \
     --dest-file /tmp/proto.llbc -- --lib
 ../../../aeneas/bin/aeneas -backend lean -dest ../../proofs/aeneas/lean/Proto /tmp/proto.llbc
 ```
+
+The four start functions are the roots of what `Proto.lean` holds:
+`accept_multiparty` (the multiparty checker), `api::role_ops` (the role
+tables, `RoleOps.lean`), `progress::certify` (the certificate check,
+`Certify.lean`) and `theory::proj_exec` (the two-party projection), none of
+which calls another. Until 2026-12-22 this recipe named `accept_multiparty`
+alone (audit of 2026-12-20, low): run as written it dropped the other
+three and what the two proof files are about, and without the include of
+`vstd::pervasive` it left `Vec::set` an axiom. The recipe above was run on
+2026-12-22 into a scratch directory: its output is the committed
+`Proto.lean` but for the source-line comments of `theory.rs`.
 
 What Aeneas needed of this source: no `Vec::pop` (no model in its library;
 `wfn_exec` reads its guard environment and copies it at a recursion), no

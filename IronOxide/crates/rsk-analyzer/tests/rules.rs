@@ -643,6 +643,10 @@ fn r29_9_over_utilization_fails_without_iteration() {
     assert_eq!(a.exit, EXIT_FAIL);
     assert!(a.report.rejections.iter().any(|r| r.contains("R29.9")), "{:?}", a.report.rejections);
     assert!(a.report.tasks.iter().all(|x| x.r_cycles == 0 && !x.schedulable));
+    // Audit of 2026-12-20 (low): the rows do not call the 0 a lower bound.
+    let text = report::render_text(&a.report);
+    assert!(text.contains("R=0 NOT schedulable (R29.9: not iterated, R is not computed)"), "{text}");
+    assert!(!text.contains("(lower bound)"), "{text}");
 }
 
 // ------------------------------------------------------------- R29.5: the verdict

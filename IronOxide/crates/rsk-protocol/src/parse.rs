@@ -201,9 +201,9 @@ impl Parser {
 /// grammar as specifications, the lexer and the parser refining them,
 /// printing then parsing the identity); this module's own lexer and parser
 /// are run for the diagnosis when the verified ones refuse, and a
-/// disagreement between the two is reported as such. The one step outside
-/// the proof is the standard library's decoding of the `str` into its
-/// characters (`lex_v::chars_of`).
+/// disagreement between the two is reported as such. The decoding of the
+/// `str` into its characters (`lex_v::chars_of`) is inside the proof since
+/// 2026-12-06, on vstd's specification of `str::chars`.
 pub fn parse(text: &str) -> Result<Global, String> {
     match crate::lex_v::parse_text(text) {
         Some(g) => Ok(g),
