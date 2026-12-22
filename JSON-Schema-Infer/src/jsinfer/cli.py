@@ -360,11 +360,11 @@ def run_split(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-BENCH_STUDIES: Final = ("synthetic", "real", "ablation")
+BENCH_STUDIES: Final = ("synthetic", "real", "ablation", "robustness", "calibration")
 
 
 def run_bench(args: argparse.Namespace) -> int:
-    from jsinfer.bench import reporting
+    from jsinfer.bench import reporting, studies
     from jsinfer.bench.harness import Harness
     from jsinfer.bench.leakage import LeakageError
     from jsinfer.bench.real import RealManifestError
@@ -375,8 +375,16 @@ def run_bench(args: argparse.Namespace) -> int:
     config = BenchConfig.load(args.config)
     resamples = int({**defaults(), **config.resources}[BOOTSTRAP_RESAMPLES])
     harness = Harness()
+    report: Any = None
+    study_files: tuple[Any, Any] | None = None
     try:
-        if args.study == "ablation":
+        if args.study == "robustness":
+            robust = harness.robustness(config)
+            study_files = (studies.robustness_sheets(robust), studies.robustness_tables(robust))
+        elif args.study == "calibration":
+            calibrated = harness.calibration(config)
+            study_files = (studies.calibration_sheets(calibrated), studies.calibration_tables(calibrated))
+        elif args.study == "ablation":
             study = harness.ablation(config)
             report = reporting.build_report(config.seed, resamples, study.synthetic, study.real, study.configurations)
         elif args.study == "real":
@@ -390,7 +398,10 @@ def run_bench(args: argparse.Namespace) -> int:
         _complain(error)
         return EXIT_USAGE
     try:
-        written = reporting.write_report(config.out / args.study, report)
+        if study_files is not None:
+            written = reporting.write_study(config.out / args.study, *study_files)
+        else:
+            written = reporting.write_report(config.out / args.study, report)
     except OSError as error:
         _complain(f"the results could not be written: {_why(error)}")
         return EXIT_FAILED

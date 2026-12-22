@@ -119,6 +119,9 @@ class Watched:
         self.name, self.label = inner.name, inner.label
         self.configuration = getattr(inner, "configuration", "default")
 
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.inner, name)  # as `resume_identity`
+
     def available(self) -> Availability:
         return self.inner.available()
 

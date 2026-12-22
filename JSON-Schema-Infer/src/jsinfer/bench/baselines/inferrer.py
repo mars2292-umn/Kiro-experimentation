@@ -56,6 +56,7 @@ from jsinfer.learn.bundle import ModelBundle
 CONFIG_FILE = "run-config.toml"
 OUTPUT_DIRECTORY = "outputs"
 SCHEMA_FILE = "schema.json"
+EXPLANATION_FILE = "explanation.json"
 CERTIFICATE_FILE = "certificate.json"
 UNREADABLE = "unreadable"
 """The cause recorded when the Certificate or an input of a run cannot be read; ``certify`` has no cause for it."""
@@ -79,6 +80,14 @@ def _documents(certificate: Path) -> int | None:
         return None
     count = held.get("documents") if isinstance(held, dict) else None
     return count if type(count) is int else None
+
+
+def _explanation(path: Path) -> Any:
+    """The explanation file of a run as a parsed document; ``None`` when there is none that parses."""
+    try:
+        return json.loads(path.read_bytes())
+    except (OSError, ValueError, RecursionError):
+        return None
 
 
 class InferrerAdapter:
@@ -119,6 +128,8 @@ class InferrerAdapter:
         (directory / SCHEMA_FILE).unlink(missing_ok=True)
         measured = run_measured([sys.executable, *self.arguments(str(docs_jsonl), str(config), str(directory))], timeout_s, env=child_environment())
         outcome = outcome_of(measured, read_schema(directory / SCHEMA_FILE), timeout_s)
+        if isinstance(outcome, Schema):
+            outcome = replace(outcome, explanation=_explanation(directory / EXPLANATION_FILE))
         # The timed section is over: the check of the Certificate is no part of the run's runtime.
         return self.certified(outcome, docs_jsonl, directory) if isinstance(outcome, Schema) and self.certifies else outcome
 
@@ -148,6 +159,15 @@ class InferrerAdapter:
     def _failed(outcome: Schema, certification: Certification) -> Failure:
         detail = f"{certification.cause}: {certification.detail}"
         return Failure(CERTIFICATION_FAILED, detail, 0, "", outcome.measurement, certification)
+
+    def resume_identity(self) -> list[Any]:
+        """What a stored result of this system depends on beside its description: how its runs are certified, and
+        the digest of the Model_Bundle's manifest (35.9)."""
+        try:
+            manifest: str | None = digest(ModelBundle.open(self.config.model_bundle).manifest)
+        except ConfigError:
+            manifest = None
+        return [self.certifies, self.cross_check, self.certify_max_documents, manifest]
 
     def describe(self) -> BaselineInfo:
         """The jsinfer version, the effective Run_Configuration, the Model_Bundle identifier, and the CPython version."""

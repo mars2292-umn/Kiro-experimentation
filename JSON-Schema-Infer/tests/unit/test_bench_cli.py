@@ -33,7 +33,7 @@ def synthetic_set() -> ResultSet:
     return ResultSet((result("inferrer", "d1", recall=1.0), result("base", "d1", recall=0.5), result("inferrer", "d2", recall=0.5), result("base", "d2", recall=0.25)))
 
 
-@pytest.mark.parametrize("arguments", [["bench"], ["bench", "synthetic"], ["bench", "calibration", "-c", "x"], ["bench", "-c", "x"], ["split"], ["bench", "real", "-c", "x", "--out", "y"], ["split", "-c"]])
+@pytest.mark.parametrize("arguments", [["bench"], ["bench", "synthetic"], ["bench", "versioning", "-c", "x"], ["bench", "-c", "x"], ["split"], ["bench", "real", "-c", "x", "--out", "y"], ["split", "-c"]])
 def test_arguments_that_are_no_command(arguments: list[str], capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as ended:
         cli.main(arguments)

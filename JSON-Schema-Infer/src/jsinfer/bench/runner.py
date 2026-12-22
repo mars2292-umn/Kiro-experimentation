@@ -38,6 +38,14 @@
     label = "JSONoid (Simple, open objects)"
     args = ["--prop", "Simple", "--additional-properties"]
 
+    [baselines.recg]                                 # without `command`, the reimplementation runs
+    command = ["recg", "--in", "{input}", "--out", "{output}"]
+    release = "4f1c2ab"                              # the version or commit of the official implementation
+    runtime = "g++ 13.2"                             # the version of what executes it
+
+    [robustness]
+    rates = [0.01, 0.05, 0.1]                        # the contamination rates of the robustness study
+
     [resources]                                      # any Resource_Parameter but `workers`
     "split.max_cutoff" = 0.9
 
@@ -51,9 +59,13 @@ undefined (a zero denominator), or ``Missing`` with one of four reasons. A run w
 missing, with the reason the run ended for.
 
 A result is written to ``<out>/<key>.json``, through a temporary file that is renamed, and holds ``"complete":
-true``. The key is a digest of the system, the dataset with its Dataset_Group, training size and fold, the
-configuration, and the seed. A system that cannot be started has nothing written: its results are made in memory
-by ``unavailable_result``.
+true``; its completion marker ``<out>/<key>.done`` is written after it. The key is a digest of the system, the
+dataset with its Dataset_Group, training size, fold and contamination rate, the configuration, the seed, and the
+stamp of the system (``bench/resume.py``: its label and description, the ``jsinfer`` sources, the Model_Bundle).
+``run_combination`` runs nothing for a key whose result is stored. A system that cannot be started has nothing
+written: its results are made in memory by ``unavailable_result``.
+
+``[robustness] rates`` gives the contamination rates of the robustness study, each strictly between 0 and 1.
 """
 
 from __future__ import annotations
@@ -126,6 +138,8 @@ _BASELINE_KEYS: Final = {
     "sha256": accepts("a SHA-256 of 64 lowercase hexadecimal digits", lambda value: isinstance(value, str) and _SHA256.fullmatch(value) is not None),
     "draft": accepts(f"one of {', '.join(DRAFTS)}", lambda value: isinstance(value, str) and value in DRAFTS),
     "args": _is_arguments,
+    "command": accepts("a list of one or more strings, the program first", lambda value: isinstance(value, list) and value != [] and all(map(_is_text, value))),
+    "runtime": accepts("the version of a runtime", _is_text),
 }
 
 
@@ -144,6 +158,19 @@ def _systems_problem(value: Any) -> str | None:
         return f"is {value!r}, not a list of one or more distinct system names"
     unknown = [name for name in value if name not in SYSTEMS]
     return f"names the unknown system {', '.join(map(repr, unknown))}; the systems are {', '.join(SYSTEMS)}" if unknown else None
+
+
+DEFAULT_RATES: Final = (0.01, 0.05, 0.1)
+"""The contamination rates of the robustness study when the configuration names none."""
+
+
+def _rates_problem(value: Any) -> str | None:
+    if not isinstance(value, list) or value == []:
+        return f"is {value!r}, not a list of one or more contamination rates"
+    outside = [rate for rate in value if isinstance(rate, bool) or not isinstance(rate, int | float) or not 0 < rate < 1]
+    if outside:
+        return f"holds {', '.join(map(repr, outside))}: a contamination rate is a number strictly between 0 and 1"
+    return None if _distinct([float(rate) for rate in value]) else f"is {value!r}, which names a rate twice"
 
 
 _a_path = accepts("a path", _is_text)
@@ -168,6 +195,7 @@ BENCH_SETTINGS: Final[dict[str, Setting]] = {
         Setting("data.folds", 5, accepts("an integer >= 2", lambda value: _is_count(value, 2))),
         Setting("certify.cross_check", True, accepts("true or false", lambda value: isinstance(value, bool))),
         *(Setting(f"baselines.{name}", {}, _baseline_problem) for name in BASELINES),
+        Setting("robustness.rates", list(DEFAULT_RATES), _rates_problem),
     )
 }  # fmt: skip
 """Every setting by name, but for the Resource_Parameters: their registry has them."""
@@ -202,6 +230,8 @@ class BaselineSettings:
     release: str | None = None  # the release a jar is pinned to
     java: str | None = None  # the Java runtime: a path, or a command on the search path
     variants: tuple[Variant, ...] = ()  # in code-point order of their names
+    command: tuple[str, ...] = ()  # the whole command of a Baseline, `{input}` and `{output}` standing for the two files
+    runtime: str | None = None  # the version of what executes the command
 
 
 def _given(settings: Mapping[str, Any]) -> dict[str, Any]:
@@ -306,7 +336,12 @@ class BenchConfig:
             held["java"] = str(self.base / held["java"])
         variants = held.get("variants", {})
         held["variants"] = tuple(Variant(name, variants[name].get("label"), tuple(variants[name].get("args", ()))) for name in sorted(variants))
-        return BaselineSettings(**{**held, "args": tuple(held.get("args", ()))})
+        return BaselineSettings(**{**held, "args": tuple(held.get("args", ())), "command": tuple(held.get("command", ()))})
+
+    @property
+    def robustness_rates(self) -> tuple[float, ...]:
+        """The contamination rates of the robustness study, in the order given."""
+        return tuple(float(rate) for rate in self.settings["robustness.rates"])
 
     @property
     def resources(self) -> dict[str, int | float]:
@@ -362,6 +397,8 @@ class Combination:
     seed: int
     training_size: int | None = None
     fold: int | None = None
+    contamination: float | None = None
+    """The contamination rate of the collection, in the robustness study."""
 
 
 @dataclass(frozen=True)
@@ -398,15 +435,17 @@ class Result:
     schema: Any = None
     """The draft 2020-12 schema the metrics were computed for."""
     details: Mapping[str, Any] = field(default_factory=dict)
+    stamp: str = ""
+    """The stamp of the system the result is of (``bench/resume.py``); a part of the key."""
 
     @property
     def key(self) -> str:
-        return result_key(self.system, self.combination, self.configuration)
+        return result_key(self.system, self.combination, self.configuration, self.stamp)
 
     def to_json(self) -> dict[str, Any]:
         """The JSON object of the results file; ``complete`` is its last member."""
         return {
-            "format": FORMAT, "key": self.key, "system": self.system, "label": self.label,
+            "format": FORMAT, "key": self.key, "stamp": self.stamp, "system": self.system, "label": self.label,
             **asdict(self.combination), "configuration": self.configuration, "outcome": self.outcome, "detail": self.detail,
             "info": None if self.info is None else {**asdict(self.info), "arguments": list(self.info.arguments), "options": dict(self.info.options)},
             "translation": None if self.translation is None else _plain(asdict(self.translation)),
@@ -431,9 +470,10 @@ def _metric_json(value: MetricValue) -> dict[str, Any]:
     return {"undefined": True} if value is None else {"value": value}
 
 
-def result_key(system: str, combination: Combination, configuration: str) -> str:
-    """The name of a result's file: a digest of the system, the dataset, the configuration, and the seed."""
-    return digest([system, combination.dataset, combination.group, combination.training_size, combination.fold, configuration, combination.seed])[:32]
+def result_key(system: str, combination: Combination, configuration: str, stamp: str = "") -> str:
+    """The name of a result's file, the resume key: a digest of the system, the dataset, the configuration, the seed, and the stamp."""
+    held = [system, combination.dataset, combination.group, combination.training_size, combination.fold, configuration, combination.seed]
+    return digest([*held, None if combination.contamination is None else repr(float(combination.contamination)), stamp])[:32]
 
 
 def result_file(out: Path, key: str) -> Path:
@@ -493,14 +533,26 @@ def run_combination(
 
     A timeout or a failure is a result like any other, with every metric missing (31.13): nothing is raised for
     it, and the caller goes on with the next combination.
+
+    Nothing runs when the result of the combination is stored (35.9): the stored one is returned. What an
+    interrupted run left of it is removed first otherwise. The result returned is the one the store reads back.
     """
+    from jsinfer.bench.resume import ResultStore, stamp_of  # it imports this module
+
     configuration = configuration_of(adapter)
-    key = result_key(adapter.name, combination, configuration)
+    info = adapter.describe()
+    stamp = stamp_of(adapter, info)
+    key = result_key(adapter.name, combination, configuration, stamp)
+    store = ResultStore(out)
+    stored = store.load(key)
+    if stored is not None:
+        return stored
+    store.discard(key)
     outcome = _run(adapter, docs_jsonl, out / RUNS_DIRECTORY / key, timeout_s, exclude_ids)
     names = metric_names(names)
     cost = outcome.measurement
     given: dict[str, Any] = {
-        "info": adapter.describe(), "seconds": None if cost is None else cost.seconds, "peak_rss_mb": None if cost is None else cost.peak_rss_mb,
+        "info": info, "seconds": None if cost is None else cost.seconds, "peak_rss_mb": None if cost is None else cost.peak_rss_mb, "stamp": stamp,
     }  # fmt: skip
     if isinstance(outcome, Timeout):
         detail = f"the run was ended after {outcome.timeout_s:g} seconds"
@@ -523,8 +575,7 @@ def run_combination(
             adapter.name, adapter.label, combination, configuration, SCHEMA, metrics, translation=outcome.translation, repairs=outcome.repairs,
             certification=outcome.certification, schema=outcome.schema, details=evaluation.details, **given,
         )  # fmt: skip
-    write_result(out, result)
-    return result
+    return store.store(result)
 
 
 @dataclass(frozen=True)

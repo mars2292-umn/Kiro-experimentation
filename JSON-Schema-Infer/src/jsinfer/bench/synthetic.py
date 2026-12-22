@@ -38,6 +38,7 @@ from jsinfer.config.resources import BENCH_SYNTH_ATTEMPTS, RUN_TIMEOUT_S, defaul
 from jsinfer.core.determinism import digest, sorted_canonical_bytes
 from jsinfer.core.jsonvalue import canonical_value
 from jsinfer.core.schema_model import SchemaModel, node_to_document
+from jsinfer.io.explain import ExplainError, load_explanation
 from jsinfer.io.ingest import parse_document
 from jsinfer.io.load import SchemaLoadError, load_schema
 from jsinfer.io.subschema import Direction, Relation, SubschemaChecker, Undecided
@@ -62,6 +63,8 @@ NO_NEGATIVES: Final = "the Negative_Documents cannot be generated"
 RECALL, NEGATIVE_REJECTION, HARMONIC = "recall", "negative_rejection", "harmonic"
 SCHEMA_SIZE, DESCRIPTION_LENGTH = "schema_size", "description_length"
 INCLUSION: Final = "inclusion"
+CALIBRATION: Final = "calibration"
+"""In the details of a result of a system that gives Confidences: its Constraints with their Confidence and correctness."""
 OPERATORS: Final = "operators"
 """In the details of a result: for each Mutation_Operator the Negative_Documents it produced and how many the schema rejects."""
 UNDECIDED, UNSUPPORTED = "undecided", "unsupported"
@@ -185,6 +188,7 @@ def evaluate(
     found: dict[str, Value] = {RECALL: r, NEGATIVE_REJECTION: n, HARMONIC: metrics.harmonic(r, n)}
     by_operator = metrics.per_operator(kept, accepted)
     found |= {f"rejection.{name}": one.rate for name, one in by_operator.items()}
+    calibration: dict[str, Any] | None = None
     try:
         inferred = load_schema(schema)
     except (SchemaLoadError, RecursionError) as error:
@@ -194,11 +198,28 @@ def evaluate(
         found |= {f"judgment.{kind}": value for kind, value in metrics.judgment_accuracy(inferred, data.model, resources).items()}
         for kind, score in metrics.constraint_scores(inferred, data.model, resources).items():
             found |= {f"constraint_precision.{kind}": score.precision, f"constraint_recall.{kind}": score.recall}
+        calibration = judged(inferred, data.model, returned.explanation, resources)
     found[SCHEMA_SIZE] = float(metrics.schema_size(schema))
     length = metrics.description_length(schema, docs_jsonl, resources)
     found[DESCRIPTION_LENGTH] = length if isinstance(length, Unavailable) else length.bits
     counts = {name: {"produced": one.produced, "rejected": one.rejected} for name, one in by_operator.items()}
-    return Evaluation(found, {INCLUSION: inclusion(checker or SubschemaChecker(validator=validator), schema, data.truth), OPERATORS: counts})
+    details: dict[str, Any] = {INCLUSION: inclusion(checker or SubschemaChecker(validator=validator), schema, data.truth), OPERATORS: counts}
+    if calibration is not None:
+        details[CALIBRATION] = calibration
+    return Evaluation(found, details)
+
+
+def judged(inferred: SchemaModel, truth: SchemaModel, explanation: Any, resources: Mapping[str, Any] | None = None) -> dict[str, Any] | None:
+    """What is stored for the calibration study of a run that wrote an explanation file: each Constraint of the seven
+    kinds as its kind, its Confidence and whether the ground truth has it (35.6). ``None`` without a file that reads."""
+    if explanation is None:
+        return None
+    try:
+        records = load_explanation(explanation).records
+    except ExplainError:
+        return None
+    found = metrics.judged_constraints(inferred, truth, {pointer: record.confidence for pointer, record in records.items()}, resources)
+    return {"constraints": [list(one) for one in found.constraints], "without_record": found.without_record}
 
 
 def group_members(split: SchemaSplit, schema_id: str) -> tuple[str, ...]:

@@ -1,6 +1,6 @@
 """The Evaluation_Harness: the benchmarks of a configuration (Requirements 30.7, 31, 33, 34.6).
 
-``Harness.synthetic``, ``Harness.real`` and ``Harness.ablation`` open the inputs the configuration names, which runs the leakage check
+``Harness.synthetic``, ``Harness.real``, ``Harness.ablation``, ``Harness.robustness`` and ``Harness.calibration`` open the inputs the configuration names, which runs the leakage check
 before anything else, and run the benchmark with the systems of the configuration. A system of the configuration
 for which no adapter is built is recorded as unavailable, as one whose program is not installed.
 """
@@ -15,13 +15,14 @@ from jsinfer.bench.baselines.base import NO_SCHEMA as NO_SCHEMA_KIND
 from jsinfer.bench.baselines.inferrer import InferrerAdapter, default_configuration
 from jsinfer.bench.baselines.jsonoid import jsonoid_adapters
 from jsinfer.bench.baselines.naive import NaiveMergeAdapter
+from jsinfer.bench.baselines.recg import RecgAdapter
 from jsinfer.bench.leakage import open_benchmark
 from jsinfer.bench.real import run_real
 from jsinfer.bench.runner import INFERRER, JSONOID, NAIVE_MERGE, RECG, BenchConfig, ResultSet
-from jsinfer.bench.studies import Ablation, AblationRun, ablation_configs
+from jsinfer.bench.studies import Ablation, AblationRun, Calibration, RobustnessRun, ablation_configs, bins_of, calibration_of, run_robustness
 from jsinfer.bench.synthetic import run_synthetic
 from jsinfer.config.resources import CERTIFY_MAX_DOCUMENTS, defaults
-from jsinfer.config.run_config import RunConfiguration
+from jsinfer.config.run_config import ConfigError, RunConfiguration
 
 LABELS = {RECG: "ReCG"}
 
@@ -60,6 +61,8 @@ def adapters_of(config: BenchConfig) -> list[BaselineAdapter]:
             found.append(NaiveMergeAdapter())
         elif name == JSONOID:
             found += jsonoid_adapters(config.baseline(JSONOID), config.seed)
+        elif name == RECG:
+            found.append(RecgAdapter(config.baseline(RECG), config.seed))
         else:
             found.append(NotBuilt(name))
     return found
@@ -104,3 +107,16 @@ class Harness:
         found = ablation_configs(default)
         systems = [self._inferrer(default, None), *(self._inferrer(one.config, one) for one in found)]
         return AblationRun(found, run_synthetic(benchmark, systems), run_real(benchmark, systems))
+
+    def robustness(self, config: BenchConfig) -> RobustnessRun:
+        """The robustness study: every system on the training collections of the synthetic benchmark, uncontaminated and
+        with corrupted documents at each configured rate (35.4). Raises ``LeakageError`` before any run."""
+        return run_robustness(open_benchmark(config), self._systems(config))
+
+    def calibration(self, config: BenchConfig) -> Calibration:
+        """The calibration study: the Inferrer's runs of the synthetic benchmark, and the reliability of the Confidence of
+        the Constraints they emit (35.6). Raises ``LeakageError`` before any run, and ``ConfigError`` without the Inferrer."""
+        inferrers = [adapter for adapter in self._systems(config) if adapter.name == INFERRER]
+        if not inferrers:
+            raise ConfigError("the calibration study needs the system 'inferrer' in run.systems")
+        return calibration_of(run_synthetic(open_benchmark(config), inferrers), bins_of(config.resources))

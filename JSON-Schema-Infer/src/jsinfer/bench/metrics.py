@@ -38,7 +38,9 @@ from jsinfer.core.determinism import sorted_canonical_bytes
 from jsinfer.core.jsonvalue import canonical_value
 from jsinfer.core.observations import build_store
 from jsinfer.core.paths import Path
-from jsinfer.core.schema_model import BOUND_KEYWORDS, SUBSCHEMA_DICT_KEYWORDS, SUBSCHEMA_KEYWORDS, SUBSCHEMA_LIST_KEYWORDS, SchemaModel, SchemaNode
+from jsinfer.core.schema_model import (
+    ANNOTATION_KEYWORDS, BOUND_KEYWORDS, SUBSCHEMA_DICT_KEYWORDS, SUBSCHEMA_KEYWORDS, SUBSCHEMA_LIST_KEYWORDS, SchemaModel, SchemaNode, join_pointer, walk,
+)  # fmt: skip
 from jsinfer.core.views import FlagSet, root_view
 from jsinfer.io.ingest import Ingestor, NoDocumentsError
 from jsinfer.io.load import SchemaLoadError, load_schema
@@ -353,6 +355,141 @@ def constraint_scores(inferred: SchemaModel, truth: SchemaModel, resources: Mapp
         theirs = [constraint for constraint in expected if constraint[0] == kind]
         result[kind] = PrecisionRecall(len(ours), len(theirs), sum(constraint in expected for constraint in ours), sum(constraint in held for constraint in theirs))
     return result
+
+
+# ---------------------------------------------------------------------------
+# 53.5 The Constraints of an inferred schema with their Confidence
+# ---------------------------------------------------------------------------
+
+
+def _where(node: SchemaNode, graph: SchemaGraph, kind: str, what: Any) -> list[tuple[str | int, ...]]:
+    """Where a schema object writes one of the Constraints ``_at`` finds in it: the pointer tokens of each keyword or entry."""
+    kw = node.kw
+    if kind == "required":
+        return [("required", kw["required"].index(what))]
+    if kind == "closed_enum":
+        return [(keyword,) for keyword in ("const", "enum") if keyword in kw]
+    if kind == "tagged_union":
+        return [(keyword, index) for keyword in ("anyOf", "oneOf") if _tagged_union(kw.get(keyword, ()), graph) == what for index in range(len(kw[keyword]))]
+    if kind == "co_occurrence":
+        return [("dependentRequired", what[0])]
+    if kind == "exclusion":
+        if _exclusion(kw.get("oneOf", ())) == what:
+            return [("oneOf", index) for index in range(len(kw["oneOf"]))]
+        return [("not",)]
+    return [("format",)] if kind == "format" else [(what,)]
+
+
+@dataclass(frozen=True)
+class Judged:
+    """The Constraints of an inferred schema that have a Confidence, each with whether the ground truth has it (35.6)."""
+
+    constraints: tuple[tuple[str, float, bool], ...]
+    """The kind, the Confidence, and whether the Constraint is correct; in the order of kind, Confidence, correctness."""
+    without_record: int
+    """The Constraints no part of which has a Provenance_Record; they are in no bin."""
+
+
+def judged_constraints(inferred: SchemaModel, truth: SchemaModel, confidences: Mapping[str, float], resources: Mapping[str, Any] | None = None) -> Judged:
+    """Every Constraint of the seven kinds the inferred schema states, with its Confidence and its correctness.
+
+    ``confidences`` gives the Confidence of a Constraint by its JSON Pointer in the inferred schema, as the run's
+    explanation file does. A Constraint written as several entries, as the branches of a Tagged_Union, has the
+    lowest Confidence of them. It is correct when the ground truth has the same Constraint at the aligned Path:
+    the Constraints, their matching and the alignment are those of ``constraint_scores``.
+    """
+    depth, paths = _bounds(resources)
+    expected = constraints(truth, resources)
+    truth_paths = frozenset(SchemaGraph(truth).walk(depth, paths))
+    graph = SchemaGraph(inferred)
+    pointers = {node.nid: pointer for pointer, node in walk(inferred.root)}
+    found: dict[Constraint, float | None] = {}
+    for path, nodes in graph.walk(depth, paths).items():
+        for node in nodes:
+            for kind, what in _at(node, graph):
+                held = [
+                    confidences[at] for tokens in _where(node, graph, kind, what)
+                    if node.nid in pointers and (at := join_pointer(pointers[node.nid], *tokens)) in confidences
+                ]  # fmt: skip
+                known = [one for one in (found.get((kind, path, what)), *held) if one is not None]
+                found[kind, path, what] = min(known) if known else None
+    judged = []
+    for (kind, path, what), confidence in found.items():
+        if confidence is not None:
+            aligned = align(truth_paths, path)
+            judged.append((kind, float(confidence), aligned is not None and (kind, aligned, what) in expected))
+    return Judged(tuple(sorted(judged)), sum(confidence is None for confidence in found.values()))
+
+
+# ---------------------------------------------------------------------------
+# 53.3 The Constraints a schema states and those another schema loosens
+# ---------------------------------------------------------------------------
+
+_LOWER_BOUNDS: Final = ("minimum", "exclusiveMinimum", "minLength", "minItems", "minProperties")
+# Keywords that hold subschemas, whose Constraints are at their own Paths, and those that constrain nothing.
+_NO_ENTRY: Final = (
+    *SUBSCHEMA_KEYWORDS, *SUBSCHEMA_LIST_KEYWORDS, *SUBSCHEMA_DICT_KEYWORDS, *ANNOTATION_KEYWORDS, "$schema", "$ref", "$id", "$anchor", "$defs",
+    "x-provenance",
+)  # fmt: skip
+
+Entry = tuple[Path, str, str]
+"""A Constraint as two schemas are compared by it: the logical Path, the keyword, and for ``required`` the field."""
+
+
+def _types(value: Any) -> frozenset[str]:
+    return frozenset([value] if isinstance(value, str) else _names(value))
+
+
+def entries(schema: SchemaModel, resources: Mapping[str, Any] | None = None) -> dict[Entry, Any]:
+    """What a schema states at each logical Path, by keyword; several schema objects that speak of one value are taken together.
+
+    The JSON types and the values of ``enum`` and ``const`` are the union over those objects, a bound is the
+    loosest of them, each ``required`` field is an entry of its own, ``additionalProperties`` is an entry where
+    it is ``false``, and every other keyword that holds no subschema is an entry with its value.
+    """
+    depth, paths = _bounds(resources)
+    found: dict[Entry, Any] = {}
+    for path, nodes in SchemaGraph(schema).walk(depth, paths).items():
+        for node in nodes:
+            if node.boolean is not None:
+                continue
+            for keyword, value in node.kw.items():
+                if keyword == "additionalProperties":
+                    if isinstance(value, SchemaNode) and value.boolean is False:
+                        found[path, keyword, ""] = False
+                elif keyword == "required":
+                    found |= {(path, keyword, name): True for name in _names(value)}
+                elif keyword == "type":
+                    found[path, keyword, ""] = found.get((path, keyword, ""), frozenset()) | _types(value)
+                elif keyword in ("enum", "const"):
+                    values = frozenset(map(_key, value)) if keyword == "enum" and isinstance(value, list | tuple) else frozenset([_key(value)])
+                    found[path, "enum", ""] = found.get((path, "enum", ""), frozenset()) | values
+                elif keyword in BOUND_KEYWORDS and isinstance(value, int | float) and not isinstance(value, bool):
+                    loosest = min if keyword in _LOWER_BOUNDS else max
+                    found[path, keyword, ""] = loosest(value, found.get((path, keyword, ""), value))
+                elif keyword not in _NO_ENTRY:
+                    found.setdefault((path, keyword, ""), None)
+    return found
+
+
+def loosened(clean: SchemaModel, contaminated: SchemaModel, resources: Mapping[str, Any] | None = None) -> tuple[int, int]:
+    """How many Constraints of the first schema the second loosens, and how many the first has (35.4).
+
+    A Constraint is loosened when the second schema has no entry of its keyword at the same Path, or has it with
+    a widened bound, a further JSON type, or a further ``enum`` member.
+    """
+    before, after = entries(clean, resources), entries(contaminated, resources)
+    count = 0
+    for (path, keyword, item), value in before.items():
+        if (path, keyword, item) not in after:
+            count += 1
+            continue
+        now = after[path, keyword, item]
+        if keyword in ("type", "enum"):
+            count += not now <= value
+        elif keyword in BOUND_KEYWORDS and isinstance(value, int | float) and isinstance(now, int | float):
+            count += now < value if keyword in _LOWER_BOUNDS else now > value
+    return count, len(before)
 
 
 # ---------------------------------------------------------------------------

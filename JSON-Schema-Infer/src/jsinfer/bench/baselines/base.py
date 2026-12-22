@@ -145,6 +145,8 @@ class Schema:
     certification: Certification | None = None
     repairs: tuple[str, ...] = ()
     """The JSON Pointers of what an adapter removed from the output before it was checked (34.12)."""
+    explanation: Any = None
+    """The run's explanation file as a parsed document, when the system writes one: the Confidence of each Constraint (35.6)."""
 
 
 @dataclass(frozen=True)

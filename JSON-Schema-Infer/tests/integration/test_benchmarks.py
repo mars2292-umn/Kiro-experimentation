@@ -13,6 +13,7 @@ from jsinfer.bench.baselines.base import AVAILABLE, Availability, BaselineInfo, 
 from jsinfer.bench.baselines.inferrer import InferrerAdapter, default_configuration
 from jsinfer.bench.baselines.naive import NaiveMergeAdapter
 from jsinfer.bench.harness import Harness, NotBuilt, adapters_of
+from jsinfer.bench.baselines.recg import RecgAdapter
 from jsinfer.bench.leakage import LeakageError
 from jsinfer.bench.real import GENERATED, PARSE_FAILURE, POSITIVE_REJECTED, REAL_METRICS, SUPPLIED, assign_folds
 from jsinfer.bench.runner import BenchConfig, Excluded, Missing, Result, ResultSet, metric_names, result_file
@@ -249,8 +250,11 @@ def test_the_systems_of_a_configuration(tmp_path: Path) -> None:
     inferrer, recg = found[0], found[3]
     assert isinstance(inferrer, InferrerAdapter) and (inferrer.configuration, inferrer.cross_check, inferrer.certify_max_documents) == ("default", False, 0)
     assert inferrer.config.seed == 5 and inferrer.config.model_bundle == str(tmp_path / "bundle") and inferrer.config.workers == 1
-    assert isinstance(recg, NotBuilt) and (recg.label, recg.available()) == ("ReCG", unavailable("no adapter is built for it"))
-    assert isinstance(recg.run(tmp_path, tmp_path, 1.0), Failure) and recg.describe() == BaselineInfo("", (), {}, "")
+    # ReCG without an official command is the reimplementation, and says so; a system without an adapter is unavailable.
+    assert isinstance(recg, RecgAdapter) and (recg.label, recg.available()) == ("ReCG (reimplementation)", AVAILABLE)
+    absent = NotBuilt("recg")
+    assert (absent.label, absent.available()) == ("ReCG", unavailable("no adapter is built for it"))
+    assert isinstance(absent.run(tmp_path, tmp_path, 1.0), Failure) and absent.describe() == BaselineInfo("", (), {}, "")
     named = BenchConfig.from_tables({"run": {"systems": ["naive_merge"], "model_bundle": "bundles/default"}}, tmp_path)
     assert [adapter.name for adapter in adapters_of(named)] == ["naive_merge"]
     # Without a name of its own, the configuration of the Inferrer is identified by its settings.

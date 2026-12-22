@@ -961,6 +961,18 @@ def latex(found: Sequence[Table]) -> str:
     return "\n".join(parts)
 
 
+def write_study(directory: str | os.PathLike[str], found: Sequence[Sheet], summary: Sequence[Table]) -> list[Path]:
+    """Write the results files of a study as CSV and JSON and its summary tables as Markdown and LaTeX; the files written, in order."""
+    target = Path(directory)
+    written = []
+    for sheet in found:
+        written.append(write_text(target / f"{sheet.name}.csv", csv_text(sheet)))
+        written.append(write_text(target / f"{sheet.name}.json", json_text(sheet)))
+    written.append(write_text(target / SUMMARY_MARKDOWN, markdown(summary)))
+    written.append(write_text(target / SUMMARY_LATEX, latex(summary)))
+    return written
+
+
 def write_report(directory: str | os.PathLike[str], report: Report) -> list[Path]:
     """Write every results file as CSV and JSON and the summary as Markdown and LaTeX; the files written, in order."""
     target = Path(directory)
