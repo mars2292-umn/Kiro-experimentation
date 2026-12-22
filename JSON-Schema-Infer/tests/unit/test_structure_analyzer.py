@@ -124,13 +124,52 @@ TWO_KINDS: list[Any] = [{"a": i, "b": f"s{i}"} if i % 2 else {"x": [i], "y": i /
 def test_two_variants_kept_separate_are_two_branches(judged: Any) -> None:
     ctx = judged({MAP: FIRST, CLOSE: FIRST, MERGE: SECOND, TUPLE: SECOND, ENUM: SECOND})
     document, records = infer(ctx, TWO_KINDS)
-    assert list(document) == ["anyOf"]
-    first, second = document["anyOf"]
+    # Two closed Variants that require distinct fields: the Kernel finds them disjoint, so they stand under `oneOf` (5.5).
+    assert list(document) == ["oneOf"]
+    first, second = document["oneOf"]
     assert list(first["properties"]) == first["required"] == ["a", "b"] and list(second["properties"]) == second["required"] == ["x", "y", "z"]
     assert first["additionalProperties"] is False and second["additionalProperties"] is False
-    assert [records[f"/anyOf/{i}"].details for i in (0, 1)] == [{"variant": 0}, {"variant": 1}]
-    assert [records[f"/anyOf/{i}"].support for i in (0, 1)] == [Support(6, 12)] * 2
-    assert records["/anyOf/0"].technique == "decide.dm_merge_split" and records["/anyOf/1/required/2"].support == Support(6, 6)
+    assert [records[f"/oneOf/{i}"].details for i in (0, 1)] == [{"variant": 0}, {"variant": 1}]
+    assert [records[f"/oneOf/{i}"].support for i in (0, 1)] == [Support(6, 12)] * 2
+    assert records["/oneOf/0"].technique == "decide.dm_merge_split" and records["/oneOf/1/required/2"].support == Support(6, 6)
+
+
+# --- 51.5 `oneOf` or `anyOf` over Variants -------------------------------------------------------
+
+KINDS: list[Any] = [{"kind": "a", "x": i} if i % 2 else {"kind": "b", "y": i, "z": f"s{i}", "w": [i]} for i in range(12)]
+SPLIT_OPEN = {MAP: FIRST, CLOSE: SECOND, MERGE: SECOND, TUPLE: SECOND}
+
+
+def test_open_variants_that_fix_a_common_field_to_other_values_stand_under_one_of(judged: Any) -> None:
+    document, records = infer(judged({**SPLIT_OPEN, ENUM: FIRST}), KINDS)
+    assert list(document) == ["oneOf"] and all("additionalProperties" not in branch for branch in document["oneOf"])
+    assert sorted(branch["properties"]["kind"]["const"] for branch in document["oneOf"]) == ["a", "b"]
+    assert all("kind" in branch["required"] for branch in document["oneOf"])
+    assert sorted(pointer for pointer in records if pointer.count("/") == 2) == ["/oneOf/0", "/oneOf/1"]
+
+
+def test_two_open_variants_stand_under_any_of(judged: Any) -> None:
+    document, records = infer(judged({**SPLIT_OPEN, ENUM: SECOND}), TWO_KINDS)
+    assert list(document) == ["anyOf"] and [branch["required"] for branch in document["anyOf"]] == [["a", "b"], ["x", "y", "z"]]
+    assert "/anyOf/0" in records and "/anyOf/1" in records
+
+
+def test_variants_beside_other_types_stand_under_any_of(judged: Any) -> None:
+    ctx = judged({MAP: FIRST, CLOSE: FIRST, MERGE: SECOND, TUPLE: SECOND, ENUM: SECOND})
+    document, _ = infer(ctx, [*TWO_KINDS, "s", "t", "u"])
+    assert list(document) == ["anyOf"] and [branch["type"] for branch in document["anyOf"]] == ["object", "object", "string"]
+    assert all(branch["additionalProperties"] is False for branch in document["anyOf"][:2])  # disjoint, but the node is mixed
+
+
+def test_variants_the_adapter_refuses_stand_under_any_of(judged: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from jsinfer.kernel import adapter
+
+    def refuse(schema: Any) -> Any:
+        raise adapter.KernelUnsupported("/anyOf/0", "schema")
+
+    monkeypatch.setattr(adapter, "to_root", refuse)
+    ctx = judged({MAP: FIRST, CLOSE: FIRST, MERGE: SECOND, TUPLE: SECOND, ENUM: SECOND})
+    assert list(infer(ctx, TWO_KINDS)[0]) == ["anyOf"]
 
 
 def test_two_merged_candidates_have_the_union_of_fields_and_types(judged: Any) -> None:

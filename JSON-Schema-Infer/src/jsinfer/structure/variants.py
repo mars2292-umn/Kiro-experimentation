@@ -659,7 +659,8 @@ def variant_nodes(view: View, record: RecordMapOutcome, variants: VariantOutcome
     Two or more Variants: one object-schema branch per Variant under
     ``anyOf``, each declaring only the fields its own objects hold, each
     with ``additionalProperties: false`` inside when the Record is closed.
-    ``oneOf`` is never emitted here. One Variant, merged or not: one object
+    The Structure_Analyzer moves them under ``oneOf`` when the Kernel finds
+    every pair disjoint (5.5). One Variant, merged or not: one object
     schema whose ``properties`` are the union of the fields of all the
     objects, each child inferred from all of that field's values.
 

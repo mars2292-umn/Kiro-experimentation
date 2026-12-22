@@ -9,8 +9,9 @@ the Kernel's ``Json`` objects and keyed keywords use.
 from __future__ import annotations
 
 import re
+import sys
 from typing import Any
-from urllib.parse import quote, unquote
+from urllib.parse import unquote
 
 import _dafny
 
@@ -20,6 +21,7 @@ import jsinfer.kernel._generated.Schema as _Schema
 import jsinfer.kernel._generated.Valid as _Valid
 from jsinfer.io.emit import SchemaEmitter
 from jsinfer.io.load import SchemaLoader
+from jsinfer.kernel import keywords
 
 _K = _Api.default__
 VERSION = "".join(_K.Version.Elements)
@@ -126,40 +128,7 @@ def _keyed(value: Any, here: list[str], defs: set[str]) -> Any:
     return _seq([(_text(k), _schema(value[k], [*here, k], defs)) for k in sorted(_is(value, dict))])
 
 
-# For each keyword, its field from the document's value (given the value, its
-# pointer and the `$defs` names; `TypeError` means the wrong shape) and the
-# document's value from what the field holds. The compiler erases the
-# one-constructor `Pattern` type, so a Pattern converts as its source text.
-_single = (lambda v, h, d: _SOME(_schema(v, h, d)), lambda x: _document(x))
-_list = (
-    lambda v, h, d: _Schema.SchemaList_Schemas(_seq([_schema(s, [*h, str(i)], d) for i, s in enumerate(_is(v, list))])),
-    lambda x: [_document(s) for s in x.Elements],
-)
-_real_ = (lambda v, h, d: _SOME(_real(v)), lambda x: _number(x))
-_count = (lambda v, h, d: _SOME(_is(_number(_real(v)), int)), lambda x: x)
-_string = (lambda v, h, d: _SOME(_text(v)), lambda x: _str(x))
-_strs = lambda x: [_str(n) for n in x.Elements]  # noqa: E731
-_one_or_all = lambda x: _strs(x)[0] if len(x) == 1 else _strs(x)  # noqa: E731
-_entries = lambda x: {_str(k): _document(s) for k, s in x.Elements}  # noqa: E731
-_needs = lambda x: {_str(k): _strs(needed) for k, needed in x.Elements}  # noqa: E731
-_CONVERT: dict[str, tuple[Any, Any]] = {
-    "type": (lambda v, h, d: _SOME(_names([v] if isinstance(v, str) else v)), _one_or_all),
-    "properties": (lambda v, h, d: _Schema.PropertyList_Properties(_keyed(v, h, d)), _entries),
-    "required": (lambda v, h, d: _SOME(_names(v)), _strs),
-    "patternProperties": (lambda v, h, d: _Schema.PatternList_Patterns(_keyed(v, h, d)), _entries),
-    "enum": (lambda v, h, d: _SOME(_seq([to_json(m) for m in _is(v, list)])), lambda x: [from_json(m) for m in x.Elements]),
-    "const": (lambda v, h, d: _SOME(to_json(v)), lambda x: from_json(x)),
-    "format": _string,
-    "pattern": _string,
-    **dict.fromkeys(("additionalProperties", "propertyNames", "items", "contains"), _single),
-    **dict.fromkeys(("not", "if", "then", "else"), _single),
-    **dict.fromkeys(("prefixItems", "anyOf", "oneOf", "allOf"), _list),
-    **dict.fromkeys(("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"), _real_),
-    **dict.fromkeys(("minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties"), _count),
-    "uniqueItems": (lambda v, h, d: _SOME(_is(v, bool)), lambda x: x),
-    "dependentRequired": (lambda v, h, d: _SOME(_seq([(_text(k), _names(v[k])) for k in sorted(_is(v, dict))])), _needs),
-    "$ref": (lambda v, h, d: _SOME(_ref(v, d)), lambda x: "#/$defs" + quote(_pointer([_str(x)]), safe="/~!$&'()*+,;=:@")),
-}
+_CONVERT = keywords.table(sys.modules[__name__])  # for each keyword, its field from the document's value, and back
 
 
 def _schema(doc: Any, at: list[str], defs: set[str], top: bool = False) -> Any:
@@ -297,3 +266,21 @@ def join(a: Any, b: Any) -> Any:
     if len(a.defs) or len(b.defs):
         raise KernelRefused("NotNaive")
     return _Schema.Root_Root(_ok(_K.Join(a.schema, b.schema)), _dafny.Map({}))
+
+
+def disjoint(root: Any, first: str, second: str) -> bool:  # the Kernel's answer for the two subschemas the pointers name
+    return _ok(_K.Disjoint(root, _tokens(first), _tokens(second)))
+
+
+# What each reference constructor of ``kernel/Build.dfy`` is given, from the observed Kernel values and the rest.
+_GIVEN = {
+    "BoundOk": lambda vs, keyword, candidate: (_text(keyword), _real(candidate), vs),
+    "ClosedOver": lambda vs, properties: (vs, _keyed(properties, [], set())),
+    "TupleOver": lambda vs, positions: (vs, _seq([_schema(position, [], set()) for position in positions])),
+    "NamesOver": lambda vs, names: (vs, _schema(names, [], set())),
+}
+
+
+def build(constructor: str, values: list[Any], *given: Any) -> Any:
+    """For tests: the schema object of the closing Constraint the constructor returns; ``Refused`` when there is none."""
+    return _document(_ok(getattr(_K, constructor)(*_GIVEN.get(constructor, lambda vs: (vs,))(_seq(values), *given))))

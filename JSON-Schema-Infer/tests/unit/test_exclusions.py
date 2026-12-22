@@ -404,7 +404,8 @@ def test_a_rule_beside_variant_branches(tmp_path: Path, make_ctx) -> None:
     documents = [*left, *right]
     # Closed branches enforce every candidate: none accepts an object of one with a field of another.
     result = run(documents, tmp_path)
-    assert all(branch["additionalProperties"] is False for branch in result.document["anyOf"]) and "not" not in result.document
+    # The Kernel finds the closed branches disjoint (each requires fields the other cannot hold), so they stand under `oneOf` (5.5).
+    assert all(branch["additionalProperties"] is False for branch in result.document["oneOf"]) and "not" not in result.document
     dropped = [entry for entry in result.report["rejected"] if entry["kind"] == KIND]
     assert dropped and all(entry["reason"] == ENFORCED for entry in dropped) and not [entry for entry in result.report["decisions"] if entry["kind"] == KIND]
     # Open branches do not, and the rules are written beside them, in the `not` form though every object holds one of `p` and `q`.

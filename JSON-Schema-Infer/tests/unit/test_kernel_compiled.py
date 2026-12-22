@@ -211,9 +211,9 @@ def error(result: Any) -> str:
     return type(result.error).__name__.removeprefix("Error_")
 
 
-def test_the_declared_error_values_are_these_four() -> None:
+def test_the_declared_error_values_are_these_five() -> None:
     names = sorted(type(value).__name__ for value in Api.Error.AllSingletonConstructors)
-    assert names == ["Error_BadPointer", "Error_NotGuarded", "Error_NotNaive", "Error_NotWellFormed"]
+    assert names == ["Error_BadPointer", "Error_NotGuarded", "Error_NotNaive", "Error_NotWellFormed", "Error_Refused"]
 
 
 def test_not_well_formed_is_returned_for_a_malformed_document_or_value() -> None:
@@ -273,4 +273,4 @@ def test_unguarded_refs_names_the_entries_referred_to_outside_a_guard() -> None:
 
 
 def test_the_kernel_has_a_version() -> None:
-    assert adapter.VERSION == "0.1.0"
+    assert adapter.VERSION == "0.2.0"

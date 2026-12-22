@@ -239,7 +239,7 @@ def test_a_form_of_a_tenth_of_the_objects_is_kept(ctx_of) -> None:
     (decision,) = entries(ctx, "decisions", EXCEPTION_KIND)
     assert decision["selected"] == "widen" and decision["details"]["kept_as"] == "variant" and not entries(ctx, "outliers")
     result = infer([*records(900), *({"code": f"c{index}", "flag": True} for index in range(100))])
-    assert len(result.document["anyOf"]) == 2 and result.report["outliers"] == {"items": []}  # noqa: PLR2004
+    assert len(result.document["oneOf"]) == 2 and result.report["outliers"] == {"items": []}  # noqa: PLR2004 - closed and disjoint (5.5)
 
 
 def test_a_tie_keeps_the_form(ctx_of, monkeypatch) -> None:

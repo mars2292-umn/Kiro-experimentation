@@ -112,7 +112,7 @@ class Reached:
         if name is not None:
             self.counts[name][key] = self.counts[name].get(key, 0) + 1
             self.visit(self.defs[name], value, key)
-        for branch in schema.get("anyOf", []):
+        for branch in [*schema.get("anyOf", []), *schema.get("oneOf", [])]:  # Variants stand under either (5.5)
             if self.accepts(branch, value):
                 self.visit(branch, value, key)
         if isinstance(value, dict):

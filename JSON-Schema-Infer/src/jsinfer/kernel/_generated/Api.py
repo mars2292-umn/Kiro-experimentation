@@ -15,6 +15,8 @@ import jsinfer.kernel._generated.Naive as Naive
 import jsinfer.kernel._generated.Widen as Widen
 import jsinfer.kernel._generated.Canon as Canon
 import jsinfer.kernel._generated.Include as Include
+import jsinfer.kernel._generated.Build as Build
+import jsinfer.kernel._generated.Disjoint as Disjoint
 
 # Module: Api
 
@@ -153,14 +155,87 @@ class default__:
         elif True:
             return Result_Ok(Include.default__.Includes(depth, comparisons, root, root_k))
 
+    @staticmethod
+    def Disjoint(root, p1, p2):
+        d_0_refused_ = default__.Admit(root)
+        if (d_0_refused_).is_Some:
+            return Result_Err((d_0_refused_).value)
+        elif True:
+            d_1_b1_ = Disjoint.default__.At(root, p1)
+            d_2_b2_ = Disjoint.default__.At(root, p2)
+            if ((d_1_b1_).is_None) or ((d_2_b2_).is_None):
+                return Result_Err(Error_BadPointer())
+            elif True:
+                return Result_Ok((((Guard.default__.Refs((d_1_b1_).value, False)).issubset(((root).defs).keys)) and ((Guard.default__.Refs((d_2_b2_).value, False)).issubset(((root).defs).keys))) and (Disjoint.default__.Disjoint(root, (d_1_b1_).value, (d_2_b2_).value)))
+
+    @staticmethod
+    def Constraint(outcome):
+        if (outcome).is_Violated:
+            return Result_Err(Error_Refused())
+        elif True:
+            return Result_Ok(Schema.Schema_Node((outcome).keywords))
+
+    @staticmethod
+    def EnumOf(vs):
+        if not(Schema.default__.AllValuesWellFormed(vs)):
+            return Result_Err(Error_NotWellFormed())
+        elif True:
+            return Result_Ok(Schema.Schema_Node(Build.default__.EnumOf(vs)))
+
+    @staticmethod
+    def BoundOk(name, candidate, vs):
+        if not(Schema.default__.AllValuesWellFormed(vs)):
+            return Result_Err(Error_NotWellFormed())
+        elif True:
+            d_0_bound_ = Build.default__.BoundNamed(name, candidate)
+            if (d_0_bound_).is_None:
+                return Result_Err(Error_Refused())
+            elif True:
+                return default__.Constraint(Build.default__.BoundOk((d_0_bound_).value, vs))
+
+    @staticmethod
+    def RequiredOf(vs):
+        if not(Schema.default__.AllValuesWellFormed(vs)):
+            return Result_Err(Error_NotWellFormed())
+        elif True:
+            return Result_Ok(Schema.Schema_Node(Build.default__.RequiredOf(vs)))
+
+    @staticmethod
+    def ClosedOver(vs, properties):
+        if not(Schema.default__.AllValuesWellFormed(vs)):
+            return Result_Err(Error_NotWellFormed())
+        elif True:
+            return default__.Constraint(Build.default__.ClosedOver(vs, properties))
+
+    @staticmethod
+    def TupleOver(vs, positions):
+        if not(Schema.default__.AllValuesWellFormed(vs)):
+            return Result_Err(Error_NotWellFormed())
+        elif True:
+            return default__.Constraint(Build.default__.TupleOver(vs, positions))
+
+    @staticmethod
+    def UniqueOk(vs):
+        if not(Schema.default__.AllValuesWellFormed(vs)):
+            return Result_Err(Error_NotWellFormed())
+        elif True:
+            return default__.Constraint(Build.default__.UniqueOk(vs))
+
+    @staticmethod
+    def NamesOver(vs, names):
+        if not(Schema.default__.AllValuesWellFormed(vs)):
+            return Result_Err(Error_NotWellFormed())
+        elif True:
+            return Result_Ok(Schema.Schema_Node(Build.default__.NamesOver(vs, names)))
+
     @_dafny.classproperty
     def Version(instance):
-        return _dafny.SeqWithoutIsStrInference(map(_dafny.CodePoint, "0.1.0"))
+        return _dafny.SeqWithoutIsStrInference(map(_dafny.CodePoint, "0.2.0"))
 
 class Error:
     @_dafny.classproperty
     def AllSingletonConstructors(cls):
-        return [Error_NotWellFormed(), Error_NotGuarded(), Error_BadPointer(), Error_NotNaive()]
+        return [Error_NotWellFormed(), Error_NotGuarded(), Error_BadPointer(), Error_NotNaive(), Error_Refused()]
     @classmethod
     def default(cls, ):
         return lambda: Error_NotWellFormed()
@@ -178,6 +253,9 @@ class Error:
     @property
     def is_NotNaive(self) -> bool:
         return isinstance(self, Error_NotNaive)
+    @property
+    def is_Refused(self) -> bool:
+        return isinstance(self, Error_Refused)
 
 class Error_NotWellFormed(Error, NamedTuple('NotWellFormed', [])):
     def __dafnystr__(self) -> str:
@@ -208,6 +286,14 @@ class Error_NotNaive(Error, NamedTuple('NotNaive', [])):
         return f'Api.Error.NotNaive'
     def __eq__(self, __o: object) -> bool:
         return isinstance(__o, Error_NotNaive)
+    def __hash__(self) -> int:
+        return super().__hash__()
+
+class Error_Refused(Error, NamedTuple('Refused', [])):
+    def __dafnystr__(self) -> str:
+        return f'Api.Error.Refused'
+    def __eq__(self, __o: object) -> bool:
+        return isinstance(__o, Error_Refused)
     def __hash__(self) -> int:
         return super().__hash__()
 

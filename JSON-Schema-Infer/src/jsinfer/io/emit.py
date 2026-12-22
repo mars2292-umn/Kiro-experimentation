@@ -32,6 +32,10 @@ per schema object that holds a Constraint, keyed by the pointer relative to
 that object (26.6). Both are refused for a model in which a Constraint has no
 record or a record has no Constraint.
 
+``branch_keyword`` decides between ``oneOf`` and ``anyOf`` for a list of
+branches (5.5): it asks the Kernel's disjointness check for every pair, and
+no other code decides between the two keywords.
+
 ``emit_checked`` is the entry point for the schemas a run writes. It takes
 the ``CleanPass`` token the soundness stage returned with the model and
 refuses to write when the model is not, Provenance_Records and ``x-``
@@ -42,7 +46,7 @@ annotations aside, the one the last clean validation pass was made over
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -232,6 +236,25 @@ class SchemaEmitter:
         if constraint.keyword == "required":
             return join_pointer(here, document["required"].index(constraint.item))
         return join_pointer(here, constraint.item)  # an `anyOf` or `oneOf` index, or a `dependentRequired` key
+
+
+def branch_keyword(branches: Sequence[SchemaNode], defs: Mapping[str, SchemaNode] | None = None) -> str:
+    """``"oneOf"`` when the Kernel's ``Disjoint`` accepts every pair of the branches, ``"anyOf"`` otherwise (5.5, 36.7).
+
+    ``defs`` are the ``$defs`` entries the branches may refer to. The pairs are asked in canonical order, the
+    first branch of a pair before the second and the pairs by their second branch, until one is refused. Branches
+    the adapter cannot give to the Kernel (a keyword outside the Kernel_Fragment, an unguarded cycle) count as not
+    disjoint.
+    """
+    from jsinfer.kernel import adapter  # noqa: PLC0415 - the adapter imports this module
+
+    holder = SchemaNode(kw={"anyOf": list(branches), **({"$defs": dict(defs)} if defs else {})})
+    try:
+        root = adapter.to_root(SchemaEmitter().layout(holder)[0])
+    except adapter.KernelUnsupported:
+        return "anyOf"
+    pairs = ((first, second) for second in range(len(branches)) for first in range(second))
+    return "oneOf" if all(adapter.disjoint(root, f"/anyOf/{first}", f"/anyOf/{second}") for first, second in pairs) else "anyOf"
 
 
 def emit_schema(model: SchemaModel, inline_provenance: bool = False) -> bytes:

@@ -13,14 +13,21 @@
 //   `NotGuarded`     a reference names a missing `$defs` entry, or the
 //                    unguarded references of a document form a cycle;
 //   `BadPointer`     a pointer does not name a Removable_Keyword of the
-//                    document;
-//   `NotNaive`       an argument of `Join` is not a Naive_Merge schema.
+//                    document or, for `Disjoint`, a subschema of it;
+//   `NotNaive`       an argument of `Join` is not a Naive_Merge schema;
+//   `Refused`        a constructor of `Build` was given a candidate that an
+//                    observed quantity violates or that is no candidate, or
+//                    subschemas that do not cover the observed values.
 //
 // Every entry point that takes a schema document checks it the same way
 // (`Admit`: well-formed, then Guarded), whether or not the inner function
 // needs both. A caller therefore learns of a bad document at the first call
 // that receives it, and a document one entry point returns (`RemoveAt`,
 // `Strip`) is checked again by the next entry point it is passed to.
+//
+// The constructors of `Build` (`EnumOf` to `NamesOver`) are here for tests:
+// production code does not call them. They take no schema document, so they
+// check only that the observed values are well-formed.
 //
 // For each entry point one lemma states that, when the checks pass, the
 // result is the inner function's result (`...IsInner`), and one lemma states
@@ -47,9 +54,11 @@ module Api {
   import W = Widen
   import K = Canon
   import I = Include
+  import B = Build
+  import D = Disjoint
 
   export
-    provides J, S, G, V, C, N, W, K, I
+    provides J, S, G, V, C, N, W, K, I, B, D
     reveals Error, Result
     provides Version
     provides WellFormedValue, WellFormedRoot, WellFormedKeywords
@@ -63,12 +72,16 @@ module Api {
     provides KeywordCountIsInner, RemoveAtIsInner, IsMonotoneIsInner, RemovalIsProgress
     provides StripIsInner, StripIsNeutral
     provides Includes, IncludesIsInner, IncludesIsSound, CounterexampleRefutes
+    provides Disjoint, DisjointIsInner, DisjointIsSound
+    provides EnumOf, BoundOk, RequiredOf, ClosedOver, TupleOver, UniqueOk, NamesOver
+    provides EnumOfIsInner, BoundOkIsInner, RequiredOfIsInner, ClosedOverIsInner, TupleOverIsInner
+    provides UniqueOkIsInner, NamesOverIsInner, EnumOfIsSound, BoundOkIsSound, RequiredOfIsSound, UniqueOkIsSound
 
   // The version of the Kernel's public surface. It changes when the meaning
   // of an entry point or the shape of a Kernel type changes.
-  const Version: string := "0.1.0"
+  const Version: string := "0.2.0"
 
-  datatype Error = NotWellFormed | NotGuarded | BadPointer | NotNaive
+  datatype Error = NotWellFormed | NotGuarded | BadPointer | NotNaive | Refused
 
   datatype Result<T> = Ok(value: T) | Err(error: Error)
 
@@ -235,6 +248,84 @@ module Api {
     else Ok(I.Includes(depth, comparisons, root, root'))
   }
 
+  // ---------------------------------------------------------------------
+  // Disjointness
+  // ---------------------------------------------------------------------
+
+  // Whether the check finds that no value is accepted by both of the two
+  // subschemas the pointers name. A `false` says only that the check did not
+  // find it.
+  function Disjoint(root: S.Root, p1: J.Pointer, p2: J.Pointer): Result<bool>
+  {
+    var refused := Admit(root);
+    if refused.Some? then Err(refused.value)
+    else
+      var b1, b2 := D.At(root, p1), D.At(root, p2);
+      if b1.None? || b2.None? then Err(BadPointer)
+      else Ok(&& G.Refs(b1.value, false) <= root.defs.Keys
+              && G.Refs(b2.value, false) <= root.defs.Keys
+              && D.Disjoint(root, b1.value, b2.value))
+  }
+
+  // ---------------------------------------------------------------------
+  // The reference constructors of the closing Constraints
+  // ---------------------------------------------------------------------
+
+  // The schema object of a constructor's answer.
+  function Constraint(outcome: B.Outcome): Result<S.Schema>
+  {
+    if outcome.Violated? then Err(Refused) else Ok(S.Node(outcome.keywords))
+  }
+
+  // `const` for one distinct value, otherwise `enum` of the distinct values.
+  function EnumOf(vs: seq<J.Json>): Result<S.Schema>
+  {
+    if !S.AllValuesWellFormed(vs) then Err(NotWellFormed) else Ok(S.Node(B.EnumOf(vs)))
+  }
+
+  // The candidate for the bound keyword `name`, when no observed quantity
+  // violates it.
+  function BoundOk(name: string, candidate: real, vs: seq<J.Json>): Result<S.Schema>
+  {
+    if !S.AllValuesWellFormed(vs) then Err(NotWellFormed)
+    else
+      var bound := B.BoundNamed(name, candidate);
+      if bound.None? then Err(Refused) else Constraint(B.BoundOk(bound.value, vs))
+  }
+
+  // `required`: the keys present in every observed object.
+  function RequiredOf(vs: seq<J.Json>): Result<S.Schema>
+  {
+    if !S.AllValuesWellFormed(vs) then Err(NotWellFormed) else Ok(S.Node(B.RequiredOf(vs)))
+  }
+
+  // `additionalProperties: false` beside `properties` that list every
+  // observed key.
+  function ClosedOver(vs: seq<J.Json>, properties: seq<(string, S.Schema)>): Result<S.Schema>
+  {
+    if !S.AllValuesWellFormed(vs) then Err(NotWellFormed) else Constraint(B.ClosedOver(vs, properties))
+  }
+
+  // `prefixItems` with `items: false`, one position per index up to the
+  // longest observed array.
+  function TupleOver(vs: seq<J.Json>, positions: seq<S.Schema>): Result<S.Schema>
+  {
+    if !S.AllValuesWellFormed(vs) then Err(NotWellFormed) else Constraint(B.TupleOver(vs, positions))
+  }
+
+  // `uniqueItems`, when no observed array holds two equal elements.
+  function UniqueOk(vs: seq<J.Json>): Result<S.Schema>
+  {
+    if !S.AllValuesWellFormed(vs) then Err(NotWellFormed) else Constraint(B.UniqueOk(vs))
+  }
+
+  // `propertyNames`, `minProperties` and `maxProperties` from the observed
+  // key sets.
+  function NamesOver(vs: seq<J.Json>, names: S.Schema): Result<S.Schema>
+  {
+    if !S.AllValuesWellFormed(vs) then Err(NotWellFormed) else Ok(S.Node(B.NamesOver(vs, names)))
+  }
+
   // =====================================================================
   // Each entry point is the inner function when the checks pass
   // =====================================================================
@@ -355,6 +446,67 @@ module Api {
   {
   }
 
+  lemma DisjointIsInner(root: S.Root, p1: J.Pointer, p2: J.Pointer)
+    requires S.WellFormedRoot(root) && G.Guarded(root)
+    ensures D.At(root, p1).None? || D.At(root, p2).None? ==> Disjoint(root, p1, p2) == Err(BadPointer)
+    ensures Disjoint(root, p1, p2) == Ok(true) ==>
+              D.At(root, p1).Some? && D.At(root, p2).Some?
+              && D.Disjoint(root, D.At(root, p1).value, D.At(root, p2).value)
+  {
+  }
+
+  lemma EnumOfIsInner(vs: seq<J.Json>)
+    requires S.AllValuesWellFormed(vs)
+    ensures EnumOf(vs) == Ok(S.Node(B.EnumOf(vs)))
+  {
+  }
+
+  lemma BoundOkIsInner(name: string, candidate: real, vs: seq<J.Json>)
+    requires S.AllValuesWellFormed(vs)
+    ensures BoundOk(name, candidate, vs).Ok? <==>
+              B.BoundNamed(name, candidate).Some? && B.BoundOk(B.BoundNamed(name, candidate).value, vs).Built?
+    ensures BoundOk(name, candidate, vs).Ok? ==>
+              BoundOk(name, candidate, vs).value
+              == S.Node(B.BoundOk(B.BoundNamed(name, candidate).value, vs).keywords)
+    ensures BoundOk(name, candidate, vs).Err? ==> BoundOk(name, candidate, vs) == Err(Refused)
+  {
+  }
+
+  lemma RequiredOfIsInner(vs: seq<J.Json>)
+    requires S.AllValuesWellFormed(vs)
+    ensures RequiredOf(vs) == Ok(S.Node(B.RequiredOf(vs)))
+  {
+  }
+
+  lemma ClosedOverIsInner(vs: seq<J.Json>, properties: seq<(string, S.Schema)>)
+    requires S.AllValuesWellFormed(vs)
+    ensures B.ClosedOver(vs, properties).Built? ==>
+              ClosedOver(vs, properties) == Ok(S.Node(B.ClosedOver(vs, properties).keywords))
+    ensures B.ClosedOver(vs, properties).Violated? ==> ClosedOver(vs, properties) == Err(Refused)
+  {
+  }
+
+  lemma TupleOverIsInner(vs: seq<J.Json>, positions: seq<S.Schema>)
+    requires S.AllValuesWellFormed(vs)
+    ensures B.TupleOver(vs, positions).Built? ==>
+              TupleOver(vs, positions) == Ok(S.Node(B.TupleOver(vs, positions).keywords))
+    ensures B.TupleOver(vs, positions).Violated? ==> TupleOver(vs, positions) == Err(Refused)
+  {
+  }
+
+  lemma UniqueOkIsInner(vs: seq<J.Json>)
+    requires S.AllValuesWellFormed(vs)
+    ensures B.UniqueOk(vs).Built? ==> UniqueOk(vs) == Ok(S.Node(B.UniqueOk(vs).keywords))
+    ensures B.UniqueOk(vs).Violated? ==> UniqueOk(vs) == Err(Refused)
+  {
+  }
+
+  lemma NamesOverIsInner(vs: seq<J.Json>, names: S.Schema)
+    requires S.AllValuesWellFormed(vs)
+    ensures NamesOver(vs, names) == Ok(S.Node(B.NamesOver(vs, names)))
+  {
+  }
+
   // =====================================================================
   // What an answer means
   // =====================================================================
@@ -464,6 +616,57 @@ module Api {
     I.CounterexampleRefutes(root, root', v, o);
   }
 
+  // K6 at the surface: a yes means no value is accepted by both of the
+  // subschemas the pointers name, whatever the oracles answer.
+  lemma DisjointIsSound(root: S.Root, p1: J.Pointer, p2: J.Pointer, v: J.Json, o: V.Oracles)
+    requires Disjoint(root, p1, p2) == Ok(true)
+    ensures G.Guarded(root) && D.At(root, p1).Some? && D.At(root, p2).Some?
+    ensures V.Evaluable(root, G.Ranks(root), G.RootRank(root), D.At(root, p1).value)
+    ensures V.Evaluable(root, G.Ranks(root), G.RootRank(root), D.At(root, p2).value)
+    ensures !(&& V.Holds(root, G.Ranks(root), G.RootRank(root), D.At(root, p1).value, v, o)
+              && V.Holds(root, G.Ranks(root), G.RootRank(root), D.At(root, p2).value, v, o))
+  {
+    var ranks, top := G.Ranks(root), G.RootRank(root);
+    var b1, b2 := D.At(root, p1).value, D.At(root, p2).value;
+    G.ResolvingIsWithinRootRank(root, ranks, b1);
+    G.ResolvingIsWithinRootRank(root, ranks, b2);
+    D.DisjointSound(root, ranks, top, b1, b2, v, o);
+  }
+
+  // K5 at the surface, for the constructors that take no subschema: the
+  // Constraint accepts every observed value.
+  lemma EnumOfIsSound(vs: seq<J.Json>, i: nat, o: V.Oracles)
+    requires EnumOf(vs).Ok? && i < |vs|
+    ensures G.Refs(EnumOf(vs).value, false) == {}
+    ensures V.Accepts(EnumOf(vs).value, vs[i], o)
+  {
+    B.EnumOfSound(vs, i, o);
+  }
+
+  lemma BoundOkIsSound(name: string, candidate: real, vs: seq<J.Json>, i: nat, o: V.Oracles)
+    requires BoundOk(name, candidate, vs).Ok? && i < |vs|
+    ensures G.Refs(BoundOk(name, candidate, vs).value, false) == {}
+    ensures V.Accepts(BoundOk(name, candidate, vs).value, vs[i], o)
+  {
+    B.BoundOkSound(B.BoundNamed(name, candidate).value, vs, i, o);
+  }
+
+  lemma RequiredOfIsSound(vs: seq<J.Json>, i: nat, o: V.Oracles)
+    requires RequiredOf(vs).Ok? && i < |vs|
+    ensures G.Refs(RequiredOf(vs).value, false) == {}
+    ensures V.Accepts(RequiredOf(vs).value, vs[i], o)
+  {
+    B.RequiredOfSound(vs, i, o);
+  }
+
+  lemma UniqueOkIsSound(vs: seq<J.Json>, i: nat, o: V.Oracles)
+    requires UniqueOk(vs).Ok? && i < |vs|
+    ensures G.Refs(UniqueOk(vs).value, false) == {}
+    ensures V.Accepts(UniqueOk(vs).value, vs[i], o)
+  {
+    B.UniqueOkSound(vs, i, o);
+  }
+
   // ---------------------------------------------------------------------
   // Examples
   // ---------------------------------------------------------------------
@@ -496,6 +699,8 @@ module Api {
     ensures Includes(Loop, Anything, 1, 1) == Err(NotGuarded)
     ensures Strip(Negative) == Err(NotWellFormed)
     ensures KeywordCount(Loop) == Err(NotGuarded)
+    ensures Disjoint(Loop, [], []) == Err(NotGuarded)
+    ensures Disjoint(Anything, ["anyOf", "0"], []) == Err(BadPointer)
   {
     assert G.RanksOk(Anything, map[]);
     assert G.Guarded(Anything);
@@ -507,6 +712,30 @@ module Api {
     LoopIsNotGuarded();
     GuardDecides(Loop);
     assert S.WellFormedSchema(Loop.defs["a"]);
+  }
+
+  // The constructors: a value that is not well-formed, a candidate an
+  // observed quantity violates, a keyword that is no bound, and an array
+  // that holds a value twice.
+  lemma ExampleRefusals()
+    ensures EnumOf([Unsorted]) == Err(NotWellFormed)
+    ensures BoundOk("maximum", 1.0, [J.Num(2.0)]) == Err(Refused)
+    ensures BoundOk("multipleOf", 1.0, []) == Err(Refused)
+    ensures UniqueOk([J.Arr([J.Null, J.Null])]) == Err(Refused)
+  {
+    assert !J.KeysIncreasing(Unsorted.members) by {
+      assert !J.StrLess("b", "a");
+    }
+    var unsorted := [Unsorted];
+    assert !J.WellFormed(unsorted[0]);
+    var over := [J.Num(2.0)];
+    assert J.WellFormed(over[0]);
+    assert !B.Meets(B.Maximum(1.0), over[0]);
+    var twice := [J.Arr([J.Null, J.Null])];
+    assert J.WellFormed(twice[0]);
+    assert twice[0].items[0] == twice[0].items[1];
+    assert !S.NoDuplicates(twice[0].items);
+    assert !B.AllUnique(twice);
   }
 
   lemma LoopIsNotGuarded()

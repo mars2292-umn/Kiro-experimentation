@@ -37,7 +37,16 @@ Layout of a Path that holds several types
     have two or more Variants, or the scalars are a Closed_Enum beside
     arrays or objects, which ``enum`` and ``const`` would reject. The
     branches are then the Variants, the Closed_Enum, and one branch for the
-    remaining types, in that order. ``oneOf`` is never emitted here.
+    remaining types, in that order.
+
+``oneOf`` over Variants (5.5)
+    The Variants of a Path that holds objects only stand under ``oneOf``
+    when the Kernel's disjointness check accepts every pair of them
+    (``io.emit.branch_keyword``), and under ``anyOf`` otherwise. The check
+    reads the ``required`` lists of the branches and the ``const`` and
+    ``enum`` of their properties, so it is asked when the walk closes the
+    Path: after the children are inferred and the dependencies mined. A
+    node that holds branches for other types too keeps ``anyOf``.
 
 Parallel work
     ``infer`` analyzes the child views of the root node, the top-level
@@ -73,6 +82,7 @@ from jsinfer.core.workers import run_chunks, single_threaded
 from jsinfer.decide.context import Answer, answered, call_point, every_answer, make_context
 from jsinfer.deps.exclusions import emit_exclusions, exclusions
 from jsinfer.decide.engine import Decision, DecisionEngine, RecordTemplate
+from jsinfer.io.emit import branch_keyword
 from jsinfer.deps.presence import presence
 from jsinfer.deps.tagged_unions import TaggedUnion, discriminator, finish, tagged_nodes
 from jsinfer.learn.bundle import ModelBundle
@@ -91,6 +101,7 @@ STAGE: Final = "Structure_Analyzer"
 REMAINING_TYPES: Final = "remaining_types"
 CLOSED_ENUM: Final = "closed_enum"
 RECURSIVE: Final = "recursion"
+VARIANT_BRANCHES: Final = "Variant branches"
 
 _SHARED_FILE: Final = "shared.joblib"
 
@@ -276,6 +287,8 @@ class StructureAnalyzer:
         if step.record is not None:
             held = step.record
             emit_exclusions(step.built, held.node, exclusions(held.objects, groups, held.nodes, ctx), held.holds, held.mixed)
+            if held.holds == VARIANT_BRANCHES and not held.mixed:
+                _settle_variants(step.built, held)
 
     def _scalars(self, view: View, ctx: InferenceContext) -> _Scalars:
         found = ValueInferrer().infer_scalar(view, ctx)
@@ -352,7 +365,7 @@ class StructureAnalyzer:
         split = len(variants.views) > 1
         nodes = built.node.kw["anyOf"] if split else [built.node]
         branches = [_Branch(node, held, index) for index, (node, held) in enumerate(zip(nodes, variants.views, strict=True))]
-        record = _Record(objects, built.node, list(nodes), "Variant branches" if split else None)
+        record = _Record(objects, built.node, list(nodes), VARIANT_BRANCHES if split else None)
         return _Objects(built, branches, variants.decision if split else None, record=record)
 
     def field_groups(self, variant: View, base: frozenset[str], ctx: InferenceContext, index: int = 0) -> list[FieldGroup]:
@@ -422,6 +435,22 @@ def _lay_out(view: View, objects: _Objects | None, arrays: Built | None, scalars
         assert decided is not None
         add(rest, kinds[shared], REMAINING_TYPES, decided)
     return built
+
+
+def _settle_variants(built: Built, record: _Record) -> None:
+    """5.5: move the Variant branches of an object-only Path under ``oneOf`` when the Kernel finds every pair disjoint.
+
+    The records of the branches move with them. A node whose list holds a branch that is no Variant is left alone.
+    """
+    node, branches = record.node, record.nodes
+    held = node.kw.get("anyOf")
+    if not isinstance(held, list) or len(held) != len(branches) or any(a is not b for a, b in zip(held, branches, strict=True)):
+        return
+    if branch_keyword(branches) != "oneOf":
+        return
+    node.kw["oneOf"] = node.kw.pop("anyOf")
+    for index in range(len(branches)):
+        built.records[ConstraintId(node.nid, "oneOf", index)] = built.records.pop(ConstraintId(node.nid, "anyOf", index))
 
 
 def _types(kinds: np.ndarray) -> list[JType]:
