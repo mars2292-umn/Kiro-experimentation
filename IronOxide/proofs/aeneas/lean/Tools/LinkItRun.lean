@@ -34,7 +34,9 @@ This file derives that along a run, and puts the pieces together.
   the callee does is supposed, not proven here), and the same holds of a
   call through a register (`MRun.icall`) and of `svc` and `bkpt`
   (`MRun.svc`); a table branch is a step of the semantics whose landing on
-  an entry of its table is supposed (`MRun.table`). Each step is taken at an
+  an entry of its table is supposed (`MRun.table`), or, at the end of an
+  IT block with its condition failed, a step to the next instruction
+  (`MRun.tskip`). Each step is taken at an
   instruction's address and to an instruction's address.
 
 Handwritten; no `sorry`. -/
@@ -378,6 +380,51 @@ theorem it_inv_step {code : Slice U8} {base : U32} {insns : List thumb.Insn}
       rw [ea]
       exact chain_snoc hch (lenat_of_placed hpl)
 
+/-- **After a table branch the IT state is clear** (2026-12-22): the check
+accepts a table branch under an `it` only as the block's last instruction
+(`CalmL`: an instruction that is not the last transfers no control), and
+after the last instruction of a block, as outside any, ITSTATE's low
+nibble is zero. Whether the branch was taken or skipped by its condition
+does not matter. -/
+theorem it_tb_clear {code : Slice U8} {base : U32} {insns : List thumb.Insn}
+    {cond : List Bool} {noreturn : alloc.vec.Vec U32} {d : List I64} {frame : U32}
+    (F : FlowL code base insns cond noreturn d frame) {i : Nat} (hi : i < insns.length)
+    (heffS : (insns[i]!).effect = .SwitchTable)
+    {rm : Nat} {half : Bool} {len : Arm.W} {s t : Arm.St}
+    (hx : Arm.execI (.tb rm half) len s = some t)
+    (hinv : ItInv code base insns i s.it) : t.it.toNat % 16 = 0 := by
+  by_contra h0
+  have hn1 : ∀ fc mk, Arm.Instr.tb rm half ≠ .it fc mk := fun _ _ e => (by cases e)
+  have hti := execI_it_of hn1 hx
+  have hlow := itAdvance_low s.it
+  rcases hinv with hs0 | ⟨p, g1, g2, m, hp, hg, hm, hch, hl5⟩
+  · rcases hti with e | ⟨e, _⟩
+    · rw [← e] at hlow
+      have : advN (s.it.toNat % 32) = 0 := by unfold advN; rw [if_pos (by omega)]
+      omega
+    · rw [e] at h0; exact h0 hs0
+  · have hlt' := (halves_lt hg).1
+    have hcount := itCount_eq (insns[p]!) g1 hlt'
+    have hbits : (insns[p]!).len = 2#u32 ∧ g1.val / 256 = 191 ∧ g1.val % 16 ≠ 0 := by
+      by_contra hne
+      rw [if_neg hne] at hcount
+      omega
+    rw [if_pos hbits] at hcount
+    have hte : t.it = Arm.itAdvance s.it := by
+      rcases hti with e | ⟨e, hz⟩
+      · exact e
+      · exfalso; rw [e] at h0; exact h0 hz
+    have hl5' : t.it.toNat % 32 = advN^[m + 1] (g1.val % 32) := by
+      rw [hte, hlow, hl5, Function.iterate_succ_apply']
+    have hmore : m + 1 < cnt (g1.val % 32) :=
+      block_len _ (by omega) (by omega) m (by rw [← hl5']; omega)
+    have hcalm := F.marks p hp g1 g2 hg m _ hm hch i hi rfl
+    have hnl : decide (m + 1 = itCount (insns[p]!) g1) = false := by
+      rw [decide_eq_false_iff_not]; omega
+    have hctl := hcalm.2.2 hnl
+    rw [heffS] at hctl
+    cases hctl
+
 /-! ## A run of the machine -/
 
 /-- An `it` is read as nothing that moves SP. -/
@@ -466,8 +513,10 @@ inductive MRun (code : Slice U8) (base : U32) (insns : List thumb.Insn)
       MRun code base insns noreturn top j t k u → MRun code base insns noreturn top i s k u
   /-- A table branch (the fourth batch of 2026-12-21): the instruction at
   `i` is `tbb` or `tbh` on the PC, read by the check as a table, executed
-  outside an IT block by the semantics (`execI`), which gives the state
-  `t`. Supposed, and proven of nothing here: that the PC it leaves is the
+  by the semantics (`execI`), which gives the state `t`; outside an IT
+  block or, since 2026-12-22, as the last instruction of one (until then
+  the constructor asked that the IT state be clear; the check accepts a
+  table branch nowhere else in a block). Supposed, and proven of nothing here: that the PC it leaves is the
   address of instruction `j`, and that this is the target of an entry `e`
   of the body's bytes at a position `pos` inside the table (below the next
   instruction of the list), which is to say that the memory the
@@ -477,7 +526,7 @@ inductive MRun (code : Slice U8) (base : U32) (insns : List thumb.Insn)
       i < insns.length → j < insns.length →
       flow_v.halves code base (insns[i]!) = ok (h1, h2) →
       Decodes (insns[i]!) h1 h2 (.tb rm half) → (insns[i]!).effect = .SwitchTable →
-      s.pc = BitVec.ofNat 32 (insns[i]!).address.val → s.it.toNat % 16 = 0 →
+      s.pc = BitVec.ofNat 32 (insns[i]!).address.val →
       Arm.execI (.tb rm half) (BitVec.ofNat 32 (insns[i]!).len.val) s = some t →
       t.pc = BitVec.ofNat 32 (insns[j]!).address.val →
       (insns[i]!).address.val + 4 ≤ pos →
@@ -485,6 +534,18 @@ inductive MRun (code : Slice U8) (base : U32) (insns : List thumb.Insn)
       (pos - (insns[i]!).address.val - 4) % (if (h2 &&& 16#u32 != 0#u32) = true then 2 else 1) = 0 →
       EntryAt code base (h2 &&& 16#u32 != 0#u32) pos e →
       (insns[j]!).address.val = (insns[i]!).address.val + 4 + 2 * e →
+      MRun code base insns noreturn top j t k u → MRun code base insns noreturn top i s k u
+  /-- A table branch that ends an IT block and goes on to the next
+  instruction (2026-12-22): its condition failed, so the step of the
+  semantics leaves the PC at the next address. -/
+  | tskip {i j k : Nat} {s t u : Arm.St} {h1 h2 : U32} {rm : Nat} {half : Bool} :
+      i < insns.length → j < insns.length →
+      flow_v.halves code base (insns[i]!) = ok (h1, h2) →
+      Decodes (insns[i]!) h1 h2 (.tb rm half) → (insns[i]!).effect = .SwitchTable →
+      s.pc = BitVec.ofNat 32 (insns[i]!).address.val → s.it.toNat % 16 ≠ 0 →
+      Arm.execI (.tb rm half) (BitVec.ofNat 32 (insns[i]!).len.val) s = some t →
+      t.pc = BitVec.ofNat 32 (insns[j]!).address.val →
+      (insns[j]!).address.val = (insns[i]!).address.val + (insns[i]!).len.val →
       MRun code base insns noreturn top j t k u → MRun code base insns noreturn top i s k u
 
 /-- **A run of the machine is a path of the certificate.** -/
@@ -608,8 +669,8 @@ theorem mrun_path {code : Slice U8} {base : U32} {insns : List thumb.Insn}
     · rw [heff]; intro he; cases he
     · rw [heff]; intro he; cases he
     · rw [heff]; intro n he; cases he
-  | @table i j k s t u h1 h2 rm half pos e hi hj hh hdec heffS hpc hs0 hx htpc hlo hhi hal hent haddr _ ih =>
-    intro _
+  | @table i j k s t u h1 h2 rm half pos e hi hj hh hdec heffS hpc hx htpc hlo hhi hal hent haddr _ ih =>
+    intro hinv
     have hsp := (decoded_agrees F hi hh hdec).1
     have heff : (certOf F).eff i = .plain := by
       show (if i < insns.length then absE (insns[i]!).effect else AEff.plain) = _
@@ -618,18 +679,10 @@ theorem mrun_path {code : Slice U8} {base : U32} {insns : List thumb.Insn}
     have hspc : SpStepC AEff.plain (cond[i]!) s t := by
       have hnp : NoPopPc (Arm.Instr.tb rm half) :=
         ⟨fun _ e => (by cases e), fun _ e => (by cases e)⟩
-      have := step_spc (e := absE (insns[i]!).effect) (c := cond[i]!) hsp
-        hnp (fun _ _ e => by cases e) (fun _ _ e => by cases e) (fun _ => hs0) hx
+      have := sp_step (absE (insns[i]!).effect) _ hsp hnp _ s t hx
       rw [heffS] at this
-      exact this
-    -- the IT state stays clear
-    have ht0 : t.it.toNat % 16 = 0 := by
-      rcases execI_it_of (i := .tb rm half) (fun _ _ e => by cases e) hx with e | ⟨e, _⟩
-      · have hlow := itAdvance_low s.it
-        rw [← e] at hlow
-        have : advN (s.it.toNat % 32) = 0 := by unfold advN; rw [if_pos (by omega)]
-        omega
-      · rw [e]; exact hs0
+      exact ⟨this, fun _ n he => (by cases he)⟩
+    have ht0 : t.it.toNat % 16 = 0 := it_tb_clear F hi heffS hx hinv
     -- the target is not inside the table: it is an instruction of the list
     have hnot : ¬ ((h2 &&& 16#u32 != 0#u32) = false ∧
         pos + 1 = limOf insns i (base.val + code.val.length) ∧
@@ -652,6 +705,29 @@ theorem mrun_path {code : Slice U8} {base : U32} {insns : List thumb.Insn}
         subst this; omega
     have hpass : Pass code base insns cond noreturn i j :=
       ⟨hi, hj, Or.inr (Or.inr ⟨heffS, h1, h2, pos, e, hh, hlo, hhi, hal, hent, hnot, haddr⟩)⟩
+    refine Path.cons (j := j) (t := t) ?_ ?_ ?_ ?_ htop hpass (ih (Or.inl ht0))
+    · rw [heff]; exact hspc
+    · rw [heff]; intro he; cases he
+    · rw [heff]; intro he; cases he
+    · rw [heff]; intro n he; cases he
+  | @tskip i j k s t u h1 h2 rm half hi hj hh hdec heffS hpc hnz hx htpc haddr _ ih =>
+    intro hinv
+    have hsp := (decoded_agrees F hi hh hdec).1
+    have heff : (certOf F).eff i = .plain := by
+      show (if i < insns.length then absE (insns[i]!).effect else AEff.plain) = _
+      rw [if_pos hi, heffS]
+      rfl
+    have hspc : SpStepC AEff.plain (cond[i]!) s t := by
+      have hnp : NoPopPc (Arm.Instr.tb rm half) :=
+        ⟨fun _ e => (by cases e), fun _ e => (by cases e)⟩
+      have := sp_step (absE (insns[i]!).effect) _ hsp hnp _ s t hx
+      rw [heffS] at this
+      exact ⟨this, fun _ n he => (by cases he)⟩
+    have ht0 : t.it.toNat % 16 = 0 := it_tb_clear F hi heffS hx hinv
+    have hpass : Pass code base insns cond noreturn i j := by
+      refine ⟨hi, hj, Or.inl ⟨?_, haddr⟩⟩
+      rintro ⟨hc, _⟩
+      exact hnz (it_inv_hit F hi hinv hc)
     refine Path.cons (j := j) (t := t) ?_ ?_ ?_ ?_ htop hpass (ih (Or.inl ht0))
     · rw [heff]; exact hspc
     · rw [heff]; intro he; cases he

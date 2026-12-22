@@ -271,3 +271,37 @@ $PY armqemu.py instr --out $OUT --per-form 400 --only movw,movt,ld,st,ext,addr,a
   and the gdb link has a timeout of 20 s, after which the emulator is
   started again and the state recorded as aborted (one run hung without
   it).
+
+
+### The single-precision data moves (2026-12-22)
+
+Forms `vldr`, `vstr` and `vmovi` (`vmov` with a constant), all three
+`Arm.FpMove`. Encodings come from random pairs under their first
+halfwords (`OP_RANGES`). The base register of a load or store is placed
+as for `ldrd`; nine states in ten get an address that is a multiple of 4
+(the model has no result elsewhere). A `vldr` relative to the PC reads
+code memory: `fp_literal` gives the word, which may lie over the
+instruction itself, to the emulator (`code_reads`) and to the model (a
+memory word on the input line).
+
+```sh
+$PY armdiff.py enum --out $OUT
+$PY armdiff.py run  --out $OUT --seed 20261129 --only vldr,vstr,vmovi
+$PY armdiff.py selftest --out $OUT --scale 0.25 --mutants 18,19,20
+$PY armqemu.py instr --out $OUT --per-form 1500 --only vldr,vstr,vmovi
+```
+
+- Unicorn: 301,800 states; no state of the classes N (265,441), U (9,144)
+  and P (12,037) differs. 14,568 of them are `model-none`, each a `vldr`
+  or `vstr` at an address that is not a multiple of 4. Class F (15,178)
+  differs as for `vpush` and `vpop` (1,881 in CONTROL with ASPEN clear;
+  8,527 `model-none`).
+- Self-test, mutants 18 to 20 only (`vldr` four bytes further, `vstr` of
+  the neighbouring register, `vmov` without the sign): each killed; the
+  model itself differs on none of the same states. Mutants 1 to 17 were
+  not run again.
+- QEMU: 9,267 states; classes N (4,413), H (428) and F (4,426) have no
+  difference. 164 states are `model-none`, each an unaligned `vldr` or
+  `vstr`, and on each QEMU takes a fault (the handler is lost and set up
+  again: 41 and 51 in class N, 32 and 40 in class F). The emulator ended
+  itself on 183 states, each such an unaligned access.

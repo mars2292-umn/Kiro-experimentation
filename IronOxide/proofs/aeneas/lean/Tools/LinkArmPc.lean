@@ -80,6 +80,13 @@ theorem eff_pc (i : Instr) (len : W) (s t : St) (h : eff i len s = some t) :
     obtain ⟨u, _, h⟩ := bind_some' h
     show t.pc = s.pc + len
     rw [← Option.some.inj h]
+  | fpm m =>
+    unfold eff at h; (try dsimp only at h)
+    obtain ⟨u, _, h⟩ := bind_some' h
+    rcases ite_some_cases h with ⟨_, h⟩ | ⟨_, h⟩
+    · show t.pc = s.pc + len
+      rw [← Option.some.inj h]
+    · exact absurd h (by simp)
   | _ =>
     unfold eff at h; (try dsimp only at h)
     show t.pc = s.pc + len

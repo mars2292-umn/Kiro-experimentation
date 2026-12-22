@@ -60,6 +60,7 @@ theorem decode32_tbb_of (a b : Nat) (ha : a = 59615) :
   all_goals first
     | exact Or.inl rfl
     | exact Or.inr ⟨_, _, rfl⟩
+    | (exfalso; omega)
 
 /-- A halfword 11100... is the unconditional branch. -/
 theorem decode16_b_of (h : Nat) (hh : h / 2048 = 28) : ∃ off, Arm.decode16 h = some (.b off) := by

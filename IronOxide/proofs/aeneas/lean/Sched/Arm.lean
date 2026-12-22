@@ -248,6 +248,17 @@ def sx (v : W) : Sz → W
   | .h => (v.setWidth 16).signExtend 32
   | .w => v
 
+/-- A floating-point data move of a single-precision register (2026-12-22;
+audit of 2026-12-20, M5): no arithmetic, no flags of FPSCR.
+`ld d rn off` is `vldr s<d>, [rn, #off]` (`rn` 15: a literal, at the
+word-aligned PC); `st d rn off` is `vstr s<d>, [rn, #off]`; `imm d v` is
+`vmov.f32 s<d>, #<constant>`, `v` the constant's 32 bits. -/
+inductive FpMove where
+  | ld (d rn : Nat) (off : W)
+  | st (d rn : Nat) (off : W)
+  | imm (d : Nat) (v : W)
+  deriving DecidableEq, Repr
+
 /-- An ordinary operation (2026-12-21; audit of 2026-12-20, M5): an
 instruction of compiled code that writes one core register other than SP
 and the PC, or memory, reads no PC, writes no flag and goes to the next
@@ -459,6 +470,8 @@ inductive Instr where
   | vmovd (m rt rt2 : Nat)
   /-- `vmsr fpscr, rt` (A7.7.247). -/
   | vmsr (rt : Nat)
+  /-- A floating-point data move (2026-12-22): see `FpMove`. -/
+  | fpm (m : FpMove)
   /-- An ordinary operation (2026-12-21): see `Op`. -/
   | op (o : Op)
   deriving DecidableEq, Repr
@@ -1017,6 +1030,26 @@ def decode32 (h1 h2 : Nat) : Option Instr :=
   else if h1 = 0xE8DF ∧ h2 / 32 = 0x780 then
     if h2 % 16 = 13 ∨ h2 % 16 = 15 then none
     else some (.tb (h2 % 16) (decide (h2 / 16 % 2 = 1)))
+  -- The floating-point data moves of 2026-12-22, single precision.
+  -- VLDR T2: 1110 1101 U D 01 Rn | Vd 1010 imm8 (Rn 1111: a literal)
+  else if h1 / 256 = 0xED ∧ h1 / 16 % 4 = 1 ∧ h2 / 256 % 16 = 10 then
+    some (.fpm (.ld ((h2 / 4096) * 2 + h1 / 64 % 2) (h1 % 16)
+      (if h1 / 128 % 2 = 1 then BitVec.ofNat 32 ((h2 % 256) * 4)
+       else 0#32 - BitVec.ofNat 32 ((h2 % 256) * 4))))
+  -- VSTR T2: 1110 1101 U D 00 Rn | Vd 1010 imm8 (Rn not the PC)
+  else if h1 / 256 = 0xED ∧ h1 / 16 % 4 = 0 ∧ h2 / 256 % 16 = 10 then
+    if h1 % 16 = 15 then none
+    else
+      some (.fpm (.st ((h2 / 4096) * 2 + h1 / 64 % 2) (h1 % 16)
+        (if h1 / 128 % 2 = 1 then BitVec.ofNat 32 ((h2 % 256) * 4)
+         else 0#32 - BitVec.ofNat 32 ((h2 % 256) * 4))))
+  -- VMOV (immediate) T2, single precision: 1110 1110 1 D 11 imm4H |
+  -- Vd 1010 0000 imm4L; `VFPExpandImm`: the sign, NOT(b):b:b:b:b:b:cd as
+  -- the exponent, efgh and 19 zeros as the fraction
+  else if h1 / 128 = 0x1DD ∧ h1 / 16 % 4 = 3 ∧ h2 / 256 % 16 = 10 ∧ h2 / 16 % 16 = 0 then
+    some (.fpm (.imm ((h2 / 4096) * 2 + h1 / 64 % 2)
+      (BitVec.ofNat 32 ((h1 / 8 % 2) * 2147483648 +
+        ((1 - h1 / 4 % 2) * 128 + (h1 / 4 % 2) * 124 + h1 % 4) * 8388608 + (h2 % 16) * 524288))))
   else none
 
 /-! ## Conditions and the IT block (A7.3) -/
@@ -1079,6 +1112,27 @@ def Op.al (o : Op) (s : St) : Bool :=
   | .ldm rn _ _ => decide ((getR s rn).toNat % 4 = 0)
   | .stm rn _ _ => decide ((getR s rn).toNat % 4 = 0)
   | _ => true
+
+/-- The address of a floating-point load or store (A7.7.248, A7.7.256):
+the base register, or the word-aligned PC for a literal, plus the offset. -/
+def fpAddr (s : St) (rn : Nat) (off : W) : W :=
+  (if rn = 15 then (s.pc + 4#32) &&& 0xFFFFFFFC#32 else getR s rn) + off
+
+/-- A floating-point load or store faults at an address that is not a
+multiple of 4 (`MemA`); the fault is not modelled. -/
+def FpMove.al (m : FpMove) (s : St) : Bool :=
+  match m with
+  | .ld _ rn off => decide ((fpAddr s rn off).toNat % 4 = 0)
+  | .st _ rn off => decide ((fpAddr s rn off).toNat % 4 = 0)
+  | .imm _ _ => true
+
+/-- What a floating-point data move does (the PC and the check before it
+apart). -/
+def FpMove.run (m : FpMove) (s : St) : St :=
+  match m with
+  | .ld d rn off => { s with s := fun k => if k = d then rdw s.mem (fpAddr s rn off) else s.s k }
+  | .st d rn off => { s with mem := wrw s.mem (fpAddr s rn off) (s.s d) }
+  | .imm d v => { s with s := fun k => if k = d then v else s.s k }
 
 /-- What an ordinary operation does (the PC apart). -/
 def Op.run (o : Op) (s : St) : St :=
@@ -1365,6 +1419,8 @@ def eff (i : Instr) (len : W) (s : St) : Option St :=
     -- bits, which Unicorn and QEMU both contradicted.
     (fpCheck s).bind fun t =>
       some { t with fpscr := getR t rt &&& 0xF7C0009F#32, pc := next }
+  | .fpm m =>
+    (fpCheck s).bind fun t => if m.al t then some { m.run t with pc := next } else none
   | .op o => if o.ok && o.al s then some { o.run s with pc := next } else none
 
 /-- One instruction: `it` sets ITSTATE; a conditional branch tests its own

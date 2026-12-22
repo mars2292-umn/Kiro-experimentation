@@ -158,6 +158,14 @@ theorem eff_masks {i : Instr} {len : W} {a a' : Arm.St} (h : eff i len a = some 
     · simp only [hl, Bool.false_eq_true, if_false, Option.bind_some, Option.some.injEq] at h
       subst h
       split <;> exact ⟨rfl, rfl⟩
+  | fpm m =>
+    simp only [eff, fpCheck] at h
+    by_cases hl : a.lspact = true
+    · simp [hl] at h
+    · simp only [hl, Bool.false_eq_true, if_false, Option.bind_some] at h
+      split at h <;> split at h <;> first
+        | (simp only [Option.some.injEq] at h; subst h; cases m <;> exact ⟨rfl, rfl⟩)
+        | (cases h)
   | op o =>
     simp only [eff] at h
     split at h

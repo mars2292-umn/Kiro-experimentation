@@ -51,6 +51,8 @@ def formName : Instr → String
   -- the fourth batch of 2026-12-21
   | .op (.clz ..) => "clz" | .op (.ub16 ..) => "ub16" | .op (.mlal ..) => "mlal"
   | .op (.pkh ..) => "pkh" | .op .hint => "hint" | .op (.ldl ..) => "ldl" | .tb .. => "tb"
+  -- 2026-12-22: the single-precision data moves
+  | .fpm (.ld ..) => "vldr" | .fpm (.st ..) => "vstr" | .fpm (.imm ..) => "vmovi"
 
 /-! ## Mutants: wrong copies of single rules (the self-test) -/
 
@@ -114,6 +116,13 @@ def effM (m : Nat) (i : Instr) (len : W) (s : St) : Option St :=
   | 16, .op (.mull true rdlo rdhi rn rm) => eff (.op (.mull false rdlo rdhi rn rm)) len s
   -- 17: a load with writeback always reads at the new address
   | 17, .op (.ldw z sg _ rt rn off) => eff (.op (.ldw z sg true rt rn off)) len s
+  -- The mutants of 2026-12-22 (the single-precision data moves).
+  -- 18: `vldr` reads the word four bytes further
+  | 18, .fpm (.ld d rn off) => eff (.fpm (.ld d rn (off + 4#32))) len s
+  -- 19: `vstr` stores the neighbouring register
+  | 19, .fpm (.st d rn off) => eff (.fpm (.st (d ^^^ 1) rn off)) len s
+  -- 20: `vmov` of a constant drops the sign
+  | 20, .fpm (.imm d v) => eff (.fpm (.imm d (v &&& 0x7FFFFFFF#32))) len s
   | _, _ => eff i len s
 
 /-- `execI` over `effM`; mutant 6 does not advance ITSTATE over an

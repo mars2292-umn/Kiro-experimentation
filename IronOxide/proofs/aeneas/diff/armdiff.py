@@ -34,12 +34,15 @@ FORMS = ["cps", "push", "pop", "tst", "it", "vpush", "vpop", "mrs", "msr", "movr
          "ldx", "stx", "lds", "ldw", "stw", "shr", "extr", "bfx", "bfi", "mla", "div", "mull",
          "adr", "ldm", "stm",
          # the fourth batch of 2026-12-21
-         "clz", "ub16", "mlal", "pkh", "hint", "ldl", "tb"]
+         "clz", "ub16", "mlal", "pkh", "hint", "ldl", "tb",
+         # 2026-12-22: the single-precision data moves (`Arm.FpMove`)
+         "vldr", "vstr", "vmovi"]
 # the forms of 2026-12-21: more encodings than a run can take, so a fixed
 # sample of each (as for `bl` and `b.w`)
 OP_FORMS = {"movw", "movt", "ld", "st", "ext", "addr", "alu", "ld2", "st2",
             "ldx", "stx", "lds", "ldw", "stw", "shr", "extr", "bfx", "bfi", "mla", "div", "mull",
             "adr", "ldm", "stm", "clz", "ub16", "mlal", "pkh", "hint", "ldl", "tb",
+            "vldr", "vstr", "vmovi",
             # the 32-bit conditional branch (the third batch of 2026-12-21)
             "bcond"}
 # first halfwords of the families too large to enumerate (the data-processing
@@ -50,24 +53,28 @@ OP_RANGES = [(0xF000, 0xF800), (0xEA00, 0xEC00), (0xE940, 0xE960), (0xE9C0, 0xE9
              # the third batch of 2026-12-21: the signed loads, the forms with
              # a register index or writeback, shifts by a register, extensions,
              # multiply and divide, and ldm/stm on a base register
-             (0xF900, 0xF940), (0xF980, 0xF9C0), (0xFA00, 0xFC00), (0xE880, 0xE8C0)]
+             (0xF900, 0xF940), (0xF980, 0xF9C0), (0xFA00, 0xFC00), (0xE880, 0xE8C0),
+             # 2026-12-22: `vldr`, `vstr` (offset subtracted, added) and
+             # `vmov` of a constant, single precision
+             (0xED00, 0xED20), (0xED80, 0xEDA0), (0xEEB0, 0xEEC0), (0xEEF0, 0xEF00)]
 OP_PAIRS = 300000
 OP_SAMPLE = 30000
 # loads and stores through a register: the address is put inside the window
 # round SP, where memory is mapped and compared
-MEM_OPS = {"ld", "st", "ld2", "st2", "ldx", "stx", "lds", "ldw", "stw", "ldm", "stm"}
+MEM_OPS = {"ld", "st", "ld2", "st2", "ldx", "stx", "lds", "ldw", "stw", "ldm", "stm",
+           "vldr", "vstr"}
 # of those, the ones that fault at an address that is not a multiple of 4
 # (the model has no result there; neither emulator raises the fault's
 # effect on the state compared here): nine states in ten are given one
-ALIGNED_OPS = {"ld2", "st2", "ldm", "stm"}
+ALIGNED_OPS = {"ld2", "st2", "ldm", "stm", "vldr", "vstr"}
 # forms that touch no data memory: the stack pointer may be anywhere
 NO_MEM = {"cps", "tst", "it", "mrs", "msr", "movr", "movi", "subsp", "addsp", "addrsp", "cmpi",
           "dsb", "isb", "b", "bcond", "cbz", "bl", "bx", "subspS", "addspS", "vmovd", "vmsr",
           "movw", "movt", "ext", "addr", "alu",
           "shr", "extr", "bfx", "bfi", "mla", "div", "mull", "adr",
-          "clz", "ub16", "mlal", "pkh", "hint", "ldl", "tb"}
+          "clz", "ub16", "mlal", "pkh", "hint", "ldl", "tb", "vmovi"}
 # the floating-point forms (added 2026-12-10: `vmov` to a doubleword register, `vmsr`)
-FP_FORMS = {"vpush", "vpop", "vmovd", "vmsr"}
+FP_FORMS = {"vpush", "vpop", "vmovd", "vmsr", "vldr", "vstr", "vmovi"}
 FPSCR_BITS = 0xF7C0009F   # the bits of FPSCR a Cortex-M4 implements
 # forms that compute SP from an immediate that need not be a multiple of 4
 SP_WRITERS = {"subsp", "addsp", "subspS", "addspS", "strpre", "ldrpost", "ldrpc"}
@@ -233,7 +240,7 @@ def gen_state(rnd, form, h1, h2, klass):
         rm, sh = None, 0
         if h1 >= 0xE800:
             rn, off = h1 & 15, h2 & 0xFFF
-            if form in ("ld2", "st2"):   # imm8 * 4, added or subtracted
+            if form in ("ld2", "st2", "vldr", "vstr"):   # imm8 * 4, added or subtracted
                 off = (h2 & 0xFF) * 4 * (1 if (h1 >> 7) & 1 else -1)
             elif form in ("ldm", "stm"):
                 off = 0
@@ -324,9 +331,20 @@ def code_reads(form, h1, h2, st):
         half = (h2 >> 4) & 1
         a = pc + 4 + (idx << half)
         n = 2 if half else 1
+    elif form == "vldr" and h1 & 15 == 15:
+        return [fp_literal(h1, h2, st["pc"])]
     else:
         return []
     return [(a, bytes(hash_byte(a + k) for k in range(n)))]
+
+
+def fp_literal(h1, h2, pc):
+    """The word a `vldr` reads relative to the PC, as (address, bytes): the
+    literal may lie over the instruction itself, whose bytes then stand;
+    the rest is `hash_byte`. The model is given the same word (`line_of`)."""
+    a = (((pc + 4) & ~3) + (h2 & 0xFF) * 4 * (1 if (h1 >> 7) & 1 else -1)) & M32
+    ins = struct.pack("<HH", h1, h2)
+    return a, bytes(ins[a + k - pc] if pc <= a + k < pc + 4 else hash_byte(a + k) for k in range(4))
 
 
 def pick_class(rnd, form):
@@ -356,7 +374,15 @@ def merge(wins):
 def line_of(tid, mut, h1, h2, st, wins):
     f = [0, tid, mut, h1, h2, st["pc"], st["sp"], st["lr"], st["psp"], st["nzcv"], st["it"],
          st["primask"], st["faultmask"], st["control"], st["ipsr"], st["hfnmi"], st["lspact"],
-         st["aspen"]] + st["r"] + st["s"] + [0] * 7 + [st.get("fpscr", 0)] + [0, len(wins)]
+         st["aspen"]] + st["r"] + st["s"] + [0] * 7 + [st.get("fpscr", 0)]
+    # words of the model's memory that differ from `hash_byte`: the literal
+    # of a `vldr` on the PC that lies over the instruction
+    if h1 & 0xFF3F == 0xED1F and (h2 >> 8) & 15 == 10:
+        la, lb = fp_literal(h1, h2, st["pc"])
+        f += [1, la, struct.unpack("<I", lb)[0]]
+    else:
+        f += [0]
+    f += [len(wins)]
     for lo, hi in wins:
         f += [lo, hi - lo]
     return " ".join(map(str, f))
@@ -762,13 +788,20 @@ MUTANTS = {1: ("cmpi", "cmp computes the carry as an addition does"),
            14: ("stm", "stm without the writeback"),
            15: ("tb", "a table branch does not double the entry"),
            16: ("mull", "smull multiplies as umull"),
-           17: ("ldw", "a load with writeback always reads at the new address")}
+           17: ("ldw", "a load with writeback always reads at the new address"),
+           # 2026-12-22
+           18: ("vldr", "vldr reads the word four bytes further"),
+           19: ("vstr", "vstr stores the neighbouring register"),
+           20: ("vmovi", "vmov of a constant drops the sign")}
 
 
 def cmd_selftest(a):
     ok = True
     lines = []
+    pick = {int(x) for x in a.mutants.split(",")} if a.mutants else set(MUTANTS)
     for m, (forms, what) in MUTANTS.items():
+        if m not in pick:
+            continue
         a2 = argparse.Namespace(**vars(a))
         a2.scale = a.scale
         total, per, n, dis = execute(a2, m, set(forms.split(",")), f"mut{m}")
@@ -797,6 +830,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=5)
     ap.add_argument("--pairs", type=int, default=2000000)
     ap.add_argument("--only", default="")
+    ap.add_argument("--mutants", default="", help="selftest: only these mutant numbers")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     {"enum": cmd_enum, "run": cmd_run, "selftest": cmd_selftest}[a.cmd](a)

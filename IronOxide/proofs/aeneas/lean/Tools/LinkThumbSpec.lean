@@ -206,6 +206,7 @@ def KeepsSp : Instr → Prop
   | .ldrpc _ => False
   | .vmovd _ _ _ => True
   | .vmsr _ => True
+  | .fpm _ => True
   | .op _ => True
 
 theorem eff_keeps_sp (i : Instr) (len : W) (s t : St) (h : eff i len s = some t)
@@ -302,6 +303,15 @@ theorem eff_keeps_sp (i : Instr) (len : W) (s t : St) (h : eff i len s = some t)
     rw [← Option.some.inj e]
     show u.sp = s.sp
     exact fpCheck_sp hu
+  | fpm m =>
+    unfold eff at h; (try dsimp only at h)
+    obtain ⟨u, hu, e⟩ := bind_some' h
+    rcases ite_some_cases e with ⟨_, e⟩ | ⟨_, e⟩
+    · rw [← Option.some.inj e]
+      show (m.run u).sp = s.sp
+      rw [← fpCheck_sp hu]
+      cases m <;> rfl
+    · exact absurd e (by simp)
   | op o =>
     unfold eff at h; (try dsimp only at h)
     rcases ite_some_cases h with ⟨c, h⟩ | ⟨_, h⟩
@@ -1962,6 +1972,60 @@ theorem d32_agrees (a b pc : Nat) (ha : a < 65536) (hb : b < 65536) (hpc : pc < 
     · exact absurd hd (by simp)
     have e := Option.some.inj hd
     subst e
+    have nu : ¬ Unread a b := by
+      unfold Unread
+      eval_ifs
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- vldr (2026-12-22): read as leaving SP
+    have hi : ∃ m, i = .fpm m := by
+      revert hd
+      (try dsimp only)
+      repeat' split
+      all_goals first
+        | (intro hd; injection hd with e; exact ⟨_, e.symm⟩)
+        | (intro hd; injection hd)
+    obtain ⟨m, rfl⟩ := hi
+    have nu : ¬ Unread a b := by
+      unfold Unread
+      eval_ifs
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- vstr (2026-12-22): read as leaving SP
+    have hi : ∃ m, i = .fpm m := by
+      revert hd
+      (try dsimp only)
+      repeat' split
+      all_goals first
+        | (intro hd; injection hd with e; exact ⟨_, e.symm⟩)
+        | (intro hd; injection hd)
+    obtain ⟨m, rfl⟩ := hi
+    have nu : ¬ Unread a b := by
+      unfold Unread
+      eval_ifs
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- vmov with a constant (2026-12-22): read as leaving SP
+    have hi : ∃ m, i = .fpm m := by
+      revert hd
+      (try dsimp only)
+      repeat' split
+      all_goals first
+        | (intro hd; injection hd with e; exact ⟨_, e.symm⟩)
+        | (intro hd; injection hd)
+    obtain ⟨m, rfl⟩ := hi
     have nu : ¬ Unread a b := by
       unfold Unread
       eval_ifs
