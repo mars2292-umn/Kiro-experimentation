@@ -87,5 +87,5 @@ def test_no_other_code_writes_the_keyword_of_a_variant_list() -> None:
 
     from jsinfer.structure import analyzer
 
-    source = inspect.getsource(analyzer._settle_variants)
+    source = inspect.getsource(analyzer._settle_branches)
     assert "branch_keyword(branches)" in source and analyzer.branch_keyword is emit.branch_keyword

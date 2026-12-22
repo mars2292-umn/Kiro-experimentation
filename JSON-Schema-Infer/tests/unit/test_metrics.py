@@ -293,6 +293,8 @@ def test_what_is_no_tagged_union_or_exclusion_rule_is_not_read_as_one() -> None:
     assert "exclusion" not in kinds({"oneOf": [{"required": ["a"]}, {"required": ["a"]}]})
     assert "exclusion" not in kinds({"oneOf": [{"required": ["a"]}, {"required": ["b"], "properties": {"a": {"type": "null"}}}]})
     assert "exclusion" in kinds({"oneOf": [{"required": ["a", "b"]}, {"required": ["c"]}]})
+    assert "exclusion" in kinds({"oneOf": [{"type": "object", "required": ["a"], "properties": {"b": False}}, {"type": ["object"], "required": ["b"]}]})
+    assert "exclusion" not in kinds({"oneOf": [{"type": "string", "required": ["a"]}, {"required": ["b"]}]})
     assert "exclusion" not in kinds({"oneOf": [{"required": ["a"]}, {"required": ["b"], "minProperties": 2}]})
 
 

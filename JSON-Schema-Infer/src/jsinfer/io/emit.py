@@ -34,20 +34,26 @@ record or a record has no Constraint.
 
 ``branch_keyword`` decides between ``oneOf`` and ``anyOf`` for a list of
 branches (5.5): it asks the Kernel's disjointness check for every pair, and
-no other code decides between the two keywords.
+no other code decides between the two keywords. ``recheck_one_of`` asks
+again for every ``oneOf`` of a model, after a pass that may have changed a
+branch: a list the check no longer accepts goes under ``anyOf``, and the
+branch form of an Exclusion_Rule into the ``not`` form (never ``anyOf``).
 
 ``emit_checked`` is the entry point for the schemas a run writes. It takes
 the ``CleanPass`` token the soundness stage returned with the model and
 refuses to write when the model is not, Provenance_Records and ``x-``
 annotations aside, the one the last clean validation pass was made over
-(3.9).
+(3.9). It also refuses a model with a ``oneOf`` whose pairs the check does
+not accept, so that no path of a run writes a ``oneOf`` unchecked.
+``layout`` and ``emit`` make no such check: a loaded schema may hold a
+``oneOf`` the check does not accept.
 """
 
 from __future__ import annotations
 
 import hashlib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final
 
 from jsinfer.core.determinism import canonical_dumps
@@ -65,6 +71,7 @@ from jsinfer.core.schema_model import (
     constraints_of,
     join_pointer,
     split_pointer,
+    walk,
 )
 
 STAGE: Final = "Schema_Emitter"
@@ -257,6 +264,75 @@ def branch_keyword(branches: Sequence[SchemaNode], defs: Mapping[str, SchemaNode
     return "oneOf" if all(adapter.disjoint(root, f"/anyOf/{first}", f"/anyOf/{second}") for first, second in pairs) else "anyOf"
 
 
+NO_LONGER_DISJOINT: Final = "the Kernel's disjointness check no longer accepts every pair of the branches"
+CONVERTED: Final = "convert to anyOf"
+REWRITTEN: Final = "rewrite as not"
+
+
+@dataclass(frozen=True)
+class Rechecked:
+    """A ``oneOf`` that ``recheck_one_of`` took away."""
+
+    kind: str  # `CONVERTED` or `REWRITTEN`
+    pointer: str  # of the `oneOf`, in the layout before the change
+    before: Any  # the `oneOf` as it was written
+    after: Any  # the `anyOf`, or the `not`, as it is written now
+    constraints: tuple[ConstraintId, ...]  # the Constraints that say it now
+
+
+def unaccepted_one_ofs(model: SchemaModel) -> list[tuple[str, SchemaNode]]:
+    """Every ``oneOf`` of the model, ``$defs`` entries included, whose pairs the Kernel's check does not accept, in tree order."""
+    defs = model.root.kw.get("$defs") if model.root.boolean is None else None
+    return [
+        (pointer, node) for pointer, node in walk(model.root)
+        if node.boolean is None and isinstance(node.kw.get("oneOf"), list) and branch_keyword(node.kw["oneOf"], defs) != "oneOf"
+    ]  # fmt: skip
+
+
+def _written(node: SchemaNode, keyword: str) -> Any:
+    return SchemaEmitter().layout(SchemaNode(kw={keyword: node.kw[keyword]}))[0][keyword]
+
+
+def recheck_one_of(model: SchemaModel) -> list[Rechecked]:
+    """Ask the Kernel again about every ``oneOf`` of the model, and take away those it no longer accepts (5.5, 11.5).
+
+    Called after a pass that may have changed something inside a branch.
+    The Variant or Tagged_Union branches go under ``anyOf``, their records
+    with them; beside an ``anyOf`` the node holds already, into a new
+    ``allOf`` entry. The branch form of an Exclusion_Rule is rewritten into
+    the ``not`` form of 11.6. Each record concerned names the change and its
+    reason in its details. The model is changed in place; the changes come
+    back in tree order.
+    """
+    from jsinfer.deps import exclusions  # noqa: PLC0415 - that module imports this one
+
+    done = []
+    for pointer, node in unaccepted_one_ofs(model):
+        here, before = join_pointer(pointer, "oneOf"), _written(node, "oneOf")
+        note = {"branch_form": {"from": "oneOf", "reason": NO_LONGER_DISJOINT}}
+        if exclusions.is_branch_form(model.provenance, node):
+            ids = exclusions.rewrite_as_not(node, model.provenance, NO_LONGER_DISJOINT)
+            done.append(Rechecked(REWRITTEN, here, before, _written(node, "not"), ids))
+            continue
+        branches = node.kw.pop("oneOf")
+        holder, extra = node, []
+        if "anyOf" in node.kw:
+            holder = SchemaNode()
+            node.kw.setdefault("allOf", []).append(holder)
+            extra = [ConstraintId(node.nid, "allOf")]
+        holder.kw["anyOf"] = branches
+        ids = []
+        for index in range(len(branches)):
+            record = model.provenance.pop(ConstraintId(node.nid, "oneOf", index), None)
+            ids.append(ConstraintId(holder.nid, "anyOf", index))
+            if record is not None:
+                model.provenance[ids[-1]] = replace(record, details={**record.details, **note})
+                if extra:
+                    model.provenance.setdefault(extra[0], model.provenance[ids[-1]])
+        done.append(Rechecked(CONVERTED, here, before, _written(holder, "anyOf"), (*ids, *extra)))
+    return done
+
+
 def emit_schema(model: SchemaModel, inline_provenance: bool = False) -> bytes:
     """The bytes of a model as a schema document, with its Provenance_Records embedded when asked for."""
     return SchemaEmitter().emit(model, inline_provenance=inline_provenance)
@@ -333,13 +409,16 @@ def emit_checked(model: SchemaModel, token: CleanPass | None, report: ReportBuil
     """The bytes of a schema a run writes, for a model unchanged since its last clean pass.
 
     Called once per emitted schema, with that schema's own token. Raises
-    ``InferenceError`` at stage ``Schema_Emitter`` when there is no token or
-    the model has changed, and nothing is then written.
+    ``InferenceError`` at stage ``Schema_Emitter`` when there is no token,
+    the model has changed, or it holds a ``oneOf`` the Kernel's disjointness
+    check does not accept (5.5), and nothing is then written.
     """
     if token is None:
         failure = "the schema has no clean validation pass behind it"
     elif model_digest(model) != token.digest:
         failure = "a Constraint changed after the last validation pass that found no failure"
+    elif unchecked := unaccepted_one_ofs(model):
+        failure = f"the `oneOf` at {join_pointer(unchecked[0][0], 'oneOf')!r} has a pair of branches the Kernel's disjointness check does not accept"
     else:
         return SchemaEmitter().emit(model, inline_provenance=inline_provenance)
     report.status_failed(STAGE, failure)

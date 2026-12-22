@@ -29,9 +29,17 @@ The two forms
     ``exclusion_branches`` builds the other form, for a rule of which every
     object holds exactly one member: one ``oneOf`` branch per member, which
     requires the member's fields and declares the fields of the others
-    ``false``. ``branch_form_allowed`` says whether that form may be
-    written. Until the Kernel's disjointness check is there to ask
-    (task 51) it says no, and every rule is written in the ``not`` form.
+    ``false``. Each branch names ``"type": "object"`` as well: ``required``
+    and ``properties`` hold of every value that is no object, so without it
+    two branches accept the same number, and the Kernel's disjointness
+    check asks one branch of a pair to admit objects only.
+    ``branch_form_allowed`` says whether that form may be written: on a
+    schema object that admits objects only and holds no branch list, when
+    the Kernel accepts every pair of the branches
+    (``io.emit.branch_keyword``). A rule is never written as an ``anyOf``
+    branch list. ``rewrite_as_not`` turns a written branch form into the
+    ``not`` form, for a later pass after which the Kernel no longer
+    accepts the branches.
 
 Other types at the Path
     ``required`` holds of every value that is no object, so ``not`` over it
@@ -57,7 +65,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
@@ -66,11 +74,12 @@ import numpy as np
 from jsinfer.config import resources
 from jsinfer.core.jsonvalue import JType
 from jsinfer.core.provenance import Cutoff, ProvenanceRecord, Support
-from jsinfer.core.schema_model import ConstraintId, SchemaNode, node_to_document
+from jsinfer.core.schema_model import ConstraintId, SchemaNode, node_to_document, walk
 from jsinfer.core.stats import view_stats
 from jsinfer.core.views import View
 from jsinfer.decide.engine import Candidate, Decision, DecisionPoint
 from jsinfer.deps.presence import Presence, presence
+from jsinfer.io.emit import branch_keyword
 from jsinfer.io.validator import CompileError
 from jsinfer.mdl.scorer import Score, values_of
 from jsinfer.structure.nodes import Built
@@ -85,7 +94,7 @@ MIN_CONFIDENCE: Final = "exclusion.min_confidence"
 RULE: Final = "rule"
 NO_RULE: Final = "none"  # the constant of the kind's Fallback_Behavior
 ENFORCED: Final = "already enforced by the branches of the Path"
-AWAITS_KERNEL: Final = "the Kernel's disjointness check is not available: the rule is written in the `not` form"
+KERNEL_REFUSES: Final = "the Kernel's disjointness check does not accept every pair of the branches: the rule is written in the `not` form"
 HOLDS_BRANCHES: Final = "the schema object holds {}: the rule is written in the `not` form"
 OTHER_TYPES: Final = "the schema object admits other types: the rule is written in the `not` form"
 
@@ -391,15 +400,16 @@ def exclusion_branches(rule: Rule) -> Branches:
     nodes, records = [], {}
     for member in rule.members:
         others = sorted({name for other in rule.members if other != member for name in other} - set(member))
-        node = SchemaNode(kw={"properties": {name: SchemaNode(boolean=False) for name in others}, "required": list(member)})
+        node = SchemaNode(kw={"type": ["object"], "properties": {name: SchemaNode(boolean=False) for name in others}, "required": list(member)})
         nodes.append(node)
+        records[ConstraintId(node.nid, "type")] = records[ConstraintId(node.nid, "properties")] = rule.record
         records.update({ConstraintId(node.nid, "required", name): rule.record for name in member})
     return Branches(nodes, records)
 
 
 def _kernel_accepts(branches: Sequence[SchemaNode]) -> bool:
-    """Whether the Kernel's disjointness check accepts every pair of the branches (5.5). Task 51 supplies the check."""
-    return False
+    """Whether the Kernel's disjointness check accepts every pair of the branches (5.5, 36.7)."""
+    return branch_keyword(branches) == "oneOf"
 
 
 def object_only(node: SchemaNode) -> bool:
@@ -520,7 +530,7 @@ def emit_exclusions(built: Built, node: SchemaNode, rules: Sequence[Rule], holds
         if not rule.exactly_one:
             in_not.append(rule.recorded("not"))
             continue
-        held = "the branches of another Exclusion_Rule" if "oneOf" in node.kw else holds
+        held = holds if holds is not None else "the branches of another Exclusion_Rule" if "oneOf" in node.kw else None
         branches = exclusion_branches(rule.recorded("oneOf"))
         if branch_form_allowed(branches.nodes, node):
             made = rule.recorded("oneOf").record
@@ -530,10 +540,62 @@ def emit_exclusions(built: Built, node: SchemaNode, rules: Sequence[Rule], holds
             for index, (member, count) in enumerate(zip(rule.members, rule.counts, strict=True)):
                 built.record(node, "oneOf", dataclasses.replace(made, support=Support(count, rule.n), details={**made.details, "branch": list(member)}), item=index)
             continue
-        reason = HOLDS_BRANCHES.format(held) if held is not None else OTHER_TYPES if typed else AWAITS_KERNEL
+        reason = HOLDS_BRANCHES.format(held) if held is not None else OTHER_TYPES if typed else KERNEL_REFUSES
         in_not.append(rule.recorded("not", reason))
     if in_not:
         form = not_form(in_not, typed)
         node.kw["not"] = form.node
         built.record(node, "not", form.record)
         built.records.update(form.records)
+
+
+def is_branch_form(records: Mapping[ConstraintId, ProvenanceRecord], node: SchemaNode) -> bool:
+    """Whether the ``oneOf`` of a schema object is the branch form of an Exclusion_Rule, by the record of its first branch."""
+    record = records.get(ConstraintId(node.nid, "oneOf", 0))
+    return record is not None and record.details.get("form") == "oneOf" and "members" in record.details
+
+
+def rewrite_as_not(node: SchemaNode, records: dict[ConstraintId, ProvenanceRecord], reason: str) -> tuple[ConstraintId, ...]:
+    """Turn the branch form of the rule on ``node`` into the ``not`` form (11.6), and its records with it.
+
+    The members are those of the rule's record, whatever the branches hold
+    by now. A ``not`` the node holds already, of its other rules, takes the
+    pairs of this one. Returns the Constraints that say the rule afterwards.
+    """
+    made = records[ConstraintId(node.nid, "oneOf", 0)]
+    members = [tuple(member) for member in made.details["members"]]
+    gone = {inner.nid for branch in node.kw.pop("oneOf") for _, inner in walk(branch)}
+    for constraint in [c for c in records if c.nid in gone or (c.nid == node.nid and c.keyword == "oneOf")]:
+        del records[constraint]
+    details = {name: value for name, value in made.details.items() if name != "branch"}
+    record = dataclasses.replace(made, support=Support(made.support.total, made.support.total), details={**details, "form": "not", "reason": reason})
+    owner: dict[Member, ProvenanceRecord] = {}
+    typed, first = not object_only(node), record
+    old = node.kw.get("not")
+    if old is not None:
+        entries = old.kw["anyOf"] if isinstance(old.kw.get("anyOf"), list) else [old]
+        for entry in entries:
+            pair = tuple(sorted(entry.kw["required"]))
+            owner[pair] = records[ConstraintId(entry.nid, "required", pair[0])]
+        typed = typed or "type" in old.kw
+        kept = records[ConstraintId(node.nid, "not")]
+        listed = [*kept.details.get("rules", ()), {"members": [list(member) for member in members], "reason": reason}]
+        first = dataclasses.replace(kept, details={**kept.details, "rules": listed})
+        stale = {old.nid, *(entry.nid for entry in entries)}
+        for constraint in [c for c in records if c.nid in stale]:
+            del records[constraint]
+    for pair in sorted(tuple(sorted({*a, *b})) for at, a in enumerate(members) for b in members[at + 1 :]):
+        owner.setdefault(pair, record)
+    pairs = sorted(owner)
+    inner = _pairs_node(pairs, typed)
+    if typed:
+        records[ConstraintId(inner.nid, "type")] = first
+    if len(pairs) == 1:
+        records.update({ConstraintId(inner.nid, "required", name): owner[pairs[0]] for name in pairs[0]})
+    else:
+        for index, (pair, entry) in enumerate(zip(pairs, inner.kw["anyOf"], strict=True)):
+            records[ConstraintId(inner.nid, "anyOf", index)] = owner[pair]
+            records.update({ConstraintId(entry.nid, "required", name): owner[pair] for name in pair})
+    node.kw["not"] = inner
+    records[ConstraintId(node.nid, "not")] = first
+    return (ConstraintId(node.nid, "not"),)

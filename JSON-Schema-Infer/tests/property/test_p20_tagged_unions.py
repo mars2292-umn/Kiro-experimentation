@@ -9,6 +9,14 @@ selected a Discriminator, the branches are checked against the documents:
 which values each branch names, which fields it requires, whether there is a
 fallback branch, and that every document matches exactly one branch.
 
+``oneOf`` (10.7): the branches stand under ``oneOf`` exactly when the
+Kernel's ``Disjoint`` accepts every pair of them, asked here through the
+adapter by the pointers of the emitted document. That is so for dedicated
+branches alone and with a fallback branch that names its values with
+``enum``; with the open fallback branch of 10.8, which excludes the
+dedicated values with ``not``, the list is under ``anyOf``. Every object
+matches exactly one branch in both layouts.
+
 Whether the Discriminator's values are a Closed_Enum is the Value_Inferrer's
 judgment; it is read from the records of the branches.
 
@@ -32,6 +40,7 @@ from jsinfer.config.run_config import RunConfiguration
 from jsinfer.decide.context import make_context
 from jsinfer.deps.tagged_unions import BRANCH_SUPPORT, KIND, TECHNIQUE, fit_tree
 from jsinfer.io.validator import Validator
+from jsinfer.kernel import adapter
 from jsinfer.mdl.codes import CAT, UNI
 from tests.conftest import write_bundle
 from tests.pipeline_runs import KEEP_ALL, PATH_BY_PATH, VALID_THRESHOLDS, run
@@ -77,9 +86,10 @@ def test_tagged_unions_are_exact(bundles: dict[float, str], planted: tuple[list[
     # The Discriminator is in every object, as a string, an integer or a boolean.
     assert all(name in value and isinstance(value[name], str | int) for value in objects)
 
-    branches = result.document["anyOf"]
-    details = [records[f"/anyOf/{at}"]["details"] for at in range(len(branches))]
-    assert all(held["discriminator"] == name and records[f"/anyOf/{at}"]["technique"] == TECHNIQUE for at, held in enumerate(details))
+    (keyword,) = [keyword for keyword in ("anyOf", "oneOf") if keyword in result.document]
+    branches = result.document[keyword]
+    details = [records[f"/{keyword}/{at}"]["details"] for at in range(len(branches))]
+    assert all(held["discriminator"] == name and records[f"/{keyword}/{at}"]["technique"] == TECHNIQUE for at, held in enumerate(details))
     fallbacks = [at for at, held in enumerate(details) if held["branch"] == "fallback"]
     dedicated = [at for at in range(len(branches)) if at not in fallbacks]
     assert dedicated and fallbacks in ([], [len(branches) - 1])
@@ -115,7 +125,13 @@ def test_tagged_unions_are_exact(bundles: dict[float, str], planted: tuple[list[
         else:
             assert {keyed(value) for value in constraint["not"]["enum"]} == taken and "enum" not in constraint and "const" not in constraint
 
-    # Every object validates against exactly one branch.
+    # `oneOf` exactly when the Kernel accepts every pair of the branches: not with the open fallback branch (10.7, 10.8).
+    root = adapter.to_root(result.document)
+    accepted = all(adapter.disjoint(root, f"/{keyword}/{first}", f"/{keyword}/{second}") for second in range(len(branches)) for first in range(second))
+    assert (keyword == "oneOf") == accepted == (not fallbacks or closed)
+    event(f"the branches are under {keyword}")
+
+    # Every object validates against exactly one branch, in both layouts.
     validator = Validator()
     compiled = [validator.compile({"$schema": result.document["$schema"], **branch}) for branch in branches]
     for value in objects:

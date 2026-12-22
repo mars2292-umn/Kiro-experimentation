@@ -274,10 +274,12 @@ def _tagged_union(branches: Sequence[SchemaNode], graph: SchemaGraph) -> tuple[s
 
 def _exclusion(branches: Sequence[SchemaNode]) -> frozenset[frozenset[str]] | None:
     """The members of a ``oneOf`` Exclusion_Rule: each branch requires the fields of another member, and no more
-    than declare fields ``false``."""
+    than declare fields ``false`` and name the type ``object``."""
     members: list[frozenset[str]] = []
     for branch in branches:
-        if branch.boolean is not None or any(keyword not in ("required", "properties") for keyword in branch.kw):
+        if branch.boolean is not None or any(keyword not in ("required", "properties", "type") for keyword in branch.kw):
+            return None
+        if branch.kw.get("type", "object") not in ("object", ["object"]):
             return None
         if any(child.boolean is not False for child in (branch.kw.get("properties") or {}).values()):
             return None

@@ -468,13 +468,13 @@ def _break_co_occurrence(owner: dict[str, Any], site: str, stream: np.random.Gen
 
 
 def _groups(branches: Any) -> list[list[str]] | None:
-    """The field groups of a ``oneOf`` Exclusion_Rule: each branch requires one, and may declare other fields ``false``."""
+    """The field groups of a ``oneOf`` Exclusion_Rule: each branch requires one, and may declare other fields ``false`` and name the type ``object``."""
     if not isinstance(branches, list) or len(branches) < 2:
         return None
     groups: list[list[str]] = []
     for branch in branches:
         names = _names(branch.get("required")) if isinstance(branch, dict) else None
-        if not names or any(keyword not in ("required", "properties") for keyword in branch):
+        if not names or any(keyword not in ("required", "properties", "type") for keyword in branch) or branch.get("type", "object") not in ("object", ["object"]):
             return None
         declared = branch.get("properties", {})
         if not isinstance(declared, dict) or any(schema is not False for schema in declared.values()) or any(name in declared for name in names):

@@ -68,6 +68,7 @@ from jsinfer.config import registry
 from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration
 from jsinfer.core.provenance import to_json
 from jsinfer.decide.context import every_answer, make_context
+from jsinfer.learn.bundle import ModelBundle
 from tests.conftest import write_bundle
 from tests.pipeline_runs import MODELS, VALID_THRESHOLDS, definition_references, reaches_itself, run, run_collections, run_settings
 from tests.strategies import schema_object_pointers
@@ -135,6 +136,7 @@ def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_par
             assert answers[0][technique, kind] == answers[1][technique, kind], (technique, kind)
 
     result = run(documents, after.settings(), models).result
+    in_effect = make_context(after, ModelBundle.open(bundle), models=models).in_effect  # as the run found it, with its own Model_Bundle
     states = result.config.techniques
     assert states == after.techniques
     disabled = {name for name, on in states.items() if not on}
@@ -156,7 +158,10 @@ def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_par
             assert kind == "string_constraint" and (entry["method"] == "fallback") == (PATTERN in disabled)
             if PATTERN in disabled:
                 assert entry["selected"] == "none" and details["fallback"]["reason"] == "disabled"
-                assert details["fallback"]["technique"] == (registry.decision_point(kind).serving[0] if kind in off else PATTERN)
+                # The indicator names the kind's first serving Technique where none of them is in effect, which is also so
+                # where one is on and the Model_Bundle lacks what it needs (the Corpus_Index of `corpus.name_suggest`).
+                serving = registry.decision_point(kind).serving
+                assert details["fallback"]["technique"] == (serving[0] if not any(in_effect(name, kind)[0] for name in serving) else PATTERN)
         if kind == "field_groups":
             # Selected among no groups and the retained set while the Technique is on, the Fallback_Behavior while it is off.
             assert (entry["method"] == "fallback" and "candidates" in entry and entry["selected"] == "none") == (GROUPS in disabled), entry
@@ -239,4 +244,5 @@ def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_par
     if EXCLUSION in disabled:
         # The only `not` there is then is the one in the fallback branch of a Tagged_Union, on its Discriminator.
         assert all(len(tokens) > 2 and tokens[-3] == "properties" for pointer in result.pointers.values() for tokens in [pointer.split("/")] if tokens[-1] == "not")  # noqa: PLR2004
-        assert b'"oneOf"' not in result.schema_bytes
+        # A `oneOf` there is then holds Variant or Tagged_Union branches (5.5, 10.7), and none the branch form of a rule.
+        assert not [record for record in json.loads(result.explanation_bytes)["records"].values() if record.get("details", {}).get("form") == "oneOf"]

@@ -35,6 +35,18 @@ Counting
     Each changed Constraint is one record: a relaxation step and each guard
     change it needs (a ``oneOf`` converted, a ``not`` removed) are records
     of their own. The report has one entry per record.
+
+``oneOf`` after a change (5.5, 11.5)
+    After each relaxation, and after each removal round, the Kernel's
+    disjointness check is asked again about every ``oneOf`` of the model
+    (``io.emit.recheck_one_of``). A list it no longer accepts goes under
+    ``anyOf``, and the branch form of an Exclusion_Rule into the ``not``
+    form. Each is a change like any other: shown by the Widening check
+    where it accepts the model after it, and by the next pass otherwise,
+    as the rewrite of a rule always is. A failure at the branch form of an
+    Exclusion_Rule, or inside one of its branches, is answered by that
+    rewrite alone, and the removal loop removes such a ``oneOf`` whole:
+    a rule is never left as an ``anyOf`` branch list.
 """
 
 from __future__ import annotations
@@ -65,7 +77,8 @@ from jsinfer.core.workers import StageError, chunks, run_chunks
 from jsinfer.decide import relax
 from jsinfer.decide.engine import MDL_TECHNIQUE, DecisionPoint, RecordTemplate
 from jsinfer.decide.relax import Change, Draft, FailureGroup, Inducer, Relaxation, RelaxationError
-from jsinfer.io.emit import CleanPass, SchemaEmitter, model_digest
+from jsinfer.deps import exclusions
+from jsinfer.io.emit import NO_LONGER_DISJOINT, REWRITTEN, CleanPass, Rechecked, SchemaEmitter, join_pointer, model_digest, recheck_one_of
 from jsinfer.io.ingest import DocumentStore, parse_document
 from jsinfer.io.validator import Compiled, CompileError, Validator
 from jsinfer.kernel import adapter as kernel
@@ -77,6 +90,7 @@ STAGE: Final = "Soundness"
 KIND: Final = "relaxation"
 CHUNK_SIZE: Final = "ingest.chunk_size"
 WIDENING_CHECK, NEXT_PASS = MONOTONICITY
+FAILS_BRANCHES: Final = "a document that is no Flagged_Document fails the branches of the rule: the rule is written in the `not` form"
 
 Cover = tuple[SchemaModel, Sequence[int]]
 """A covering schema and the indices of the documents it covers: all of them, or one Schema_Version's."""
@@ -582,6 +596,8 @@ class _Run:
         group = relax.still_failing(found, self.model, self.ctx)
         if group is None:
             return  # an earlier change of this pass took care of it
+        if self.rewrite_rule(group):
+            return
         ctx = self.ctx
         scored = ctx.in_effect(MDL_TECHNIQUE, KIND)[0]  # type: ignore[misc]
         inducing = self.inducer is not None and ctx.in_effect(relax.PATTERN_TECHNIQUE, relax.PATTERN_KIND)[0]  # type: ignore[misc]
@@ -612,6 +628,7 @@ class _Run:
             scores_listed = tuple(c for c in decision.resolution.candidates if any(c.outcome == offer.kind for offer in pool))
             self.apply(chosen, chosen.changes, group, shown_by, view.path, scores_listed, decision.template)
             self.relaxations += len(chosen.changes)
+            self.recheck(group.documents)
             return
         raise RelaxationError(f"the Widening check refuses every relaxation of {pointer!r}, its removal included")
 
@@ -661,6 +678,56 @@ class _Run:
             body["candidates"] = [{"outcome": c.outcome, **({"score": c.score} if c.score is not None else {})} for c in scores]
         self.ctx.report.soundness("removed" if removal else "relaxation", path, body)
 
+    # --- `oneOf` after a change (5.5, 11.5) ---------------------------------------------------------
+
+    def _copy(self) -> SchemaModel:
+        return replace(self.model, root=relax.copy_tree(self.model.root), provenance=dict(self.model.provenance))
+
+    def _take(self, model: SchemaModel, changes: Sequence[Rechecked], documents: Sequence[int], reason: str) -> None:
+        """Take a model in which a ``oneOf`` was converted or rewritten, each such change with its record and its entry."""
+        shown_by = WIDENING_CHECK if kernel.widens(kernel.to_root(self.model), kernel.to_root(model)) else NEXT_PASS
+        for change in changes:
+            record_of = RelaxationRecord(change.kind, change.before, change.after, tuple(documents), shown_by)
+            for constraint in change.constraints:
+                if constraint in model.provenance:
+                    model.provenance[constraint] = model.provenance[constraint].with_change(record_of)
+            self.ctx.report.soundness("relaxation", None, {
+                "version": self.version, "constraint": change.pointer, "keyword": "oneOf", "change": change.kind, "before": change.before,
+                "after": change.after, "documents": list(documents), "monotonicity": shown_by, "reason": reason,
+            })  # fmt: skip
+        self.model = model
+        self.relaxations += len(changes)
+
+    def recheck(self, documents: Sequence[int]) -> None:
+        """Ask the Kernel again about every ``oneOf`` after a change, and take what ``recheck_one_of`` makes of the model."""
+        if not any("oneOf" in node.kw for _, node in self.model.nodes() if node.boolean is None):
+            return
+        model = self._copy()
+        changes = recheck_one_of(model)
+        if changes:
+            self._take(model, changes, documents, NO_LONGER_DISJOINT)
+
+    def rule_above(self, model: SchemaModel, nid: int, keyword: str) -> tuple[str, SchemaNode] | None:
+        """The schema object whose Exclusion_Rule branch form the target is, or lies in a branch of."""
+        for pointer, node in model.nodes():
+            if node.boolean is None and "oneOf" in node.kw and exclusions.is_branch_form(model.provenance, node):
+                inside = {inner.nid for branch in node.kw["oneOf"] for _, inner in walk(branch)}
+                if nid in inside or (nid == node.nid and keyword == "oneOf"):
+                    return pointer, node
+        return None
+
+    def rewrite_rule(self, group: FailureGroup) -> bool:
+        """Answer a failure at the branch form of an Exclusion_Rule by the ``not`` form of the rule (11.6); the next pass establishes it."""
+        if self.rule_above(self.model, group.nid, group.keyword) is None:
+            return False
+        model = self._copy()
+        pointer, node = self.rule_above(model, group.nid, group.keyword)  # type: ignore[misc]
+        here, before = join_pointer(pointer, "oneOf"), relax.shown({"oneOf": node.kw["oneOf"]})["oneOf"]
+        ids = exclusions.rewrite_as_not(node, model.provenance, FAILS_BRANCHES)
+        change = Rechecked(REWRITTEN, here, before, relax.shown({"not": node.kw["not"]})["not"], ids)
+        self._take(model, [change], group.documents, FAILS_BRANCHES)
+        return True
+
     # --- removal ----------------------------------------------------------------------------------
 
     def remove_round(self, groups: Sequence[FailureGroup]) -> None:
@@ -672,6 +739,7 @@ class _Run:
         after = kernel.keyword_count(kernel.to_root(self.model))
         if after >= before:
             raise RelaxationError(f"a removal round left {after} of {before} Removable_Keywords")
+        self.recheck(sorted({document for found in groups for document in found.documents}))
 
     def remove(self, group: FailureGroup) -> None:
         """Remove one failing Constraint, with the guard changes that put it at a Monotone_Position first."""
@@ -679,8 +747,9 @@ class _Run:
         conversions, negations = draft.guards(group.nid, group.keyword, group.item)
         whole = []
         for owner in conversions:
-            if "anyOf" in draft.node(owner).kw:
-                whole.append((owner, "oneOf", None))  # moving it into an `allOf` entry would add a keyword
+            if "anyOf" in draft.node(owner).kw or exclusions.is_branch_form(self.model.provenance, draft.node(owner)):
+                # Moving it into an `allOf` entry would add a keyword, and a rule is no `anyOf` branch list (11.5).
+                whole.append((owner, "oneOf", None))
             else:
                 draft.record_conversion(owner)
         for target in [*((owner, keyword, None) for owner, keyword in negations), *whole, (group.nid, group.keyword, group.item)]:

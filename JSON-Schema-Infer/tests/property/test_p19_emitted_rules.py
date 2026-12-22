@@ -22,13 +22,21 @@ gives its one code-point cycle.
 
 The Exclusion_Rules (task 45) are read from whole runs over objects with
 planted alternatives, under hand-set values of ``exclusion.min_confidence``.
-Every rule the run selected is found in the ``not`` of the root schema, as
-the combined ``required`` set of each pair of its members. No document
-holds the fields of such a pair, a document to which they are added is
-rejected, and the record of each entry says which of the two tests selected
-its rule: the description length, with the two lengths, or the Confidence,
-which is computed again here from the documents. The ``oneOf`` form is read
-once task 51 emits it.
+Every rule the run selected is found in the root schema. A rule of which
+every object holds fields of exactly one member is a ``oneOf`` there
+(11.5), when the root holds no other branches: one branch per member, which
+requires the member's fields, declares every field of every other member
+``false`` and names the type ``object``; the Kernel's ``Disjoint`` accepts
+each pair of the branches, and every object matches exactly one. Where the
+root holds Variant or Tagged_Union branches, or the branches of another
+rule, such a rule is in the ``not`` form with that reason in its record,
+and no rule is an ``anyOf`` branch list. Every other rule is found in the
+``not`` of the root schema, as the combined ``required`` set of each pair
+of its members. No document holds the fields of such a pair, a document to
+which they are added is rejected, and the record of each entry says which
+of the two tests selected its rule: the description length, with the two
+lengths, or the Confidence, which is computed again here from the
+documents.
 """
 
 from __future__ import annotations
@@ -50,6 +58,7 @@ from jsinfer.core.views import FlagSet, root_view
 from jsinfer.decide.context import make_context
 from jsinfer.deps.cooccurrence import add_dependencies, given_entries, reduce_rules
 from jsinfer.io.validator import Validator
+from jsinfer.kernel import adapter
 from jsinfer.learn.bundle import ModelBundle
 from jsinfer.structure import field_groups
 from jsinfer.structure.nodes import Built
@@ -250,12 +259,39 @@ def test_emitted_exclusion_rules_hold_and_were_selected(
     selected = [entry for entry in result.report["decisions"] if entry["kind"] == "exclusion_rule" and entry["selected"] == "rule"]
 
     under = document.get("not", {})
-    assert "oneOf" not in document and set(under) <= {"required", "anyOf"}  # objects only at the root: no type is named
+    assert set(under) <= {"required", "anyOf"}  # objects only at the root: no type is named
     pairs = [under["required"]] if "required" in under else [entry["required"] for entry in under.get("anyOf", [])]
     pointers = ["/not"] if "required" in under else [f"/not/anyOf/{index}" for index in range(len(pairs))]
-    assert pairs == sorted(pairs) and len({tuple(pair) for pair in pairs}) == len(pairs) and ("not" in document) == bool(selected)
+    assert pairs == sorted(pairs) and len({tuple(pair) for pair in pairs}) == len(pairs)
 
-    # The entries are the pairs of members of the selected rules, and nothing else.
+    # 11.5: the rule in the branch form, if there is one. The root's `oneOf` may also hold Variant or Tagged_Union branches.
+    in_branches = records["/oneOf/0"]["details"]["members"] if records.get("/oneOf/0", {}).get("details", {}).get("form") == "oneOf" else None
+    other_branches = "anyOf" in document or ("oneOf" in document and in_branches is None)
+    exactly_one = [
+        entry["details"]["members"] for entry in selected
+        if all(sum(1 for member in entry["details"]["members"] if any(name in value for name in member)) == 1 for value in objects)
+    ]  # fmt: skip
+    assert (in_branches is not None) == (bool(exactly_one) and not other_branches)
+    # No rule is an `anyOf` branch list: a record of the branch form stands under `oneOf`.
+    assert all(pointer.startswith("/oneOf/") for pointer, record in records.items() if record.get("details", {}).get("form") == "oneOf")
+    event(f"a rule of exactly one member: {'under oneOf' if in_branches is not None else 'in the not form' if exactly_one else 'none'}")
+    validator = Validator()
+    if in_branches is not None:
+        assert in_branches in exactly_one and document["type"] == "object"
+        fields = {name for member in in_branches for name in member}
+        assert document["oneOf"] == [
+            {"type": "object", "properties": dict.fromkeys(sorted(fields - set(member)), False), "required": sorted(member)} for member in in_branches
+        ]  # fmt: skip
+        root = adapter.to_root(document)
+        assert all(adapter.disjoint(root, f"/oneOf/{first}", f"/oneOf/{second}") for second in range(len(in_branches)) for first in range(second))
+        each = [validator.compile({"$schema": document["$schema"], **branch}) for branch in document["oneOf"]]
+        assert all(sum(validator.is_valid(branch, value) for branch in each) == 1 for value in objects)
+        for index, member in enumerate(in_branches):
+            record = records[f"/oneOf/{index}"]
+            assert record["technique"] == "rules.exclusion" and record["details"]["branch"] == member and "reason" not in record["details"]
+            assert record["support"]["consistent"] == sum(1 for value in objects if any(name in value for name in member))
+
+    # The entries of `not` are the pairs of members of the other selected rules, and nothing else.
     wanted = set()
     for entry in selected:
         members = entry["details"]["members"]
@@ -263,7 +299,8 @@ def test_emitted_exclusion_rules_hold_and_were_selected(
         # Each member is held by an object, and no object holds fields of two.
         assert all(any(name in value for value in objects for name in member) for member in members)
         assert all(sum(1 for member in members if any(name in value for name in member)) <= 1 for value in objects)
-        wanted |= {tuple(sorted({*a, *b})) for at, a in enumerate(members) for b in members[at + 1 :]}
+        if members != in_branches:
+            wanted |= {tuple(sorted({*a, *b})) for at, a in enumerate(members) for b in members[at + 1 :]}
         # The Confidence, from the documents: how many would hold two or more members by chance.
         rates = [sum(1 for value in objects if any(name in value for name in member)) / len(objects) for member in members]
         none = math.prod(1 - rate for rate in rates)
@@ -278,11 +315,10 @@ def test_emitted_exclusion_rules_hold_and_were_selected(
         else:
             assert entry["method"] == "priority" and lengths["rule"] >= lengths["none"]
             assert entry["cutoff"] == {"source": "exclusion.min_confidence", "value": least} and entry["details"]["rule_confidence"] >= least
-    assert {tuple(pair) for pair in pairs} == wanted
+    assert {tuple(pair) for pair in pairs} == wanted and ("not" in document) == bool(wanted)
     event(f"rules selected by: {sorted({entry['method'] for entry in selected}) or 'none selected'}")
     event(f"a member is a Field_Group: {any(len(member) > 1 for entry in selected for member in entry['details']['members'])}")
 
-    validator = Validator()
     compiled = validator.compile(document)
     assert all(validator.is_valid(compiled, value) for value in objects)
     for pair, pointer in zip(pairs, pointers, strict=True):
@@ -291,6 +327,10 @@ def test_emitted_exclusion_rules_hold_and_were_selected(
         assert not validator.is_valid(compiled, {**objects[0], **dict.fromkeys(pair, 0)})
         record = records[pointer]
         assert record["technique"] == "rules.exclusion" and record["details"]["form"] == "not"
+        if record["details"]["exactly_one"]:
+            # 11.5, 11.6: such a rule is in the `not` form only beside other branches, and its record says so.
+            assert record["details"]["members"] in exactly_one and record["details"]["reason"].startswith("the schema object holds ")
+            assert other_branches or in_branches is not None
         assert all(records[f"{pointer}/required/{index}"] == record for index in range(len(pair))) or pointer == "/not"
         assert set(pair) == {name for a in record["details"]["members"] for name in a} & set(pair)
         assert record["confidence"] == pytest.approx(1 - math.exp(-record["details"]["expected_copresence"]), abs=1e-12)

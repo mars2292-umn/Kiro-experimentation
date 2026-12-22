@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import json
 import math
@@ -18,8 +19,8 @@ from jsinfer.core.schema_model import SchemaNode, node_from_document, node_to_do
 from jsinfer.core.views import FlagSet, View, root_view
 from jsinfer.deps import exclusions as module
 from jsinfer.deps.exclusions import (
-    AWAITS_KERNEL,
     ENFORCED,
+    KERNEL_REFUSES,
     KIND,
     MIN_CONFIDENCE,
     TECHNIQUE,
@@ -35,6 +36,7 @@ from jsinfer.deps.exclusions import (
     mine,
     never_together,
     not_form,
+    rewrite_as_not,
 )
 from jsinfer.deps.presence import presence
 from jsinfer.deps.tagged_unions import DependencyMiner
@@ -283,6 +285,24 @@ def written(documents: list[Any], ctx: Any, groups: tuple[tuple[str, ...], ...] 
     return node_to_document(built.node), built, rules
 
 
+def ids_of(built: Built, keyword: str, item: Any = None) -> Any:
+    return next(c for c in built.records if c.nid == built.node.nid and c.keyword == keyword and c.item == item)
+
+
+def Decision_template() -> Any:  # noqa: N802
+    """A decision as ``Rule`` holds it: only its template is read, which makes the record."""
+    from jsinfer.core.provenance import ProvenanceRecord, Support  # noqa: PLC0415
+
+    class Template:
+        def record(self, support: Any, details: Any = None, **_: Any) -> Any:
+            return dataclasses.replace(ProvenanceRecord.baseline("required", Support(support.consistent, support.total)), details=details or {})
+
+    class Decision:
+        template = Template()
+
+    return Decision()
+
+
 def records_of(built: Built) -> dict[tuple[str, Any], Any]:
     """The records by keyword and entry, the node left out; those of the node itself under ("", keyword)."""
     return {(constraint.keyword if constraint.nid != built.node.nid else f"/{constraint.keyword}", constraint.item): record for constraint, record in built.records.items()}
@@ -313,32 +333,70 @@ def test_the_not_form_for_three_members_and_for_a_group(ctx_of) -> None:
     assert document["not"] == {"required": ["b", "x", "y"]}
 
 
-def test_exactly_one_member_is_written_in_the_not_form_with_the_reason(ctx_of) -> None:
+def test_exactly_one_member_is_written_under_one_of_when_the_kernel_accepts_every_pair(ctx_of, monkeypatch) -> None:
     document, built, [rule] = written(EXCLUSIVE, ctx_of())
-    assert rule.exactly_one and document == {"type": ["object"], "not": {"required": ["a", "b"]}} and "oneOf" not in document
+    assert rule.exactly_one and "not" not in document and document["oneOf"] == [
+        {"type": ["object"], "properties": {"b": False}, "required": ["a"]},
+        {"type": ["object"], "properties": {"a": False}, "required": ["b"]},
+    ]
+    assert branch_form_allowed(exclusion_branches(rule.recorded("oneOf")).nodes, SchemaNode(kw={"type": ["object"]}))
+    # A check that refuses one pair leaves the rule in the `not` form, with the reason; it is never an `anyOf` branch list.
+    asked = []
+    monkeypatch.setattr(module, "branch_keyword", lambda branches: asked.append(len(branches)) or "anyOf")
+    document, built, [rule] = written(EXCLUSIVE, ctx_of())
+    assert asked == [2] and document == {"type": ["object"], "not": {"required": ["a", "b"]}}
     details = records_of(built)["/not", None].details
-    assert details["exactly_one"] and details["form"] == "not" and details["reason"] == AWAITS_KERNEL
-    assert not branch_form_allowed(exclusion_branches(rule.recorded("oneOf")).nodes, built.node)
+    assert details["exactly_one"] and details["form"] == "not" and details["reason"] == KERNEL_REFUSES
 
 
-def test_the_branches_and_the_one_of_layout(ctx_of, monkeypatch) -> None:
+def test_a_written_branch_form_is_rewritten_as_the_not_form() -> None:
+    def rule_on(node: SchemaNode, members: tuple[tuple[str, ...], ...]) -> Built:
+        built = Built(node)
+        template = Decision_template()
+        emit_exclusions(built, node, [Rule(members, tuple(20 for _ in members), 20 * len(members), 8.0, 0.99, template)])
+        return built
+
+    built = rule_on(SchemaNode(kw={"type": ["object"]}), (("a",), ("b",), ("x", "y")))
+    assert "oneOf" in built.node.kw
+    ids = rewrite_as_not(built.node, built.records, "why")
+    assert node_to_document(built.node) == {"type": ["object"], "not": {"anyOf": [{"required": ["a", "b"]}, {"required": ["a", "x", "y"]}, {"required": ["b", "x", "y"]}]}}
+    assert [(c.keyword, c.item) for c in ids] == [("not", None)] and ids[0].nid == built.node.nid
+    held = built.records[ids[0]]
+    assert held.details["form"] == "not" and held.details["reason"] == "why" and "branch" not in held.details and held.support.consistent == 60  # noqa: PLR2004
+    inner = built.node.kw["not"]
+    assert {c.nid for c in built.records} == {built.node.nid, inner.nid, *(entry.nid for entry in inner.kw["anyOf"])} and len(built.records) == 12  # noqa: PLR2004
+    # A `not` the node holds already takes the pairs of the rule.
+    built = rule_on(SchemaNode(kw={"type": ["object"]}), (("a",), ("b",)))
+    other = Rule((("c",), ("d",)), (5, 5), 40, 1.0, 0.6, Decision_template()).recorded("not")
+    form = not_form([other])
+    built.node.kw["not"] = form.node
+    built.record(built.node, "not", form.record)
+    built.records.update(form.records)
+    rewrite_as_not(built.node, built.records, "why")
+    assert node_to_document(built.node)["not"] == {"anyOf": [{"required": ["a", "b"]}, {"required": ["c", "d"]}]}
+    assert [rule["members"] for rule in built.records[ids_of(built, "not")].details["rules"]] == [[["a"], ["b"]]]
+    first, second = built.node.kw["not"].kw["anyOf"]
+    assert built.records[ids_of(Built(first, built.records), "required", "a")].details["members"] == [["a"], ["b"]]
+    assert built.records[ids_of(Built(second, built.records), "required", "c")].details["members"] == [["c"], ["d"]]
+
+
+def test_the_branches_and_the_one_of_layout(ctx_of) -> None:
     documents = [*some(20, x=1, y=1), *some(20, b=1), *some(20, c=1)]
     [rule] = exclusions(view(documents), (("x", "y"),), [OPEN], ctx_of())
     rule = rule.recorded("oneOf")
     made = exclusion_branches(rule)
     assert [node_to_document(node) for node in made.nodes] == [
-        {"properties": {"c": False, "x": False, "y": False}, "required": ["b"]},
-        {"properties": {"b": False, "x": False, "y": False}, "required": ["c"]},
-        {"properties": {"b": False, "c": False}, "required": ["x", "y"]},
+        {"type": ["object"], "properties": {"c": False, "x": False, "y": False}, "required": ["b"]},
+        {"type": ["object"], "properties": {"b": False, "x": False, "y": False}, "required": ["c"]},
+        {"type": ["object"], "properties": {"b": False, "c": False}, "required": ["x", "y"]},
     ]
-    assert len(made.records) == 4 and all(record is rule.record for record in made.records.values())  # noqa: PLR2004
-    monkeypatch.setattr(module, "_kernel_accepts", lambda branches: True)
+    assert len(made.records) == 10 and all(record is rule.record for record in made.records.values())  # noqa: PLR2004
     document, built, _ = written(documents, ctx_of(), (("x", "y"),))
     assert "not" not in document and [entry["required"] for entry in document["oneOf"]] == [["b"], ["c"], ["x", "y"]]
     held = records_of(built)
     assert [held["/oneOf", index].details["branch"] for index in range(3)] == [["b"], ["c"], ["x", "y"]]
     assert all(held["/oneOf", index].details["form"] == "oneOf" and held["/oneOf", index].support.consistent == 20 for index in range(3))  # noqa: PLR2004
-    assert all("reason" not in record.details for record in held.values()) and len(built.records) == 7  # noqa: PLR2004
+    assert all("reason" not in record.details for record in held.values()) and len(built.records) == 13  # noqa: PLR2004
     # A schema object that holds branches, or admits other types, takes the `not` form whatever the check says.
     for how, reason in (({"holds": "Variant branches"}, "holds Variant branches"), ({"mixed": True}, "admits other types")):
         node = SchemaNode(kw={"anyOf": []}) if "holds" in how else SchemaNode(kw={"type": ["object", "string"]})
@@ -395,6 +453,28 @@ def test_a_run_writes_the_rule_and_rejects_an_object_with_both_members(tmp_path:
     result = run([*documents, 3, "x"], tmp_path)
     assert result.document["not"] == {"type": "object", "required": ["a", "b"]} and all(valid(result, make_ctx, [*documents, 3, "x"]))
     assert valid(result, make_ctx, [{"id": 1, "a": 1, "b": 1}]) == [False] and records(result)["/not/type"]["technique"] == TECHNIQUE
+
+
+def test_a_run_writes_a_rule_of_exactly_one_member_under_one_of(tmp_path: Path, make_ctx) -> None:
+    result = run(EXCLUSIVE, tmp_path)
+    document = result.document
+    assert "not" not in document and "anyOf" not in document and document["type"] == "object"
+    assert document["oneOf"] == [{"type": "object", "properties": {"b": False}, "required": ["a"]}, {"type": "object", "properties": {"a": False}, "required": ["b"]}]
+    assert all(valid(result, make_ctx, EXCLUSIVE)) and valid(result, make_ctx, [{"id": 1, "a": 1, "b": 1}, {"id": 1}]) == [False, False]
+    held = records(result)
+    assert held["/oneOf/0"]["technique"] == TECHNIQUE and held["/oneOf/0"]["details"]["form"] == "oneOf" and held["/oneOf/0"]["details"]["branch"] == ["a"]
+    assert held["/oneOf/0/type"] == held["/oneOf/0/properties"] == held["/oneOf/0/required/0"] and held["/oneOf/0"]["support"]["consistent"] == 20  # noqa: PLR2004
+
+
+def test_a_rule_beside_tagged_union_branches_takes_the_not_form() -> None:
+    rule = Rule((("a",), ("b",)), (20, 20), 40, 8.0, 0.99, Decision_template())
+    assert branch_form_allowed(exclusion_branches(rule.recorded("oneOf")).nodes, SchemaNode(kw={"type": ["object"]}))
+    for keyword in ("anyOf", "oneOf"):  # the branches of the union, before and after the Kernel was asked about them
+        node = SchemaNode(kw={"type": ["object"], keyword: [SchemaNode(), SchemaNode()]})
+        built = Built(node)
+        emit_exclusions(built, node, [rule], "Tagged_Union branches")
+        assert len(node.kw[keyword]) == 2 and node_to_document(node.kw["not"]) == {"required": ["a", "b"]}  # noqa: PLR2004
+        assert built.records[ids_of(built, "not")].details["reason"] == "the schema object holds Tagged_Union branches: the rule is written in the `not` form"
 
 
 def test_a_rule_beside_variant_branches(tmp_path: Path, make_ctx) -> None:

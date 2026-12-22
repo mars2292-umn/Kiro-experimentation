@@ -326,22 +326,23 @@ def support(record: dict[str, Any]) -> tuple[int, int]:
 
 def exactly_one(result: Any, documents: list[Any], ctx: Any) -> bool:
     shared = {name: result.document[name] for name in ("$schema", "$defs") if name in result.document}  # a branch may refer to a Shared_Definition
-    compiled = [ctx.validator.compile({**shared, **branch}) for branch in result.document["anyOf"]]
+    compiled = [ctx.validator.compile({**shared, **branch}) for branch in result.document.get("oneOf") or result.document["anyOf"]]
     return all(sum(ctx.validator.is_valid(branch, value) for branch in compiled) == 1 for value in documents)
 
 
 def test_three_dedicated_branches(tmp_path: Path, make_ctx) -> None:
     documents = [{**value, "id": number} for number, value in enumerate(shapes(15, color="red"))]
     result = infer(documents, tmp_path)
-    branches = result.document["anyOf"]
+    branches = result.document["oneOf"]
     assert [branch["properties"]["type"]["const"] for branch in branches] == ["circle", "line", "square"]
     # The Base_Fields of the Path and the fields every object of the group holds.
     assert [branch["required"] for branch in branches] == [["color", "id", "radius", "type"], ["color", "id", "length", "type"], ["color", "id", "side", "type"]]
     assert [sorted(branch["properties"]) for branch in branches] == [["color", "id", "radius", "type"], ["color", "id", "length", "type"], ["color", "id", "side", "type"]]
-    assert "oneOf" not in json.dumps(result.document) and exactly_one(result, documents, make_ctx())
+    # Each dedicated branch requires the Discriminator with a value of its own: the Kernel accepts every pair (10.7).
+    assert "anyOf" not in result.document and exactly_one(result, documents, make_ctx())
     held = records(result)
     for index, value in enumerate(("circle", "line", "square")):
-        branch, const = held[f"/anyOf/{index}"], held[f"/anyOf/{index}/properties/type/const"]
+        branch, const = held[f"/oneOf/{index}"], held[f"/oneOf/{index}/properties/type/const"]
         assert branch["technique"] == const["technique"] == TECHNIQUE
         assert branch["details"]["branch"] == const["details"]["branch"] == [value] and branch["details"]["discriminator"] == "type"
         assert support(branch) == (15, 45) and branch["resolution"]["method"] == "mdl"
@@ -352,17 +353,18 @@ def test_a_group_below_the_threshold_goes_to_the_fallback_branch(tmp_path: Path,
     rare = [{"type": "dot", "color": "red", "id": 1, "weight": 2}] * 4 + [{"type": "blob", "color": "red", "id": 2}] * 4
     documents = [*shapes(15, color="red"), *rare]
     result = infer(documents, tmp_path)
-    *dedicated, fallback = result.document["anyOf"]
+    *dedicated, fallback = result.document["oneOf"]
     assert [branch["properties"]["type"]["const"] for branch in dedicated] == ["circle", "line", "square"]
     # A Closed_Enum: the fallback names the values of the groups below the threshold and requires the Base_Fields only.
     assert fallback["properties"]["type"]["enum"] == ["blob", "dot"] and "not" not in fallback["properties"]["type"]
     assert fallback["required"] == ["color", "id", "type"] and sorted(fallback["properties"]) == ["color", "id", "type", "weight"]
     assert "additionalProperties" not in fallback and "dependentRequired" not in fallback
     assert exactly_one(result, documents, make_ctx())
-    record = records(result)["/anyOf/3"]
+    record = records(result)["/oneOf/3"]
     assert record["details"]["branch"] == "fallback" and record["details"]["values"] == ["blob", "dot"] and support(record) == (8, 53)
-    assert records(result)["/anyOf/3/properties/type/enum"]["details"]["branch"] == "fallback"
-    # Values seen once each leave the value set open: the fallback excludes the dedicated values instead.
+    assert records(result)["/oneOf/3/properties/type/enum"]["details"]["branch"] == "fallback"
+    # Values seen once each leave the value set open: the fallback excludes the dedicated values instead, with a
+    # `not` the Kernel's check does not read, and the list stays under `anyOf`.
     documents = [*shapes(15, color="red"), rare[0], rare[-1]]
     result = infer(documents, tmp_path)
     assert result.document["anyOf"][-1]["properties"]["type"]["not"] == {"enum": ["circle", "line", "square"]}
@@ -398,11 +400,11 @@ def test_an_open_discriminator_gets_the_fallback_with_not(tmp_path: Path, make_c
 def test_a_group_of_several_values_is_emitted_with_enum(tmp_path: Path, make_ctx) -> None:
     documents = [{"kind": "x", "a": 1}] * 12 + [{"kind": "y", "b": 1}] * 12 + [{"kind": "p"}] * 6 + [{"kind": "q"}] * 6
     result = infer(documents, tmp_path)
-    kinds = [branch["properties"]["kind"] for branch in result.document["anyOf"]]
+    kinds = [branch["properties"]["kind"] for branch in result.document["oneOf"]]
     assert [{key: value for key, value in kind.items() if key in ("const", "enum")} for kind in kinds] == [{"enum": ["p", "q"]}, {"const": "x"}, {"const": "y"}]
-    assert [branch["required"] for branch in result.document["anyOf"]] == [["kind"], ["a", "kind"], ["b", "kind"]]
+    assert [branch["required"] for branch in result.document["oneOf"]] == [["kind"], ["a", "kind"], ["b", "kind"]]
     assert exactly_one(result, documents, make_ctx())
-    assert records(result)["/anyOf/0/properties/kind/enum"]["details"]["branch"] == ["p", "q"]
+    assert records(result)["/oneOf/0/properties/kind/enum"]["details"]["branch"] == ["p", "q"]
 
 
 def test_beside_other_types_the_remaining_branch_takes_the_discriminators_record(tmp_path: Path, make_ctx) -> None:

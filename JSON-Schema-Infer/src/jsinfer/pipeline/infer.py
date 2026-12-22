@@ -53,7 +53,7 @@ from jsinfer.core.workers import StageError, reserved_stdin, run_chunks, stopwat
 from jsinfer.decide.context import Ctx, InferenceContext, call_point, every_answer, make_context
 from jsinfer.decide.engine import DecisionEngine, DecisionPoint
 from jsinfer.io.emit import STAGE as SCHEMA_EMITTER
-from jsinfer.io.emit import SchemaEmitter, emit_checked
+from jsinfer.io.emit import NO_LONGER_DISJOINT, SchemaEmitter, emit_checked, recheck_one_of
 from jsinfer.io.explain import ExplanationFile
 from jsinfer.io.ingest import STAGE as INGESTOR
 from jsinfer.io.ingest import DocumentStore, IngestResult, Ingestor, documents_to_jsonl, parse_document, record_failures
@@ -299,8 +299,16 @@ def _walk(store: ObservationStore, segments: Sequence[Sequence[int]], ctx: Ctx) 
     for _ in segments:  # one segment, every document; the version task takes the rows of each segment here
         view: View = root_view(store, ctx.flags)
         model = StructureAnalyzer().infer(view, ctx)
-        models.append(SharedDefinitionPass().run(model, model.sites, ctx))
+        model = SharedDefinitionPass().run(model, model.sites, ctx)
+        _recheck(model, ctx)  # the pass may have put a `$ref` where a branch, or a property in one, stood
+        models.append(model)
     return models
+
+
+def _recheck(model: SchemaModel, ctx: Ctx) -> None:
+    """Ask the Kernel again about every ``oneOf`` after a pass that can change a branch (5.5), and report what it took away."""
+    for change in recheck_one_of(model):
+        ctx.report.rejected("branch_form", ROOT, {"pointer": change.pointer, "before": change.before}, NO_LONGER_DISJOINT, details={"change": change.kind, "after": change.after})
 
 
 def _analyze(store: ObservationStore, segments: Sequence[Sequence[int]], ctx: Ctx) -> list[SchemaModel]:
@@ -315,6 +323,8 @@ def _analyze(store: ObservationStore, segments: Sequence[Sequence[int]], ctx: Ct
         models = _walk(store, segments, ctx)
     for kind in ("key", "reference", "fd"):
         call_point(ctx, kind)
+    for model in models:
+        _recheck(model, ctx)  # what the passes at these call points change may stand inside a branch
     return models
 
 

@@ -39,8 +39,9 @@ Layout of a Path that holds several types
     branches are then the Variants, the Closed_Enum, and one branch for the
     remaining types, in that order.
 
-``oneOf`` over Variants (5.5)
-    The Variants of a Path that holds objects only stand under ``oneOf``
+``oneOf`` over branches (5.5, 10.7)
+    The Variants of a Path that holds objects only, or the branches of its
+    Tagged_Union, stand under ``oneOf``
     when the Kernel's disjointness check accepts every pair of them
     (``io.emit.branch_keyword``), and under ``anyOf`` otherwise. The check
     reads the ``required`` lists of the branches and the ``const`` and
@@ -102,6 +103,7 @@ REMAINING_TYPES: Final = "remaining_types"
 CLOSED_ENUM: Final = "closed_enum"
 RECURSIVE: Final = "recursion"
 VARIANT_BRANCHES: Final = "Variant branches"
+TAGGED_BRANCHES: Final = "Tagged_Union branches"
 
 _SHARED_FILE: Final = "shared.joblib"
 
@@ -287,8 +289,8 @@ class StructureAnalyzer:
         if step.record is not None:
             held = step.record
             emit_exclusions(step.built, held.node, exclusions(held.objects, groups, held.nodes, ctx), held.holds, held.mixed)
-            if held.holds == VARIANT_BRANCHES and not held.mixed:
-                _settle_variants(step.built, held)
+            if held.holds is not None and not held.mixed:
+                _settle_branches(step.built, held)
 
     def _scalars(self, view: View, ctx: InferenceContext) -> _Scalars:
         found = ValueInferrer().infer_scalar(view, ctx)
@@ -359,7 +361,7 @@ class StructureAnalyzer:
             # is one, is not mined: it requires the Base_Fields of the Path only.
             built = tagged_nodes(objects, outcome, union, total)
             branches = [_Branch(node, held, index) for index, (node, held) in enumerate(zip(union.nodes, union.views, strict=False)) if index < len(union.dedicated)]
-            record = _Record(objects, built.node, list(union.nodes), "Tagged_Union branches")
+            record = _Record(objects, built.node, list(union.nodes), TAGGED_BRANCHES)
             return _Objects(built, branches, union.decision, _Tagged(union, presence(objects).required, total), record)
         built = variant_nodes(objects, outcome, variants, total)
         split = len(variants.views) > 1
@@ -437,10 +439,14 @@ def _lay_out(view: View, objects: _Objects | None, arrays: Built | None, scalars
     return built
 
 
-def _settle_variants(built: Built, record: _Record) -> None:
-    """5.5: move the Variant branches of an object-only Path under ``oneOf`` when the Kernel finds every pair disjoint.
+def _settle_branches(built: Built, record: _Record) -> None:
+    """5.5, 10.7: move the Variant or Tagged_Union branches of an object-only Path under ``oneOf`` when the Kernel
+    finds every pair disjoint.
 
-    The records of the branches move with them. A node whose list holds a branch that is no Variant is left alone.
+    The records of the branches move with them. A node whose list holds another branch is left alone. The
+    dedicated branches of a Tagged_Union, and a fallback branch that names its values with ``enum``, require the
+    Discriminator with values no other branch has; the open fallback branch constrains it with ``not``, which the
+    check does not read, so that list stays under ``anyOf``.
     """
     node, branches = record.node, record.nodes
     held = node.kw.get("anyOf")

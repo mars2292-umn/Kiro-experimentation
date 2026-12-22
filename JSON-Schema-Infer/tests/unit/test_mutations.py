@@ -131,7 +131,9 @@ def test_an_exclusion_rule_is_a_not_over_two_fields_or_a_one_of_across_groups() 
     assert find({"not": {"required": ["a"]}}) == [] and find({"not": {"required": ["a", "b"], "type": "object"}}) == []
     assert find({"oneOf": [{"required": ["a"]}, {"required": ["a"]}]}) == []  # one group twice
     assert find({"oneOf": [{"required": ["a"]}, {"required": ["b"], "properties": {"a": {"type": "null"}}}]}) == []
-    assert find({"oneOf": [{"required": ["a"]}, {"required": ["b"], "type": "object"}]}) == []
+    assert find({"oneOf": [{"required": ["a"]}, {"required": ["b"], "minProperties": 1}]}) == [] and find({"oneOf": [{"required": ["a"], "type": "string"}, {"required": ["b"]}]}) == []
+    # A branch may name the type `object`, as the branches the Inferrer emits do (11.5).
+    assert find({"oneOf": [{"type": "object", "required": ["a"], "properties": {"b": False}}, {"type": ["object"], "required": ["b"], "properties": {"a": False}}]}) == ["/oneOf"]
     assert find({"oneOf": [{"required": ["a"]}, {"required": ["b"]}, {"required": ["c"], "properties": {"a": False, "b": False}}]}) == ["/oneOf"]
 
 
