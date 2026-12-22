@@ -7,7 +7,12 @@ Schema_Models, differ in ``x-provenance`` alone, and each inline record is
 the entry of the explanation file. Some runs have over-tight Constraints put
 into the model, so that records quote subschemas.
 
-The clause on disabling the nearest-schema lookup waits for task 50.
+The second test is the clause on the nearest-schema lookup (25.5): the same
+run with ``corpus.nearest_schema`` off and on, over a Model_Bundle whose
+Corpus_Index holds a few schemas. The schema, the explanation file and the
+certificate have the same bytes, and the reports differ only in what the
+lookup wrote: the status is ``disabled`` in the first run and another one in
+the second.
 """
 
 from __future__ import annotations
@@ -23,7 +28,8 @@ from hypothesis import strategies as st
 from jsinfer.io.emit import SchemaEmitter, emit_schema
 from jsinfer.io.load import SchemaLoader
 from jsinfer.io.validator import Validator
-from tests.conftest import write_bundle
+from jsinfer.corpus.index import indexed_schema
+from tests.conftest import write_bundle, write_corpus_bundle
 from tests.pipeline_runs import MODELS, VALID_THRESHOLDS, constraint_places, run, run_collections, run_settings
 from tests.property.test_p09_soundness_bookkeeping import tighten
 from tests.strategies import json_values
@@ -128,3 +134,36 @@ def test_inline_provenance_changes_no_verdict(
     with_records, without = validator.compile(inline), validator.compile(plain)
     asked = [*documents, *others, *(altered(value, data) for value in documents[:4])]
     assert [validator.is_valid(with_records, value) for value in asked] == [validator.is_valid(without, value) for value in asked]
+
+
+KNOWN = {
+    "people": {"type": "object", "properties": {"id": {"type": "integer"}, "name": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}}}},
+    "tree": {"type": "object", "properties": {"name": {"type": "string"}, "children": {"type": "array", "items": {"$ref": "#"}}}},
+    "anything": True,
+}
+NEAREST = "techniques.corpus.nearest_schema"
+
+
+@pytest.fixture(scope="module")
+def indexed_bundle(tmp_path_factory: pytest.TempPathFactory) -> str:
+    full = {name: {"value": value} for name, value in VALID_THRESHOLDS.items()}
+    schemas = [indexed_schema(name, "known", LOADER.load(document), 8, 1000) for name, document in KNOWN.items()]
+    return str(write_corpus_bundle(Path(tmp_path_factory.mktemp("p43-nearest")) / "bundle", schemas, thresholds=full))
+
+
+# Feature: json-schema-inference, Property 43: Annotation and report neutrality
+@settings(suppress_health_check=[HealthCheck.too_slow, HealthCheck.data_too_large])
+@given(documents=run_collections(), values=run_settings(), models=MODELS, exclude=st.sets(st.sampled_from(sorted(KNOWN))))
+def test_the_nearest_schema_lookup_changes_no_output(indexed_bundle: str, documents: list[Any], values: dict[str, Any], models: dict[str, Any], exclude: set[str]) -> None:
+    settings_of = {**values, "model_bundle": indexed_bundle, "corpus.exclude_ids": sorted(exclude)}
+    off = run(documents, {**settings_of, NEAREST: False}, models).result
+    on = run(documents, {**settings_of, NEAREST: True}, models).result
+    assert (on.schema_bytes, on.explanation_bytes, on.certificate) == (off.schema_bytes, off.explanation_bytes, off.certificate)
+    assert on.document == off.document and sorted(on.pointers.values()) == sorted(off.pointers.values())
+    assert off.report["nearest"] == [{"kind": "schema", "status": "disabled"}]
+    (entry,) = on.report["nearest"]
+    assert entry["status"] == ("empty_index" if exclude == set(KNOWN) else entry["status"]) and entry["status"] in ("found", "not_found", "empty_index")
+    assert on.report["status"] == off.report["status"] == {"state": "ok"}
+    for section in ("decisions", "rejected", "substitutions", "soundness", "outliers", "thresholds"):
+        assert on.report[section] == off.report[section], section
+

@@ -14,7 +14,7 @@ from jsinfer.core.report import ReportBuilder
 
 OTHER_RANGES = {
     "variants.em_tol": (1e-12, None), "split.train": (None, None), "split.val": (None, None), "split.heldout": (None, None),
-    "split.max_cutoff": (1e-6, 1.0), "nearest.ref_depth": (0, None), "bench.run_timeout_s": (1e-3, None), "bench.certify_max_documents": (0, None),
+    "split.max_cutoff": (1e-6, 1.0), "nearest.ref_depth": (0, None), "nearest.next": (0, None), "bench.run_timeout_s": (1e-3, None), "bench.certify_max_documents": (0, None),
     "exceptions.max_share": (1e-9, 0.5), "ds.tol": (1e-15, None),
 }  # fmt: skip
 """The parameters that are no count from 1 up."""
@@ -32,7 +32,7 @@ def test_the_registered_parameters_and_their_defaults() -> None:
         "soundness.max_passes": 5, "certify.max_rejections": 20, "subschema.comparisons": 10000, "subschema.samples": 2000,
         "synth.collections_per_schema": 3, "synth.doc_attempts": 50, "synth.max_depth": 6, "synth.max_nodes": 2000, "synth.max_schema_nodes": 200000,
             "ece.bins": 15, "ds.max_iter": 100, "ds.tol": 1e-6, "train.max_schemas": 2000, "train.grid_steps": 32,
-        "split.train": 0.7, "split.val": 0.1, "split.heldout": 0.2, "split.max_cutoff": 0.9, "nearest.max_paths": 20000, "nearest.ref_depth": 8,
+        "split.train": 0.7, "split.val": 0.1, "split.heldout": 0.2, "split.max_cutoff": 0.9, "nearest.max_paths": 20000, "nearest.ref_depth": 8, "nearest.next": 5,
         "bench.run_timeout_s": 1800, "bench.synth_attempts": 20000, "bench.certify_max_documents": 0, "bootstrap.resamples": 2000,
         "mutation.target": 5, "mutation.attempts": 50, "mutation.site_limit": 20,
         "workers": os.cpu_count() or 1,

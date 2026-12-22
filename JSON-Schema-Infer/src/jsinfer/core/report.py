@@ -43,6 +43,10 @@ ORIGINS: Final = ("default", "file", "flag")
 SUBSTITUTION_REASONS: Final = ("missing", "invalid", "checksum", "feature-spec")
 
 
+NEAREST_KIND: Final = "nearest"
+"""The kind of a substitution made for the nearest-schema lookup: the report section it writes to."""
+
+
 @dataclass(frozen=True)
 class Substitution:
     """A model or Learned_Threshold that was missing or invalid, and what was done instead (Requirement 20.5).
@@ -52,14 +56,14 @@ class Substitution:
 
     name: str  # the Model_Bundle artifact or the Learned_Threshold
     technique: str  # the Technique that asked for it
-    kind: str  # the Decision_Point kind it was asked for
+    kind: str  # the Decision_Point kind it was asked for, or `nearest` for the lookup of the nearest known schema, which serves none
     reason: str  # "missing", "invalid" (a Learned_Threshold), "checksum" or "feature-spec" (an artifact)
     fallback: str  # the fallback applied
 
     def __post_init__(self) -> None:
         if self.technique not in registry.TECHNIQUES:
             raise ValueError(f"a substitution names a registered Technique, not {self.technique!r}")
-        if self.kind not in registry.decision_point_kinds():
+        if self.kind not in registry.decision_point_kinds() and self.kind != NEAREST_KIND:
             raise ValueError(f"a substitution names a Decision_Point kind, not {self.kind!r}")
         if self.reason not in SUBSTITUTION_REASONS:
             raise ValueError(f"a substitution's reason is one of {', '.join(SUBSTITUTION_REASONS)}, not {self.reason!r}")

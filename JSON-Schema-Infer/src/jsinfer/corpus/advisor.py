@@ -33,6 +33,22 @@ Resolving (24.7)
 
     The record of an emitted suggestion names the suggesting Technique, counts its Support over the non-flagged
     values, and has the suggestion's Confidence.
+
+The nearest known schema (Requirement 25)
+    ``nearest_known`` runs once per emitted schema, after emission. It takes the normalized Path set of the finished
+    model, asks the Path-set index of the Corpus_Index for the nearest schemas that are not excluded, and writes one
+    entry to the ``nearest`` section of the report. The entry has one of these statuses:
+
+    ``found``          with the Nearest_Known_Schema (identifier, source, exact Jaccard similarity, and the shared
+                       Paths, those only in the inferred schema and those only in it, each in order) and at most
+                       ``nearest.next`` schemas after it;
+    ``not_found``      no retrieved schema shares a Path with the inferred one; none is listed;
+    ``disabled``       ``corpus.nearest_schema`` is off: nothing is indexed or looked up;
+    ``empty_index``    the Corpus_Index holds no schema once ``corpus.exclude_ids`` are left out;
+    ``missing_index``  the Model_Bundle has no usable Corpus_Index or no file of Path sets: the substitution is
+                       recorded as for any missing artifact, under the kind ``nearest``, and nothing is looked up.
+
+    It reads the model and writes to the report only: no Constraint, record or annotation is added.
 """
 
 from __future__ import annotations
@@ -43,16 +59,19 @@ from typing import TYPE_CHECKING, Any, Final
 
 import numpy as np
 
+from jsinfer.config import resources
 from jsinfer.core.determinism import canonical_bytes
 from jsinfer.core.jsonvalue import JType, canonical_value
-from jsinfer.core.paths import KEY, Path
+from jsinfer.core.paths import KEY, Path, render
 from jsinfer.core.provenance import ProvenanceRecord, Support
+from jsinfer.core.report import NEAREST_KIND
 from jsinfer.core.schema_model import SchemaNode
 from jsinfer.corpus.index import CorpusIndex, Suggestion, rank_key
-from jsinfer.corpus.normalize import normalize_name
+from jsinfer.corpus.normalize import normalize_name, normalized_path_set
 from jsinfer.io.validator import CompileError
 
 if TYPE_CHECKING:
+    from jsinfer.core.schema_model import SchemaModel
     from jsinfer.core.views import View
     from jsinfer.decide.context import InferenceContext
     from jsinfer.io.validator import Validator
@@ -64,6 +83,11 @@ MIN_CONFIDENCE: Final = "corpus.suggest_min_confidence"
 CONFIDENCE, VALUES, TYPE, VALIDATOR, KEYWORD = "confidence", "values", "type", "validator", "keyword"
 CONDITIONS: Final = (CONFIDENCE, VALUES, TYPE, VALIDATOR, KEYWORD)
 NOT_SELECTED: Final = "not selected"
+
+NEAREST: Final = "corpus.nearest_schema"
+FOUND, NOT_FOUND, DISABLED, EMPTY_INDEX, MISSING_INDEX = "found", "not_found", "disabled", "empty_index", "missing_index"
+NEAREST_STATUSES: Final = (FOUND, NOT_FOUND, DISABLED, EMPTY_INDEX, MISSING_INDEX)
+NO_LOOKUP: Final = "no nearest known schema is looked up"
 
 _STRING: Final = frozenset({int(JType.STRING)})
 _NUMBER: Final = frozenset({int(JType.INTEGER), int(JType.NUMBER)})
@@ -159,8 +183,20 @@ def failed_condition(suggestion: Suggestion, view: View, validator: Validator, c
     return None
 
 
+def nearest_artifact(bundle: Any) -> tuple[str, Any]:
+    """What the nearest-schema lookup needs of a Model_Bundle: the name of an artifact and the opened Corpus_Index,
+    or the first of the Corpus_Index and its Path sets that is missing, as the bundle's ``Missing``."""
+    from jsinfer.learn.bundle import CORPUS_INDEX, CORPUS_PATHS  # noqa: PLC0415 - the bundle opens the index of this package
+
+    index = bundle.corpus_index()
+    if hasattr(index, "cause"):
+        return CORPUS_INDEX, index
+    paths = bundle.corpus_paths()
+    return (CORPUS_PATHS, paths) if hasattr(paths, "cause") else (CORPUS_INDEX, index)
+
+
 class CorpusAdvisor:
-    """Suggests Constraints for the fields of a run from the Corpus_Index of its Model_Bundle."""
+    """Suggests Constraints for the fields of a run from the Corpus_Index of its Model_Bundle, and finds the nearest known schema."""
 
     def __init__(self, index: Any, exclude: Collection[str] = ()) -> None:
         self.index = index if isinstance(index, CorpusIndex) else None  # None: the Model_Bundle has none
@@ -248,3 +284,46 @@ class CorpusAdvisor:
             n = len(view)
             kw[keyword] = selected.value
             records[keyword] = replace(decision.template.record(Support(n, n)), confidence=selected.confidence)
+
+    # --- the nearest known schema ----------------------------------------------------------------
+
+    def nearest_known(self, model: SchemaModel, ctx: InferenceContext, version: int | None = None) -> dict[str, Any]:
+        """Record the nearest known schema of an emitted schema in the report, and return the entry's body.
+
+        ``version`` is the position of the Schema_Version when the run produced several.
+        """
+        from jsinfer.learn.bundle import record_substitution  # noqa: PLC0415 - the bundle opens the index of this package
+
+        body: dict[str, Any] = {} if version is None else {"version": version}
+        if not ctx.enabled(NEAREST):
+            body["status"] = DISABLED
+        else:
+            name, held = nearest_artifact(ctx.bundle)
+            if hasattr(held, "cause"):
+                record_substitution(ctx.report, name, NEAREST, NEAREST_KIND, held.cause, NO_LOOKUP)
+                body |= {"status": MISSING_INDEX, "artifact": name, "reason": held.cause}
+            elif not held.schema_ids(self.exclude):
+                body["status"] = EMPTY_INDEX
+            else:
+                body |= self._nearest(held, model, ctx)
+        ctx.report.nearest("schema", None, body)
+        return body
+
+    def _nearest(self, index: CorpusIndex, model: SchemaModel, ctx: InferenceContext) -> dict[str, Any]:
+        read = ctx.resources.read
+        depth, most, k_next = int(read(resources.NEAREST_REF_DEPTH)), int(read(resources.NEAREST_MAX_PATHS)), int(read(resources.NEAREST_NEXT))
+        perm, bands = int(read(resources.MINHASH_PERM)), int(read(resources.LSH_BANDS))
+        seed = int(ctx.rng(NEAREST).integers(0, 2**32))
+        paths = frozenset(render(path) for path in normalized_path_set(model, depth, most))
+        found = index.nearest(paths, k_next, self.exclude, perm=perm, bands=bands, seed=seed)
+        indexed = len(index.path_index(perm, bands, seed, self.exclude))
+        if not found:
+            return {"status": NOT_FOUND, "indexed": indexed, "paths": len(paths)}
+        first = found[0]
+        nearest = {
+            "id": first.id, "source": first.source, "similarity": first.similarity,
+            "shared": sorted(paths & first.paths), "only_inferred": sorted(paths - first.paths), "only_nearest": sorted(first.paths - paths),
+        }  # fmt: skip
+        after = [{"id": one.id, "source": one.source, "similarity": one.similarity} for one in found[1:]]
+        return {"status": FOUND, "indexed": indexed, "paths": len(paths), "nearest": nearest, "next": after}
+

@@ -253,7 +253,7 @@ def manifest_of(directory: Path) -> TrainingManifest:
 
 
 def test_what_is_disabled_is_omitted_and_the_run_goes_on(here: Path) -> None:
-    identifier = Trainer().run(small(**{"techniques.corpus.name_suggest": False}), here / "out")
+    identifier = Trainer().run(small(**{"techniques.corpus.name_suggest": False, "techniques.corpus.nearest_schema": False}), here / "out")
     read = ModelBundle.open(here / "out" / identifier, feature_spec())
     assert read.artifact_names() == [] and read.threshold_names() == []
     omitted = {one["artifact"]: one for one in manifest_of(read.directory).omitted_artifacts}

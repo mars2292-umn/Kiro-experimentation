@@ -1870,3 +1870,47 @@ def corpus_index_contents(draw: st.DrawFn) -> tuple[list[Any], tuple[str, ...]]:
     identifiers = [schema.id for schema in schemas]
     excluded = draw(st.lists(st.sampled_from([*identifiers, "no-such-schema"]), max_size=draw(st.sampled_from([0, 1, 1, len(identifiers)])), unique=True))
     return schemas, tuple(sorted(excluded))
+
+
+# --- corpora of Path sets (Property 40) ---------------------------------------------------------
+
+_PATH_KEYS: Final = ("id", "name", "email", "items", "owner", "tags", "price", "zone")
+
+
+def schema_of_key_paths(key_paths: Any) -> dict[str, Any]:
+    """A schema of nested Records with a field for every key Path (a tuple of keys) and each of its prefixes."""
+    root: dict[str, Any] = {"type": "object", "properties": {}}
+    for keys in sorted(key_paths):
+        node = root
+        for key in keys:
+            node = node.setdefault("properties", {}).setdefault(key, {"type": "object"})
+    return root
+
+
+def path_set_of_key_paths(key_paths: Any) -> frozenset[str]:
+    """The normalized Path set of ``schema_of_key_paths(key_paths)``, written out: the root and every prefix."""
+    return frozenset({"$"} | {"$." + ".".join(keys[:length]) for keys in key_paths for length in range(1, len(keys) + 1)})
+
+
+@st.composite
+def path_set_corpora(draw: st.DrawFn) -> tuple[dict[str, frozenset[tuple[str, ...]]], tuple[str, ...], list[frozenset[tuple[str, ...]]]]:
+    """A corpus of schemas as sets of key Paths, the identifiers a run excludes, and the sets to query: ``(corpus, excluded, queries)``.
+
+    The schemas take most of their key Paths from one shared pool, so that they overlap by planted amounts, and
+    some are equal to another or share nothing but the root with the rest. The queries are every indexed set, a
+    few sets drawn the same way, and one with keys no schema has.
+    """
+    key_path = st.lists(st.sampled_from(_PATH_KEYS), min_size=1, max_size=2).map(tuple)
+    pool = draw(st.lists(key_path, min_size=1, max_size=8, unique=True))
+    one = st.one_of(
+        st.lists(st.sampled_from(pool), min_size=1, max_size=6, unique=True),
+        st.tuples(st.lists(st.sampled_from(pool), max_size=5, unique=True), st.lists(key_path, min_size=1, max_size=2)).map(lambda held: held[0] + held[1]),
+        st.lists(st.sampled_from(["apart", "alone", "far"]), min_size=1, max_size=2, unique=True).map(lambda keys: [(key,) for key in keys]),
+    ).map(frozenset)
+    sets = draw(st.lists(one, min_size=1, max_size=6))
+    # Identifiers out of the order the sets were drawn in, so that a tie is not ranked by position.
+    names = draw(st.permutations([f"schema-{at}" for at in range(len(sets))]))
+    corpus = dict(zip(names, sets, strict=True))
+    excluded = draw(st.lists(st.sampled_from([*names, "no-such-schema"]), max_size=draw(st.sampled_from([0, 1, 1, len(names)])), unique=True))
+    queries = [*sets, *draw(st.lists(one, max_size=2)), frozenset({("nowhere",), ("nowhere", "else")})]
+    return corpus, tuple(sorted(excluded)), queries

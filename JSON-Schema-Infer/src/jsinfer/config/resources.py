@@ -58,6 +58,7 @@ SPLIT_HELDOUT: Final = "split.heldout"
 SPLIT_MAX_CUTOFF: Final = "split.max_cutoff"
 NEAREST_MAX_PATHS: Final = "nearest.max_paths"
 NEAREST_REF_DEPTH: Final = "nearest.ref_depth"
+NEAREST_NEXT: Final = "nearest.next"
 RUN_TIMEOUT_S: Final = "bench.run_timeout_s"
 BOOTSTRAP_RESAMPLES: Final = "bootstrap.resamples"
 BENCH_SYNTH_ATTEMPTS: Final = "bench.synth_attempts"
@@ -225,6 +226,8 @@ register(SettingSpec(SPLIT_MAX_CUTOFF, float, (1e-6, 1.0), 0.9))
 # at which a `$ref` is followed.
 _count(NEAREST_MAX_PATHS, 20_000)
 register(SettingSpec(NEAREST_REF_DEPTH, int, (0, None), 8))
+# The schemas listed after the Nearest_Known_Schema (25.2).
+register(SettingSpec(NEAREST_NEXT, int, (0, None), 5))
 # The Evaluation_Harness: the seconds one system run may take; the bootstrap resamples; the documents generated for a
 # Held_Out_Schema before it is excluded; the Negative_Documents kept and the candidates tried per mutated schema; the
 # sites per operator and schema; and the largest collection whose run is certified, where 0 means no limit.

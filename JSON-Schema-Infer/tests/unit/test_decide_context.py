@@ -173,7 +173,7 @@ def test_missing_model_for_each_accessor_of_the_empty_bundle(make_ctx, all_techn
 
 
 def test_the_five_decision_model_techniques_have_an_artifact_row() -> None:
-    assert sorted(context.ARTIFACTS) == sorted(["corpus.name_suggest", *(id for id in registry.TECHNIQUES if id.startswith("decide.dm_"))])
+    assert sorted(context.ARTIFACTS) == sorted(["corpus.name_suggest", "corpus.nearest_schema", *(id for id in registry.TECHNIQUES if id.startswith("decide.dm_"))])
 
 
 def test_asking_about_a_kind_the_technique_does_not_serve_is_an_error(make_ctx) -> None:

@@ -74,12 +74,14 @@ def write_bundle(directory: Path, *, thresholds: dict | None = None, feature_spe
     return directory
 
 
-def write_corpus_bundle(directory: Path, schemas: list, cut: float | None = 0.0, **others: object) -> Path:
-    """A Model_Bundle by hand whose Corpus_Index holds ``schemas`` (``IndexedSchema``), with ``corpus.suggest_min_confidence`` at ``cut`` (None: without it)."""
-    from jsinfer.corpus.index import index_bytes
+def write_corpus_bundle(directory: Path, schemas: list, cut: float | None = 0.0, thresholds: dict | None = None, **others: object) -> Path:
+    """A Model_Bundle by hand whose Corpus_Index holds ``schemas`` (``IndexedSchema``), with ``corpus.suggest_min_confidence`` at ``cut``
+    (None: without it) beside the other ``thresholds``."""
+    from jsinfer.corpus.index import index_bytes, paths_bytes
 
-    thresholds = {} if cut is None else {"corpus.suggest_min_confidence": {"value": cut}}
-    return write_bundle(directory, thresholds=thresholds, files={"corpus/index.sqlite": index_bytes(schemas)}, artifacts={"corpus.index": "corpus/index.sqlite"}, **others)  # type: ignore[arg-type]
+    thresholds = {**(thresholds or {}), **({} if cut is None else {"corpus.suggest_min_confidence": {"value": cut}})}
+    files = {"corpus/index.sqlite": index_bytes(schemas), "corpus/paths.jsonl": paths_bytes(schemas)}
+    return write_bundle(directory, thresholds=thresholds, files=files, artifacts={"corpus.index": "corpus/index.sqlite", "corpus.paths": "corpus/paths.jsonl"}, **others)  # type: ignore[arg-type]
 
 
 @pytest.fixture

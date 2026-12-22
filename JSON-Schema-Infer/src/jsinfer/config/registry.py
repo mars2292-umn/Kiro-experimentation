@@ -178,7 +178,7 @@ _ENTRIES: tuple[TechniqueSpec, ...] = (
     # Corpus
     technique("corpus.name_suggest", "should", implemented=True, thresholds=("corpus.suggest_min_confidence",)),
     technique("corpus.cf_suggest", "could"),
-    technique("corpus.nearest_schema", "should"),
+    technique("corpus.nearest_schema", "should", implemented=True),
 )
 
 TECHNIQUES: Mapping[str, TechniqueSpec] = build_registry(_ENTRIES)

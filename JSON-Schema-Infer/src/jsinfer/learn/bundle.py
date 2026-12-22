@@ -262,7 +262,8 @@ class ModelBundle:
             path = self._verified(CORPUS_INDEX)
             if isinstance(path, Missing):
                 return path
-            self._loaded[CORPUS_INDEX] = CorpusIndex(path)
+            paths = self._verified(CORPUS_PATHS)
+            self._loaded[CORPUS_INDEX] = CorpusIndex(path, None if isinstance(paths, Missing) else paths)
         return self._loaded[CORPUS_INDEX]
 
     def corpus_paths(self) -> Path | Missing:

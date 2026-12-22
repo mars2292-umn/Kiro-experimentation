@@ -23,6 +23,15 @@ Reading
     The Confidence of a Constraint is the share of those definitions that declare it. The suggestions come ranked:
     by descending Confidence, then by the rank of the keyword in the canonical keyword order, then by the canonical
     bytes of the value.
+
+The nearest known schema (Requirements 25.1, 25.2, 25.7)
+    ``PathSetIndex`` holds the normalized Path sets of some schemas, as ``paths.jsonl`` has them: one MinHash
+    signature per schema, of ``perm`` permutations under a seed, in an LSH index of ``bands`` bands. ``nearest``
+    retrieves the schemas that share a band's bucket with the query set, computes the exact Jaccard similarity of
+    each (shared Paths over the Paths of the union), drops those at 0, and ranks the rest by descending similarity,
+    then by ascending identifier. A query set equal to an indexed set has that set's signature, so it shares every
+    bucket with it and finds it at 1.0. ``CorpusIndex.nearest`` builds the index of the schemas that are not
+    excluded, once per (permutations, bands, seed, exclusion).
 """
 
 from __future__ import annotations
@@ -37,6 +46,8 @@ from fractions import Fraction
 from pathlib import Path as FilePath
 from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import quote
+
+from datasketch import MinHash
 
 from jsinfer.core.determinism import canonical_bytes
 from jsinfer.core.jsonvalue import canonical_key, canonical_value, value_order
@@ -215,19 +226,115 @@ def ranked(suggestions: Iterable[Suggestion]) -> list[Suggestion]:
     return sorted(suggestions, key=rank_key)
 
 
-class CorpusIndex:
-    """An opened Corpus_Index. The database is opened read-only, on first use, in the process that uses it."""
+@dataclass(frozen=True)
+class Neighbor:
+    """An indexed schema near a queried Path set."""
 
-    def __init__(self, path: str | FilePath) -> None:
+    id: str  # the identifier of the schema in the Schema_Corpus
+    source: str
+    similarity: float  # the exact Jaccard similarity of the two Path sets, in (0, 1]
+    paths: frozenset[str]  # its normalized Path set
+
+
+def read_path_sets(path: str | FilePath) -> dict[str, tuple[str, frozenset[str]]]:
+    """The source and the normalized Path set of each schema of a ``paths.jsonl`` file, by identifier."""
+    held = {}
+    with open(path, encoding="utf-8") as lines:
+        for line in lines:
+            entry = json.loads(line)
+            held[entry["id"]] = (entry["source"], frozenset(entry["paths"]))
+    return held
+
+
+def jaccard(one: Collection[str], other: Collection[str]) -> float:
+    """Shared members over the members of the union; 0 for two empty sets."""
+    shared = len(set(one) & set(other))
+    union = len(one) + len(other) - shared
+    return shared / union if union else 0.0
+
+
+class PathSetIndex:
+    """MinHash signatures of Path sets in an LSH index."""
+
+    def __init__(self, sets: Mapping[str, tuple[str, Collection[str]]], perm: int, bands: int, seed: int) -> None:
+        if perm < 1 or bands < 1 or perm % bands:
+            raise ValueError(f"{bands} bands do not divide {perm} permutations")
+        self.perm, self.bands, self.seed = perm, bands, seed
+        self.sets = {schema_id: (source, frozenset(paths)) for schema_id, (source, paths) in sorted(sets.items())}
+        self._buckets: list[dict[bytes, list[str]]] = [{} for _ in range(bands)]
+        for schema_id, (_, paths) in self.sets.items():
+            for band, key in enumerate(self._keys(paths)):
+                self._buckets[band].setdefault(key, []).append(schema_id)
+
+    def __len__(self) -> int:
+        return len(self.sets)
+
+    def signature(self, paths: Collection[str]) -> Any:
+        """The MinHash values of a Path set: the same for equal sets, whatever their order."""
+        sketch = MinHash(num_perm=self.perm, seed=self.seed)
+        if paths:
+            sketch.update_batch([path.encode("utf-8") for path in sorted(paths)])
+        return sketch.hashvalues
+
+    def _keys(self, paths: Collection[str]) -> list[bytes]:
+        values, rows = self.signature(paths), self.perm // self.bands
+        return [values[band * rows : (band + 1) * rows].tobytes() for band in range(self.bands)]
+
+    def candidates(self, paths: Collection[str]) -> list[str]:
+        """The identifiers LSH retrieves for a Path set: of the schemas that share the bucket of a band with it."""
+        found: set[str] = set()
+        for band, key in enumerate(self._keys(paths)):
+            found.update(self._buckets[band].get(key, ()))
+        return sorted(found)
+
+    def nearest(self, paths: Collection[str], k_next: int) -> list[Neighbor]:
+        """The Nearest_Known_Schema of a Path set and at most ``k_next`` after it; none when no candidate shares a Path."""
+        if k_next < 0:
+            raise ValueError("the number of next-nearest schemas is not negative")
+        query = frozenset(paths)
+        if not query:
+            return []
+        found = [Neighbor(schema_id, self.sets[schema_id][0], jaccard(query, self.sets[schema_id][1]), self.sets[schema_id][1]) for schema_id in self.candidates(query)]
+        ranked_ = sorted((one for one in found if one.similarity > 0), key=lambda one: (-one.similarity, one.id))
+        return ranked_[: 1 + k_next]
+
+
+class CorpusIndex:
+    """An opened Corpus_Index. The database is opened read-only, on first use, in the process that uses it.
+
+    ``paths`` is the file of the normalized Path sets beside it, when the Model_Bundle has one.
+    """
+
+    def __init__(self, path: str | FilePath, paths: str | FilePath | None = None) -> None:
         self.path = FilePath(path)
+        self.paths = None if paths is None else FilePath(paths)
         self._connection: sqlite3.Connection | None = None
         self._found: dict[tuple[Name, Name | None, frozenset[str]], list[Suggestion]] = {}
+        self._sets: dict[str, tuple[str, frozenset[str]]] | None = None
+        self._nearest: dict[tuple[int, int, int, frozenset[str]], PathSetIndex] = {}
 
     def __getstate__(self) -> dict[str, Any]:
-        return {"path": self.path}
+        return {"path": self.path, "paths": self.paths}
 
     def __setstate__(self, state: dict[str, Any]) -> None:
-        self.__init__(state["path"])  # type: ignore[misc]
+        self.__init__(state["path"], state.get("paths"))  # type: ignore[misc]
+
+    def path_sets(self, exclude: Collection[str] = ()) -> dict[str, tuple[str, frozenset[str]]]:
+        """The source and the normalized Path set of each indexed schema that is not excluded; none without the file."""
+        if self._sets is None:
+            self._sets = {} if self.paths is None else read_path_sets(self.paths)
+        return {schema_id: held for schema_id, held in self._sets.items() if schema_id not in exclude}
+
+    def path_index(self, perm: int, bands: int, seed: int, exclude: Collection[str] = ()) -> PathSetIndex:
+        """The LSH index of the Path sets of the schemas that are not excluded, built once."""
+        key = (perm, bands, seed, frozenset(exclude))
+        if key not in self._nearest:
+            self._nearest[key] = PathSetIndex(self.path_sets(key[3]), perm, bands, seed)
+        return self._nearest[key]
+
+    def nearest(self, paths: Collection[str], k_next: int, exclude: Collection[str] = (), *, perm: int, bands: int, seed: int) -> list[Neighbor]:
+        """The Nearest_Known_Schema of a normalized Path set among the schemas that are not excluded, and at most ``k_next`` after it."""
+        return self.path_index(perm, bands, seed, exclude).nearest(paths, k_next)
 
     def _rows(self, statement: str, *given: Any) -> list[tuple[Any, ...]]:
         if self._connection is None:

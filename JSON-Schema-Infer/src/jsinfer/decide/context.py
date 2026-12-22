@@ -41,7 +41,7 @@ from jsinfer.core.determinism import rng
 from jsinfer.core.report import ReportBuilder
 from jsinfer.core.views import FlagSet
 from jsinfer.io.validator import Validator
-from jsinfer.corpus.advisor import CorpusAdvisor
+from jsinfer.corpus.advisor import CorpusAdvisor, nearest_artifact
 from jsinfer.learn.bundle import CORPUS_INDEX, ModelBundle, decision_model_artifact, record_substitution
 from jsinfer.learn.features import feature_spec
 
@@ -91,6 +91,7 @@ ARTIFACTS: dict[str, Artifact] = {
     "decide.dm_closed_enum": _decision_model,
     "decide.dm_merge_split": _decision_model,
     "corpus.name_suggest": _corpus_index,
+    "corpus.nearest_schema": lambda bundle, config, kind: nearest_artifact(bundle),
 }
 """The artifact each Technique needs from the Model_Bundle. A Technique with no row needs none; the task that
 builds a Technique which needs one adds its row."""

@@ -90,7 +90,6 @@ LOCKED_PACKAGES: Final = (
 """Every package jsinfer needs at run time, directly or not, as ``uv.lock`` names it. The lock file is not shipped with
 the package, so the list is written here; a unit test compares it with the file."""
 
-NEAREST_TECHNIQUE: Final = "corpus.nearest_schema"
 SCHEMA_FILE: Final = "schema.json"
 REPORT_FILE: Final = "report.json"
 
@@ -333,8 +332,9 @@ def _emit(sound: Sound, ingested: IngestResult, ctx: Ctx) -> tuple[bytes, bytes,
     written = emit_checked(sound.model, sound.token, ctx.report, inline_provenance=inline)
     document, pointers = emitter.layout(sound.model, inline_provenance=inline)
     explanation = emitter.explanation(sound.model, pointers)
-    if ctx.enabled(NEAREST_TECHNIQUE):
-        raise NotImplementedError(f"Technique {NEAREST_TECHNIQUE} is registered as implemented and has no step after emission")
+    # The nearest known schema (25): it reads the finished model and writes to the report alone.
+    assert ctx.advisor is not None
+    ctx.advisor.nearest_known(sound.model, ctx)
     records = ExplanationFile({pointers[constraint]: sound.model.provenance[constraint] for constraint in sorted(pointers, key=lambda c: pointers[c])})
     places = flagged_places(ingested.store, ctx.flags)
     flagged = [index for index in range(len(ingested.store)) if places.is_flagged_document(index)]
