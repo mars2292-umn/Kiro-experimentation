@@ -21,11 +21,10 @@ from jsinfer.io.emit import (
     SchemaEmitter,
     emit_checked,
     model_digest,
-    recheck_one_of,
     unaccepted_one_ofs,
 )
 from jsinfer.io.ingest import DocumentStore
-from jsinfer.pipeline.soundness import FAILS_BRANCHES, run_soundness
+from jsinfer.pipeline.soundness import FAILS_BRANCHES, recheck_one_of, run_soundness
 from tests.unit.test_soundness import configured
 
 

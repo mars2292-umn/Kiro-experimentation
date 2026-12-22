@@ -20,7 +20,11 @@ these causes, in this order:
     rejected-document   the Kernel's checker rejects a covered document
     verdict-difference  the Validator and the Kernel disagree (the cross-check)
 
-Documents are checked only when nothing before that failed. What cannot be
+Documents are checked only when nothing before that failed. The cross-check
+is on request: it asks the Validator, with ``format`` asserted, for its
+verdict on every document the Kernel judged, and a difference fails the check
+whichever of the two is right. Without it the Validator answers only as
+Format_Oracle. What cannot be
 checked at all (a Certificate that is no such file, an input path that does
 not exist) is a ``ConfigError``.
 """
@@ -127,6 +131,20 @@ class Rejection:
 
 
 @dataclass(frozen=True)
+class Difference:
+    """A document on which the Kernel's checker and the Validator give different verdicts for one schema."""
+
+    file: str  # the schema file
+    index: int  # the document
+    origin: str  # where the document comes from
+    kernel: str  # "accept" or "reject"
+    validator: str
+
+    def __str__(self) -> str:
+        return f"document {self.index} ({self.origin}), {self.file}: the Kernel's verdict is {self.kernel} and the Validator's is {self.validator}"
+
+
+@dataclass(frozen=True)
 class CertifyResult:
     """The outcome of a check, as far as it got."""
 
@@ -138,6 +156,7 @@ class CertifyResult:
     rejected: int = 0  # rejected documents, counted once per schema
     rejections: tuple[Rejection, ...] = ()  # the first of them, at most `certify.max_rejections`
     verdict_differences: int | None = None  # None: the Validator was not asked
+    differences: tuple[Difference, ...] = ()  # the first of them, at most `certify.max_rejections`
 
     @property
     def documents_per_second(self) -> float:
@@ -252,23 +271,33 @@ def _input_problems(listed: Sequence[Mapping[str, str]], files: Sequence[str], d
     return [f"{entry['path']} has another content" for entry, digest in zip(listed, digests, strict=True) if entry["sha256"] != digest]
 
 
-# A schema document with a chunk of documents to check, each with its index, and how many rejections to name.
-_Unit = tuple[Any, list[tuple[int, bytes]], int]
+# A schema document with a chunk of documents to check, each with its index, how many rejections and differences to
+# name, and whether the Validator is asked too.
+_Unit = tuple[Any, list[tuple[int, bytes]], int, bool]
+VERDICTS: Final = ("reject", "accept")
 
 
-def _check_unit(unit: _Unit) -> tuple[int, list[tuple[int, str, str]]]:
-    """How many documents of a chunk the schema rejects, and the first of them with their pointers."""
-    document, documents, limit = unit
+def _check_unit(unit: _Unit) -> tuple[int, list[tuple[int, str, str]], int, list[tuple[int, str, str]]]:
+    """How many documents of a chunk the schema rejects, and the first of them with their pointers; and, when the
+    Validator is asked, on how many its verdict is another, and the first of them with the two verdicts."""
+    document, documents, limit, cross = unit
+    validator = Validator()
+    values = [parse_document(raw)[0] for _, raw in documents]
     frames = sys.getrecursionlimit()
     sys.setrecursionlimit(max(frames, CHECK_FRAMES))
     try:
-        answers = adapter.check_all(
-            adapter.to_root(document), [adapter.to_json(parse_document(raw)[0]) for _, raw in documents], adapter.oracles(Validator())
-        )  # fmt: skip
+        answers = adapter.check_all(adapter.to_root(document), [adapter.to_json(value) for value in values], adapter.oracles(validator))
     finally:
         sys.setrecursionlimit(frames)
     rejected = [(index, *answer) for (index, _), answer in zip(documents, answers, strict=True) if answer is not None]
-    return len(rejected), rejected[:limit]  # type: ignore[return-value]
+    differ: list[tuple[int, str, str]] = []
+    if cross:
+        compiled = validator.compile(document)
+        for (index, _), value, answer in zip(documents, values, answers, strict=True):
+            said = validator.is_valid(compiled, value)
+            if said != (answer is None):
+                differ.append((index, VERDICTS[answer is None], VERDICTS[said]))
+    return len(rejected), rejected[:limit], len(differ), differ[:limit]  # type: ignore[return-value]
 
 
 def _resource(name: str, value: int | None) -> int:
@@ -293,9 +322,11 @@ def certify(
     Returns what was checked when the claim holds and raises ``CertifyError`` when anything does not check, with
     what was found until then in ``result``. ``ConfigError`` for a Certificate or an input path that cannot be
     read. ``workers`` defaults to the number of CPU cores and ``max_rejections`` to ``certify.max_rejections``.
+
+    With ``cross_check`` the Validator, ``format`` asserted, is asked about every document the Kernel judged, in the
+    same work units. ``verdict_differences`` is then the number of documents on which the two differ, and any
+    difference fails the check with the cause ``verdict-difference``, also when the Kernel accepts every document.
     """
-    if cross_check:
-        raise NotImplementedError("the cross-check of the Kernel against the Validator is not implemented")
     workers, limit = _resource(resources.WORKERS, workers), _resource(resources.MAX_REJECTIONS, max_rejections)
     with stopwatch() as watch, reserved_stdin() if workers > 1 else nullcontext():
         stamp = kernel_stamp()
@@ -342,7 +373,7 @@ def certify(
                 covered = schema.covers if schema.covers is not None else ((0, count - 1),)
                 indices = [index for first, last in sorted(covered) for index in range(first, last + 1) if index not in left_out]
                 for span in chunks(len(indices), CHUNK):
-                    units.append((document, [(index, ingested.store.raw(index)) for index in indices[span.start : span.stop]], limit))
+                    units.append((document, [(index, ingested.store.raw(index)) for index in indices[span.start : span.stop]], limit, cross_check))
                     names.append(schema.file)
             try:
                 answers = run_chunks(_check_unit, units, workers, STAGE)
@@ -351,18 +382,29 @@ def certify(
                     raise
                 # The oracle has no answer for a Pattern it cannot compile, so the claim has no meaning.
                 raise CertifyError([("unsupported-schema", str(error.cause))], replace(result, seconds=watch.seconds)) from error.cause
-            found = []
-            for file, (_, rejected) in zip(names, answers, strict=True):
-                for index, keyword, instance in rejected[: limit - len(found)]:
-                    origin = ingested.origins[index]
-                    places = [origin.source, *([f"line {origin.line}"] if origin.line is not None else []),
-                              *([f"element {origin.element}"] if origin.element is not None else [])]  # fmt: skip
-                    found.append(Rejection(file, index, " ".join(places), keyword, instance))
-            total = sum(number for number, _ in answers)
+
+            def place(index: int) -> str:
+                origin = ingested.origins[index]
+                places = [origin.source, *([f"line {origin.line}"] if origin.line is not None else []),
+                          *([f"element {origin.element}"] if origin.element is not None else [])]  # fmt: skip
+                return " ".join(places)
+
+            found: list[Rejection] = []
+            differ: list[Difference] = []
+            for file, (_, rejected, _, differing) in zip(names, answers, strict=True):
+                found += [Rejection(file, index, place(index), keyword, instance) for index, keyword, instance in rejected[: limit - len(found)]]
+                differ += [Difference(file, index, place(index), kernel, other) for index, kernel, other in differing[: limit - len(differ)]]
+            total = sum(number for number, _, _, _ in answers)
             result = replace(result, documents=count - len(left_out), schemas=len(schemas), rejected=total, rejections=tuple(found))
             failures += [("rejected-document", str(rejection)) for rejection in found]
             if total > len(found):
                 failures.append(("rejected-document", f"{total - len(found)} more rejections are not listed"))
+            if cross_check:
+                differences = sum(number for _, _, number, _ in answers)
+                result = replace(result, verdict_differences=differences, differences=tuple(differ))
+                failures += [("verdict-difference", str(difference)) for difference in differ]
+                if differences > len(differ):
+                    failures.append(("verdict-difference", f"{differences - len(differ)} more differences are not listed"))
     result = replace(result, seconds=watch.seconds)
     if failures:
         raise CertifyError(failures, result)

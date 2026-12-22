@@ -1335,7 +1335,7 @@ module Canon {
   // keyword anywhere in a schema document changes the set of values it accepts
   // in no way: the document accepts exactly what the stripped document accepts.
   //
-  // Mutation register (task 52). A code mutation, `StripSchema` also setting
+  // Mutation register (verification/mutations.toml, K8). A code mutation, `StripSchema` also setting
   // `format` to `None`, makes `StrippedNode` fail, on which this lemma
   // rests. A statement mutation, dropping `requires Guarded(root)`, makes this
   // lemma fail: `Valid` is not defined without it.
@@ -3875,12 +3875,13 @@ module Canon {
   // not change the members of a list, and two lists with the same members sort
   // to the same list.
   //
-  // Mutation register (task 52). A code mutation, `CanonPlain` leaving `type`
-  // as it is, makes `PlainGoesBySame` fail, on which this lemma rests: two
-  // `type` lists with the same members in two orders are equal in the sense
-  // of criterion 7 and would keep two forms. A statement mutation, `a == b`
-  // in place of `Same(a, b)`, makes this lemma fail: two documents that
-  // differ in `x-provenance` have one canonical form.
+  // Mutation register (verification/mutations.toml, K7). A code mutation,
+  // `CanonPlain` leaving `type` as it is, makes `PlainGoesBySame` fail, on
+  // which this lemma rests: two `type` lists with the same members in two
+  // orders are equal in the sense of criterion 7 and would keep two forms. A
+  // statement mutation, the second clause without its hypothesis
+  // `Guarded(a)`, makes this lemma fail: the canonical form of a document
+  // that is not Guarded is not Guarded, and `Valid` is not defined for it.
   lemma CanonFaithful(a: Root, b: Root, v: Json, o: Oracles)
     ensures Canon(Canon(a)) == Canon(a)
     ensures Guarded(a) ==> Guarded(Canon(a)) && (Valid.Valid(a, v, o) <==> Valid.Valid(Canon(a), v, o))
@@ -4595,7 +4596,7 @@ module Canon {
   // keeps the schema and the rank of `a`, and `b` moves to the rank of the
   // entry, which the Guardedness of `b` provides.
   //
-  // Mutation register (task 52). A code mutation, `Fold` accepting a taken
+  // Mutation register (verification/mutations.toml, K9). A code mutation, `Fold` accepting a taken
   // name whose entry differs from the subschema (the `OtherEntry` test
   // removed), makes `FoldAccepts` fail, which applies this lemma to `Fold`.
   // A statement mutation, dropping `requires b.defs[name] == sub`, makes this

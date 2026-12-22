@@ -78,7 +78,8 @@ def test_building_one_directly_validates_it() -> None:
     assert held[IDS[0]] is False and held[IDS[1]] is registry.TECHNIQUES[IDS[1]].default_enabled
     for bad in ({"seed": -1}, {"seed": True}, {"workers": 0}, {"model_bundle": ""}, {"techniques": {"nope.x": True}},
                 {"techniques": {IDS[0]: 1}}, {"resources": {"sample.fd": 0}}, {"resources": {"nope": 1}},
-                {"input": InputOptions(ordering_key="not a path")}, {"output": OutputOptions(certify=True)},
+                {"input": InputOptions(ordering_key="not a path")}, {"output": OutputOptions(certify=1)},  # type: ignore[arg-type]
+               
                 {"provenance_of": {"seed": "guess"}}, {"corpus": CorpusOptions(exclude_ids=(1,))}):  # fmt: skip
         with pytest.raises(ConfigError):
             RunConfiguration(**bad)  # type: ignore[arg-type]
@@ -240,18 +241,18 @@ def test_every_enabled_technique_with_a_disabled_prerequisite_is_reported(implem
     assert RunConfiguration.resolve({f"techniques.{dependent}": False}).techniques[needed] is True
 
 
-def test_certify_is_refused_until_it_is_implemented() -> None:
-    assert problems({"output.certify": True}) == ["output.certify (flag): certification inside a run is not implemented; leave it false"]
-    assert problems({}, {"output": {"certify": True}}) == [
-        "output.certify (configuration file): certification inside a run is not implemented; leave it false"
-    ]
-    config = RunConfiguration.resolve({"output.certify": False})
+def test_certify_is_a_setting_that_is_false_unless_given() -> None:
+    assert RunConfiguration.resolve({}, {"output": {"certify": True}}).output.certify is True
+    assert problems({"output.certify": 1}) == ["output.certify (flag): is 1, not true or false"]
+    config = RunConfiguration.resolve({})
     assert config.output.certify is False and "certify = false" in config.to_toml()
+    config = RunConfiguration.resolve({"output.certify": True})
+    assert config.output.certify is True and "certify = true" in config.to_toml()
 
 
 def test_several_problems_are_reported_in_one_error() -> None:
     found = problems(
-        {"workers": 0, "bogus": 1, "output.certify": True, "techniques.nope.x": True, "seed": -1},
+        {"workers": 0, "bogus": 1, "output.certify": "yes", "techniques.nope.x": True, "seed": -1},
         {"run": {"model_bundle": ""}, "resources": {"sample.fd": 2.5}},
     )
     assert len(found) == 7

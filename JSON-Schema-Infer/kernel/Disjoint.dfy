@@ -36,7 +36,7 @@
 // `OneOfIsAnyOf` (over branches that are disjoint pair by pair, `oneOf` and
 // `anyOf` accept the same values).
 //
-// Mutation register (task 52). A code mutation, `Forbids` ignoring
+// Mutation register (verification/mutations.toml, K6). A code mutation, `Forbids` ignoring
 // `patternProperties` in case 2 (an unlisted name under
 // `additionalProperties: false` taken as forbidden without
 // `MatchedByNoPattern`), makes `ForbidsSound` fail, on which `DisjointSound`

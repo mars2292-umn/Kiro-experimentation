@@ -162,8 +162,6 @@ def _setting_problems(settings: Mapping[str, Any], sources: Mapping[str, str]) -
             _, accepts, accepted = _PLAIN[name]
             if not accepts(value):
                 problems.append(Problem((name,), (source,), f"is {value!r}, not {accepted}"))
-            elif name == "output.certify" and value is True:
-                problems.append(Problem((name,), (source,), "certification inside a run is not implemented; leave it false"))
         elif name in resources.RESOURCES:
             problem = resources.RESOURCES[name].problem(value)
             if problem is not None:

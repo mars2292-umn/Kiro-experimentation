@@ -1890,8 +1890,9 @@ module Check {
   // exactly the values `Valid` accepts, and what it rejects it rejects with a
   // keyword the value fails.
   //
-  // Mutation register (task 52). A code mutation, `Passes` counting the length
-  // of a string in UTF-16 code units, makes `PassesDecides` fail, on which this
+  // Mutation register (verification/mutations.toml, K1). A code mutation,
+  // `Passes` comparing `maxLength` with the length of a string in UTF-16
+  // code units, makes `PassesDecides` fail, on which this
   // lemma rests. A statement mutation, dropping `requires Guarded(root)`, makes
   // this lemma fail: `Check` and `Valid` are not defined without it.
   lemma CheckCorrect(root: Root, v: Json, o: Oracles)

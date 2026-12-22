@@ -6,9 +6,16 @@ Certificate, and ``certify`` takes it. Then one thing is tampered with and
 ``certify`` must name the cause. Where the checker is to find the tampering,
 the digest of the changed file is corrected in the Certificate first.
 
-Until task 48 finds outliers, the Flagged_Documents are three values the
-test adds to the collection and flags by hand. The clause on certification
-inside a run (38.5) is added in task 52.
+The Flagged_Documents are three values the test adds to the collection and
+flags by hand.
+
+The second test is the clause on certification inside a run (38.5). The
+``infer`` command is run in this process with ``output.certify`` on: it
+completes, and its report says how many documents and schemas were checked.
+Run again with one thing tampered with between the emission and the check
+(the Certificate's digest of the schema, its digest of the Kernel, or a
+Constraint the checker loads), it exits 1 with the cause, and the output
+directory holds the partial report and no other file.
 """
 
 from __future__ import annotations
@@ -21,17 +28,21 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
 
 from jsinfer import CertifyError, certify, cli
+from jsinfer.kernel import adapter
+from jsinfer.kernel import certify as certify_module
+from jsinfer.pipeline import infer as pipeline
 from jsinfer.core.schema_model import split_pointer
 from jsinfer.io.ingest import documents_to_jsonl, sha256
 from jsinfer.io.validator import Validator
 from tests.conftest import REPO_ROOT, write_bundle
-from tests.pipeline_runs import KEEP_ALL, VALID_THRESHOLDS, run_collections, run_settings
+from tests.pipeline_runs import KEEP_ALL, VALID_THRESHOLDS, run, run_collections, run_settings
 
 ODD: list[Any] = ["an odd string", -98765.5, [["odd"]]]
 """The documents added and flagged. A schema of the others rejects at least one of them, unless it takes every type."""
@@ -141,10 +152,7 @@ def test_a_certificate_checks_exactly_when_its_claim_holds(
         cause = "rejected-document"
         if tampering == "constraint":
             chosen = data.draw(st.integers(0, len(documents) - 1), label="document")
-            # Beside a `not` the schema holds already (an Exclusion_Rule's), the document is refused as well.
-            given_schema = schema if isinstance(schema, dict) else {}
-            banned: dict[str, Any] = {"const": documents[chosen]}
-            schema = {**given_schema, "not": {"anyOf": [given_schema["not"], banned]} if "not" in given_schema else banned}
+            schema = banning(schema, documents[chosen])
             compiled = validator.compile(schema)
             expected = [index for index, value in enumerate(documents) if not validator.is_valid(compiled, value)]
             assert chosen in expected
@@ -169,3 +177,77 @@ def test_a_certificate_checks_exactly_when_its_claim_holds(
     rejections = caught.value.result.rejections
     assert [rejection.index for rejection in rejections] == (expected or [])
     assert all(fails_there(schema, rejection.keyword, held[rejection.index], rejection.instance) for rejection in rejections)
+
+
+def banning(schema: Any, value: Any) -> Any:
+    """The schema with one more Constraint: it refuses the value, beside a ``not`` it holds already (an Exclusion_Rule's)."""
+    given_schema = schema if isinstance(schema, dict) else {}
+    banned: dict[str, Any] = {"const": value}
+    return {**given_schema, "not": {"anyOf": [given_schema["not"], banned]} if "not" in given_schema else banned}
+
+
+class Tightening:
+    """The adapter as the check of a Certificate sees it, loading every schema with one document banned."""
+
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(adapter, name)
+
+    def to_root(self, document: Any) -> Any:
+        return adapter.to_root(banning(document, self.value))
+
+
+# Feature: json-schema-inference, Property 63: Certificates check, and only when true
+@settings(suppress_health_check=[HealthCheck.too_slow, HealthCheck.data_too_large, HealthCheck.function_scoped_fixture])
+@given(documents=run_collections(), values=run_settings(), flag=st.booleans(), data=st.data(), tampering=st.sampled_from(["schema digest", "kernel", "constraint"]))
+def test_a_run_that_certifies_itself_completes_exactly_when_the_check_passes(
+    setting: Setting, capsys: pytest.CaptureFixture[str], documents: list[Any], values: dict[str, Any], flag: bool, data: st.DataObject, tampering: str
+) -> None:  # fmt: skip
+    folder = setting.folder / f"in-run-{next(setting.numbers)}"
+    folder.mkdir()
+    held = [*documents, *ODD] if flag else list(documents)
+    flagged = list(range(len(documents), len(held)))
+    source = folder / "in.jsonl"
+    source.write_bytes(documents_to_jsonl(held))
+    asked = {**values, **KEEP_ALL, "model_bundle": setting.bundle, "workers": 1, "output.certify": True}
+
+    def command(out: Path) -> int:
+        """The ``infer`` command, its run made under the drawn settings with the documents flagged by hand."""
+        made = lambda paths, config: run([], asked, {}, files=[str(path) for path in paths], flagged=flagged).result  # noqa: E731
+        with mock.patch.object(pipeline, "infer_files", made):
+            return cli.main(["infer", str(source), "--out", str(out), "--set", f"model_bundle={setting.bundle}"])
+
+    assert command(folder / "out") == 0
+    report = json.loads((folder / "out/report.json").read_bytes())
+    assert report["status"] == {"state": "ok"} and report["kernel"]["certified"] == {"documents": len(documents), "schemas": 1}
+    certificate = (folder / "out/certificate.json").read_bytes()
+    assert certify(certificate, [source], folder / "out", workers=1).documents == len(documents)
+    unchecked = run([], {**asked, "output.certify": False}, {}, files=[str(source)], flagged=flagged).result
+    assert unchecked.certificate == certificate and "certified" not in unchecked.report["kernel"]
+
+    made = pipeline.certificate_of
+
+    def altered(*given: Any) -> bytes:
+        listed = json.loads(made(*given))
+        digest = listed["kernel"]["source_sha256"] if tampering == "kernel" else listed["schemas"][0]["sha256"]
+        changed = digest[:-1] + ("0" if digest[-1] != "0" else "1")
+        if tampering == "kernel":
+            listed["kernel"]["source_sha256"] = changed
+        else:
+            listed["schemas"][0]["sha256"] = changed
+        return json.dumps(listed).encode()
+
+    if tampering == "constraint":
+        chosen = data.draw(st.integers(0, len(documents) - 1), label="document")
+        cause, patch = "rejected-document", mock.patch.object(certify_module, "adapter", Tightening(documents[chosen]))
+    else:
+        cause, patch = ("kernel-digest" if tampering == "kernel" else "schema-digest"), mock.patch.object(pipeline, "certificate_of", altered)
+    capsys.readouterr()
+    with patch:
+        assert command(folder / "failed") == 1
+    assert capsys.readouterr().err.startswith(f"jsinfer: {pipeline.CERTIFICATION}: CertifyError: {cause}: ")
+    assert [path.name for path in (folder / "failed").iterdir()] == ["report.json"]
+    status = json.loads((folder / "failed/report.json").read_bytes())["status"]
+    assert (status["state"], status["stage"]) == ("failed", pipeline.CERTIFICATION) and f"{cause}: " in status["error"]

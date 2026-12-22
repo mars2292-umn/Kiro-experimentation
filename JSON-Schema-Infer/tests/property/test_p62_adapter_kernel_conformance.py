@@ -18,15 +18,25 @@ This test covers the clauses that need only the adapter and the Kernel:
   an equal model, and a model in the full grammar that is outside the
   fragment raises ``KernelUnsupported`` naming the construct and its pointer
   in the emitted document;
-- the Schema_Emitter's output, loaded back and converted, is the ``Root`` of
-  the model's canonical form (``tests.conformance.canonical_root``, a
-  stand-in until the Kernel holds ``Canon``).
+- the Schema_Emitter's output, loaded back, has the canonical form the
+  Kernel's ``Canon`` computes for the model (conformance check (c),
+  ``tests.conformance.assert_canonical_forms_agree``), and the same holds
+  for every corpus schema the adapter converts;
+- two documents are equal under the equality of Requirement 2 criterion 7
+  exactly when their canonical forms are identical: a document and a copy
+  that differs only in the order of its four set-like lists, only in
+  ``$schema``, or only in ``x-provenance`` have one form; a copy that
+  differs in one other keyword, and an unrelated document that is not
+  equal, have another.
 
 - the pipeline's ``naive_merge`` of a collection, converted with the adapter,
   is the Kernel's fold of ``Join`` over ``NaiveOf`` of the same values, for a
   permutation of the documents and for a split into chunks, and
   ``naive_node`` over the collection's root view gives the same schema
-  (conformance check (b)).
+  (conformance check (b)). The corpus leg takes the documents of each test
+  set of ``corpus_schemas()`` as a collection, in its own order, reversed
+  and in two fixed permutations, and with chunk sizes of 1, 2, 3 and the
+  whole collection.
 
 A later task adds the Pattern clause to this same test (61).
 """
@@ -34,6 +44,7 @@ A later task adds the Pattern clause to this same test (61).
 from __future__ import annotations
 
 import json
+import random
 from functools import reduce
 from typing import Any
 
@@ -45,12 +56,12 @@ from jsinfer.core.observations import build_store
 from jsinfer.core.schema_model import SchemaModel, node_from_document
 from jsinfer.core.views import FlagSet, root_view
 from jsinfer.io.emit import SchemaEmitter
-from jsinfer.io.load import SchemaLoader
+from jsinfer.io.load import SchemaLoader, SchemaLoadError
 from jsinfer.io.validator import Validator
 from jsinfer.kernel import adapter
 from jsinfer.kernel.adapter import KernelUnsupported
 from jsinfer.pipeline.naive_merge import naive_merge, naive_node
-from tests.conformance import canonical_root
+from tests.conformance import assert_canonical_forms_agree, assert_naive_merge_agrees, canonical_root
 from tests.strategies import (
     json_values,
     kernel_schema_documents,
@@ -101,7 +112,7 @@ def model_form(doc: Any) -> Any:
         return doc
     out: dict[str, Any] = {}
     for key, value in doc.items():
-        if key == "$schema" or (key == "$defs" and not value):
+        if key in ("$schema", "x-provenance") or (key == "$defs" and not value):
             continue
         if key in _ONE:
             out[key] = model_form(value)
@@ -118,6 +129,35 @@ def model_form(doc: Any) -> Any:
         else:
             out[key] = by_number_value(value)
     return out
+
+
+def reordered(doc: Any) -> Any:
+    """The document with each of its four set-like lists in reverse order, and the first member of an ``enum`` repeated.
+    (The adapter refuses a repeated name in ``required``, so none is repeated there.)"""
+    if not isinstance(doc, dict):
+        return doc
+    out: dict[str, Any] = {}
+    for key, value in doc.items():
+        if key in _ONE:
+            out[key] = reordered(value)
+        elif key in _MANY:
+            out[key] = [reordered(schema) for schema in value]
+        elif key in _KEYED:
+            out[key] = {name: reordered(schema) for name, schema in value.items()}
+        elif key in ("required", "enum") or (key == "type" and isinstance(value, list)):
+            out[key] = [*value[::-1], *value[:1]] if key == "enum" else value[::-1]
+        elif key == "dependentRequired":
+            out[key] = {name: needed[::-1] for name, needed in value.items()}
+        else:
+            out[key] = value
+    return out
+
+
+def with_another_keyword(doc: Any) -> Any:
+    """The document with one keyword that is no list of the four changed: another ``maxLength`` at the root."""
+    if not isinstance(doc, dict):
+        return {"maxLength": 7} if doc is True else True
+    return {**doc, "maxLength": doc.get("maxLength", 6) + 1}
 
 
 class NoOracle:
@@ -155,6 +195,7 @@ def fold(schemas: list[Any]) -> Any:
     cyclic=unguarded_schema_documents(),
     collection=st.lists(json_values(max_leaves=6, max_depth=4), min_size=1, max_size=6),
     full=supported_schema_documents(),
+    other=kernel_schema_documents(),
     data=st.data(),
 )
 def test_the_adapter_and_the_pipeline_conform_to_the_kernel(
@@ -164,6 +205,7 @@ def test_the_adapter_and_the_pipeline_conform_to_the_kernel(
     cyclic: tuple[Any, str, str],
     collection: list[Any],
     full: Any,
+    other: Any,
     data: st.DataObject,
 ) -> None:
     # A value converted to the Kernel and back.
@@ -188,8 +230,19 @@ def test_the_adapter_and_the_pipeline_conform_to_the_kernel(
         model = SchemaModel(node_from_document(document))
         assert adapter.to_root(model) == adapter.to_root(EMITTER.layout(model)[0])
         assert adapter.model_from_root(adapter.to_root(model)) == model
-        loaded = LOADER.load(EMITTER.emit(model))
-        assert adapter.to_root(loaded) == canonical_root(model)
+        assert_canonical_forms_agree(model, EMITTER, LOADER)
+
+    # Equal under criterion 2.7 exactly when the canonical forms are identical.
+    form = canonical_root(document)
+    assert canonical_root(adapter.canon(document)) == form  # the form of a form is itself
+    assert canonical_root(reordered(document)) == form and model_form(reordered(document)) == model_form(document)
+    if isinstance(document, dict):
+        assert canonical_root({**document, "$schema": "https://json-schema.org/draft/2020-12/schema"}) == form
+        assert canonical_root({key: member for key, member in document.items() if key != "$schema"}) == form
+        assert canonical_root({**document, "x-provenance": {"/type": {"technique": "t"}}}) == form
+    changed = with_another_keyword(document)
+    assert canonical_root(changed) != form and model_form(changed) != model_form(document)
+    assert (canonical_root(other) == form) == (model_form(other) == model_form(document))
 
     # A model in the full grammar: inside the fragment it converts, outside it is refused at the reference.
     full_model = SchemaModel(node_from_document(full))
@@ -232,7 +285,34 @@ def test_the_adapter_and_the_pipeline_conform_to_the_kernel(
     chunk_size = data.draw(st.integers(1, len(collection)), label="chunk size")
     ours = naive_merge(collection, chunk_size)
     assert adapter.strip(adapter.to_root(ours)) == merged  # `strip` takes off the `$schema` the emitted form names
-    reordered = data.draw(st.permutations(collection), label="document order")
-    assert naive_merge(reordered, data.draw(st.integers(1, len(collection)), label="other chunk size")) == ours
+    shuffled = data.draw(st.permutations(collection), label="document order")
+    other_size = data.draw(st.integers(1, len(collection)), label="other chunk size")
+    assert naive_merge(shuffled, other_size) == ours
+    assert assert_naive_merge_agrees(collection, [shuffled], chunk_sizes=(chunk_size, other_size)) == merged
     over_view = SchemaModel(naive_node(root_view(build_store(collection, chunk_size), FlagSet())))
     assert over_view == ours and adapter.strip(adapter.to_root(over_view)) == merged
+
+
+# Feature: json-schema-inference, Property 62: The adapter and the pipeline conform to the Kernel
+def test_the_pipelines_naive_merge_is_the_kernels_on_corpus_test_sets(corpus_schema: tuple[str, Any, list[Any], list[Any]]) -> None:
+    name, _, positives, negatives = corpus_schema
+    collection = [*positives, *negatives]
+    if not collection:
+        pytest.skip(f"{name}: the schema has no test documents")
+    orders = [collection[::-1], *(random.Random(seed).sample(collection, len(collection)) for seed in (1, 2))]
+    merged = assert_naive_merge_agrees(collection, orders, chunk_sizes=(1, 2, 3, len(collection)))
+    oracle = adapter.oracles(NoOracle())
+    assert all(adapter.check(merged, adapter.to_json(document), oracle) is None for document in collection)
+
+
+# Feature: json-schema-inference, Property 62: The adapter and the pipeline conform to the Kernel
+def test_the_emitted_form_of_a_corpus_schema_has_the_kernels_canonical_form(corpus_schema: tuple[str, Any, list[Any], list[Any]]) -> None:
+    name, schema, _, _ = corpus_schema
+    try:
+        model = LOADER.load(schema)
+        adapter.to_root(model)
+    except SchemaLoadError as failure:
+        pytest.skip(f"{name}: the Schema_Loader does not take the schema: {failure}")
+    except KernelUnsupported as refusal:
+        pytest.skip(f"{name}: the adapter does not convert the schema: {refusal.construct}")
+    assert_canonical_forms_agree(model, EMITTER, LOADER)

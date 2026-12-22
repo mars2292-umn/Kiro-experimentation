@@ -39,7 +39,7 @@ Counting
 ``oneOf`` after a change (5.5, 11.5)
     After each relaxation, and after each removal round, the Kernel's
     disjointness check is asked again about every ``oneOf`` of the model
-    (``io.emit.recheck_one_of``). A list it no longer accepts goes under
+    (``recheck_one_of``). A list it no longer accepts goes under
     ``anyOf``, and the branch form of an Exclusion_Rule into the ``not``
     form. Each is a change like any other: shown by the Widening check
     where it accepts the model after it, and by the next pass otherwise,
@@ -78,7 +78,7 @@ from jsinfer.decide import relax
 from jsinfer.decide.engine import MDL_TECHNIQUE, DecisionPoint, RecordTemplate
 from jsinfer.decide.relax import Change, Draft, FailureGroup, Inducer, Relaxation, RelaxationError
 from jsinfer.deps import exclusions
-from jsinfer.io.emit import NO_LONGER_DISJOINT, REWRITTEN, CleanPass, Rechecked, SchemaEmitter, join_pointer, model_digest, recheck_one_of
+from jsinfer.io.emit import CONVERTED, NO_LONGER_DISJOINT, REWRITTEN, CleanPass, Rechecked, SchemaEmitter, join_pointer, model_digest, unaccepted_one_ofs, written
 from jsinfer.io.ingest import DocumentStore, parse_document
 from jsinfer.io.validator import Compiled, CompileError, Validator
 from jsinfer.kernel import adapter as kernel
@@ -107,6 +107,46 @@ def covers_of(model: SchemaModel | Sequence[Cover], docs: DocumentStore) -> list
 
 Place = tuple[str | int, ...]
 """Where a value sits in a document: keys and element positions."""
+
+
+def recheck_one_of(model: SchemaModel) -> list[Rechecked]:
+    """Ask the Kernel again about every ``oneOf`` of the model, and take away those it no longer accepts (5.5, 11.5).
+
+    It stands here and not in the Schema_Emitter because it rewrites rules
+    with the Dependency_Miner's code, which the check of a Certificate must
+    not import (38.3). Called after a pass that may have changed something inside a branch.
+    The Variant or Tagged_Union branches go under ``anyOf``, their records
+    with them; beside an ``anyOf`` the node holds already, into a new
+    ``allOf`` entry. The branch form of an Exclusion_Rule is rewritten into
+    the ``not`` form of 11.6. Each record concerned names the change and its
+    reason in its details. The model is changed in place; the changes come
+    back in tree order.
+    """
+    done = []
+    for pointer, node in unaccepted_one_ofs(model):
+        here, before = join_pointer(pointer, "oneOf"), written(node, "oneOf")
+        note = {"branch_form": {"from": "oneOf", "reason": NO_LONGER_DISJOINT}}
+        if exclusions.is_branch_form(model.provenance, node):
+            ids = exclusions.rewrite_as_not(node, model.provenance, NO_LONGER_DISJOINT)
+            done.append(Rechecked(REWRITTEN, here, before, written(node, "not"), ids))
+            continue
+        branches = node.kw.pop("oneOf")
+        holder, extra = node, []
+        if "anyOf" in node.kw:
+            holder = SchemaNode()
+            node.kw.setdefault("allOf", []).append(holder)
+            extra = [ConstraintId(node.nid, "allOf")]
+        holder.kw["anyOf"] = branches
+        ids = []
+        for index in range(len(branches)):
+            record = model.provenance.pop(ConstraintId(node.nid, "oneOf", index), None)
+            ids.append(ConstraintId(holder.nid, "anyOf", index))
+            if record is not None:
+                model.provenance[ids[-1]] = replace(record, details={**record.details, **note})
+                if extra:
+                    model.provenance.setdefault(extra[0], model.provenance[ids[-1]])
+        done.append(Rechecked(CONVERTED, here, before, written(holder, "anyOf"), (*ids, *extra)))
+    return done
 
 
 @dataclass(frozen=True)

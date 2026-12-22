@@ -34,8 +34,8 @@ record or a record has no Constraint.
 
 ``branch_keyword`` decides between ``oneOf`` and ``anyOf`` for a list of
 branches (5.5): it asks the Kernel's disjointness check for every pair, and
-no other code decides between the two keywords. ``recheck_one_of`` asks
-again for every ``oneOf`` of a model, after a pass that may have changed a
+no other code decides between the two keywords. ``recheck_one_of`` of the
+soundness stage asks again for every ``oneOf`` of a model, after a pass that may have changed a
 branch: a list the check no longer accepts goes under ``anyOf``, and the
 branch form of an Exclusion_Rule into the ``not`` form (never ``anyOf``).
 
@@ -289,48 +289,8 @@ def unaccepted_one_ofs(model: SchemaModel) -> list[tuple[str, SchemaNode]]:
     ]  # fmt: skip
 
 
-def _written(node: SchemaNode, keyword: str) -> Any:
+def written(node: SchemaNode, keyword: str) -> Any:
     return SchemaEmitter().layout(SchemaNode(kw={keyword: node.kw[keyword]}))[0][keyword]
-
-
-def recheck_one_of(model: SchemaModel) -> list[Rechecked]:
-    """Ask the Kernel again about every ``oneOf`` of the model, and take away those it no longer accepts (5.5, 11.5).
-
-    Called after a pass that may have changed something inside a branch.
-    The Variant or Tagged_Union branches go under ``anyOf``, their records
-    with them; beside an ``anyOf`` the node holds already, into a new
-    ``allOf`` entry. The branch form of an Exclusion_Rule is rewritten into
-    the ``not`` form of 11.6. Each record concerned names the change and its
-    reason in its details. The model is changed in place; the changes come
-    back in tree order.
-    """
-    from jsinfer.deps import exclusions  # noqa: PLC0415 - that module imports this one
-
-    done = []
-    for pointer, node in unaccepted_one_ofs(model):
-        here, before = join_pointer(pointer, "oneOf"), _written(node, "oneOf")
-        note = {"branch_form": {"from": "oneOf", "reason": NO_LONGER_DISJOINT}}
-        if exclusions.is_branch_form(model.provenance, node):
-            ids = exclusions.rewrite_as_not(node, model.provenance, NO_LONGER_DISJOINT)
-            done.append(Rechecked(REWRITTEN, here, before, _written(node, "not"), ids))
-            continue
-        branches = node.kw.pop("oneOf")
-        holder, extra = node, []
-        if "anyOf" in node.kw:
-            holder = SchemaNode()
-            node.kw.setdefault("allOf", []).append(holder)
-            extra = [ConstraintId(node.nid, "allOf")]
-        holder.kw["anyOf"] = branches
-        ids = []
-        for index in range(len(branches)):
-            record = model.provenance.pop(ConstraintId(node.nid, "oneOf", index), None)
-            ids.append(ConstraintId(holder.nid, "anyOf", index))
-            if record is not None:
-                model.provenance[ids[-1]] = replace(record, details={**record.details, **note})
-                if extra:
-                    model.provenance.setdefault(extra[0], model.provenance[ids[-1]])
-        done.append(Rechecked(CONVERTED, here, before, _written(holder, "anyOf"), (*ids, *extra)))
-    return done
 
 
 def emit_schema(model: SchemaModel, inline_provenance: bool = False) -> bytes:

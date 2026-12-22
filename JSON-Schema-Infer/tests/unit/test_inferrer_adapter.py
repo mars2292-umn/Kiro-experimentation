@@ -93,11 +93,6 @@ def test_with_cross_checking_off_the_differences_are_not_checked_and_never_zero(
     assert found.certification.verdict_differences != 0 and certify.calls[0][3] == {"cross_check": False}
 
 
-def test_a_cross_check_that_is_not_built_is_not_recorded_as_anything(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    with pytest.raises(NotImplementedError):
-        run(tmp_path, monkeypatch, Recorder(NotImplementedError("the cross-check")))
-
-
 def test_a_run_above_the_document_limit_is_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     certify = Recorder(CertifyResult(documents=12, schemas=1))
     skipped = run(tmp_path, monkeypatch, certify, certify_max_documents=11)

@@ -19,9 +19,15 @@ This file is the one entry point for everything that keeps the proofs honest:
   files only through these loaders, so a malformed row is rejected in one
   place;
 - the ``trace`` command: every acceptance criterion of ``requirements.md``
-  against the matrix, with each evidence reference resolved (Requirement 39.7).
+  against the matrix, with each evidence reference resolved (Requirement 39.7);
+- the ``audit`` command: every entry of the mutation register
+  (``verification/mutations.toml``) is applied to a copy of the Kernel, and
+  the proof of the lemma it names must fail (Requirement 39.5).
 
-Usage: ``python scripts/verify.py toolchain | verify [--write] | trace``. Each command
+The ``verify`` command runs every proof once under each solver seed of
+``toolchain.toml`` (Requirement 39.4).
+
+Usage: ``python scripts/verify.py toolchain | verify [--write] | audit [--only K7] [--jobs N] | trace``. Each command
 exits 0 on success, 1 when its check fails, and 2 when an input file cannot be
 read.
 """
@@ -41,7 +47,8 @@ import subprocess
 import sys
 import tempfile
 import tomllib
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -50,6 +57,7 @@ VERIFICATION = REPO_ROOT / "verification"
 TOOLCHAIN_FILE = VERIFICATION / "toolchain.toml"
 TRACEABILITY_FILE = VERIFICATION / "traceability.csv"
 TRUSTED_FILE = VERIFICATION / "trusted.toml"
+MUTATIONS_FILE = VERIFICATION / "mutations.toml"
 KERNEL_DIR = REPO_ROOT / "kernel"
 REQUIREMENTS_FILE = REPO_ROOT / ".kiro" / "specs" / "json-schema-inference" / "requirements.md"
 TESTS_ROOT = REPO_ROOT / "tests"
@@ -100,6 +108,7 @@ class Toolchain:
     dafny_verify_options: tuple[str, ...]  # for `dafny verify` and `measure-complexity` only
     dafny_target: str
     resource_limit: int
+    seeds: tuple[int, ...]  # the solver seeds every proof is checked under
     archives: dict[str, tuple[str, str]]  # platform -> (archive file name, SHA-256)
     z3_version: str
     z3_file: str
@@ -136,6 +145,7 @@ def load_toolchain(path: Path = TOOLCHAIN_FILE) -> Toolchain:
             dafny_verify_options=tuple(dafny.get("verify_options", ())),
             dafny_target=dafny["target"],
             resource_limit=dafny["resource_limit"],
+            seeds=tuple(dafny["seeds"]),
             archives=archives,
             z3_version=z3["version"],
             z3_file=z3["file"],
@@ -151,6 +161,11 @@ def load_toolchain(path: Path = TOOLCHAIN_FILE) -> Toolchain:
         problems.append("dafny.core_sha256 must be a SHA-256 digest")
     if isinstance(toolchain.resource_limit, bool) or not isinstance(toolchain.resource_limit, int) or toolchain.resource_limit < 1:
         problems.append("dafny.resource_limit must be a positive integer")
+    count = dafny.get("seed_count")
+    if any(isinstance(seed, bool) or not isinstance(seed, int) or seed < 0 for seed in toolchain.seeds) or len(set(toolchain.seeds)) != len(toolchain.seeds):
+        problems.append("dafny.seeds must be distinct non-negative integers")
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1 or count != len(toolchain.seeds):
+        problems.append(f"dafny.seed_count must be a positive integer and the number of dafny.seeds, got {count!r} for {len(toolchain.seeds)} seeds")
     for name in PLATFORMS:
         if name not in toolchain.archives or not _is_sha256(toolchain.archives[name][1]):
             problems.append(f"dafny.archives.{name} needs a file and a SHA-256 digest")
@@ -443,33 +458,121 @@ def run_proofs(
     kernel_dir: Path,
     *,
     resource_limit: int | None = None,
+    seed: int | None = None,
+    files: Sequence[str] | None = None,
     execute: Callable[[Sequence[str], Path], tuple[int, str]] = _dafny,
 ) -> ProofRun:
-    """Run ``dafny verify`` over every ``.dfy`` file under ``kernel_dir`` with the pinned options.
+    """Run the Dafny verifier over every ``.dfy`` file under ``kernel_dir`` with the pinned options.
 
     ``resource_limit`` replaces the limit of ``toolchain.toml`` (tests pass a
     tiny one). A directory without Dafny files is an empty, successful run.
+    Without ``seed`` the command is ``dafny verify``. With one it is ``dafny
+    measure-complexity --random-seed``: the same verifier, run once, with
+    what goes to the solver and the solver itself randomized from the seed.
+    ``dafny verify`` takes no seed.
+
+    With ``files`` only those are verified, and the other Dafny files of the
+    directory are given as libraries: read, and not verified. Dafny warns of
+    each library file, so warnings are allowed in that case.
     """
     limit = toolchain.resource_limit if resource_limit is None else resource_limit
-    files = [path.relative_to(kernel_dir).as_posix() for path in kernel_files(kernel_dir)]
-    if not files:
+    every = [path.relative_to(kernel_dir).as_posix() for path in kernel_files(kernel_dir)]
+    if not every:
         return ProofRun((), 0, "", limit)
+    libraries = [] if files is None else [name for name in every if name not in files]
+    files = every if files is None else [name for name in every if name in files]
     with tempfile.TemporaryDirectory(prefix="jsinfer-verify-") as scratch:
         log = Path(scratch) / "proofs.csv"
         command = [
             str(home / "dafny"),
-            "verify",
+            *(("verify",) if seed is None else ("measure-complexity", "--random-seed", str(seed))),
             *toolchain.dafny_options,
             *toolchain.dafny_verify_options,
             "--resource-limit",
             str(limit),
             "--log-format",
             f"csv;LogFileName={log}",
+            *(part for name in libraries for part in ("--library", name)),
+            *(("--allow-warnings",) if libraries else ()),
             *files,
         ]
         status, output = execute(command, kernel_dir)
         proofs = parse_proof_log(log.read_text(encoding="utf-8"), output) if log.is_file() else ()
     return ProofRun(proofs, status, output, limit)
+
+
+NOT_RUN = "not-run"  # of a declaration a seed's run did not log: Dafny stopped before it
+
+
+@dataclass(frozen=True)
+class Unstable:
+    """A declaration whose proof passes under some seeds and not under others."""
+
+    declaration: str
+    passing: tuple[int, ...]
+    failing: tuple[tuple[int, str], ...]  # each seed with how the proof ended under it
+
+
+@dataclass(frozen=True)
+class SeededRuns:
+    """The runs of the verifier under each seed (39.4), in the order of the seeds."""
+
+    runs: tuple[tuple[int, ProofRun], ...]
+
+    def outcomes(self) -> dict[str, dict[int, str]]:
+        """For each declaration and seed: PASSED when every proof of it passed, else how the first that did not ended."""
+        found: dict[str, dict[int, str]] = {}
+        for seed, run in self.runs:
+            for proof in sorted(run.proofs, key=lambda proof: (proof.outcome == PASSED, proof.name)):
+                found.setdefault(proof.declaration, {}).setdefault(seed, proof.outcome)
+        seeds = [seed for seed, _ in self.runs]
+        return {declaration: {seed: found[declaration].get(seed, NOT_RUN) for seed in seeds} for declaration in sorted(found)}
+
+    @property
+    def unstable(self) -> tuple[Unstable, ...]:
+        found = []
+        for declaration, by_seed in self.outcomes().items():
+            passing = tuple(seed for seed, outcome in by_seed.items() if outcome == PASSED)
+            if passing and len(passing) < len(by_seed):
+                found.append(Unstable(declaration, passing, tuple((seed, outcome) for seed, outcome in by_seed.items() if outcome != PASSED)))
+        return tuple(found)
+
+    @property
+    def failed(self) -> tuple[tuple[str, str], ...]:
+        """The declarations whose proof passes under no seed, each with how it ended under the first."""
+        return tuple(
+            (declaration, next(iter(by_seed.values())))
+            for declaration, by_seed in self.outcomes().items() if PASSED not in by_seed.values()
+        )  # fmt: skip
+
+    @property
+    def ok(self) -> bool:
+        """Whether every proof passed under every seed."""
+        return all(run.ok for _, run in self.runs)
+
+
+def run_seeds(toolchain: Toolchain, home: Path, kernel_dir: Path, *, resource_limit: int | None = None, seeds: Sequence[int] | None = None) -> SeededRuns:
+    """Run every proof once under each seed of ``toolchain.toml`` (or of ``seeds``), all within the resource limit."""
+    chosen = toolchain.seeds if seeds is None else tuple(seeds)
+    return SeededRuns(tuple((seed, run_proofs(toolchain, home, kernel_dir, resource_limit=resource_limit, seed=seed)) for seed in chosen))
+
+
+def seeds_report(seeded: SeededRuns) -> list[str]:
+    """One line per declaration that did not pass under every seed: failed under all of them, or unstable."""
+    limit = seeded.runs[0][1].resource_limit if seeded.runs else 0
+    reasons = {
+        FAILED: "the proof fails", TIMED_OUT: "the proof timed out", OVER_LIMIT: f"the proof is over the resource limit of {limit}",
+        NOT_RUN: "the proof was not run",
+    }  # fmt: skip
+    seeds = [seed for seed, _ in seeded.runs]
+    lines = [f"{declaration}: failed: {reasons[outcome]} under every seed {seeds}" for declaration, outcome in seeded.failed]
+    for one in seeded.unstable:
+        failing = ", ".join(f"{seed} ({reasons[outcome]})" for seed, outcome in one.failing)
+        lines.append(f"{one.declaration}: unstable: the proof passes under the seeds {list(one.passing)} and not under {failing}")
+    for seed, run in seeded.runs:
+        if run.status != 0 and not run.failures:
+            lines.append(f"seed {seed}: Dafny exited with status {run.status} without naming a proof that failed; see its output")
+    return lines
 
 
 def module_of(declaration: str, modules: Sequence[str]) -> str:
@@ -646,8 +749,15 @@ def command_verify(
     generated_dir: Path | None = None,
     verified_file: Path | None = None,
     write: bool = False,
+    seeds: Sequence[int] | None = None,
 ) -> int:
     """The ``verify`` command: the toolchain check, the escape scan, every proof under ``kernel_dir``, the compiled Kernel, the stamp.
+
+    Every proof is run once under each solver seed of ``toolchain.toml``
+    (``seeds`` replaces them). A proof that passes under every seed passes.
+    One that passes under none is reported as failed, and one that passes
+    under some and not others as unstable, with the seeds on each side; the
+    command fails for either.
 
     ``home`` is the Dafny installation (located when None) and
     ``trusted_file`` the Trusted_Assumption register (``trusted.toml`` when
@@ -662,7 +772,7 @@ def command_verify(
     Returns the exit status: 0 when everything passed; 1 on a toolchain
     mismatch, a register that is malformed or lacks a required assumption, an
     escape the register does not name, a register entry that matches no
-    escape, a proof that did not pass, or compiled Python that differs from
+    escape, a proof that did not pass under every seed, or compiled Python that differs from
     the compiler's output; 2 when an input cannot be read.
     """
     trusted_file = TRUSTED_FILE if trusted_file is None else trusted_file
@@ -710,17 +820,24 @@ def command_verify(
     if not files:
         print(f"proofs: no Dafny file under {kernel_dir}; nothing to verify")
         return 0
-    run = run_proofs(toolchain, home, kernel_dir, resource_limit=resource_limit)
+    seeded = run_seeds(toolchain, home, kernel_dir, resource_limit=resource_limit, seeds=seeds)
     modules = sorted(name for name, kind in kernel_declarations(kernel_dir).items() if kind == "module")
-    for line in module_report(run, modules):
-        print(line)
-    if not run.ok:
-        if run.output:
-            print(run.output, file=sys.stderr)
-        for line in failure_report(run):
+    for seed, run in seeded.runs:
+        print(f"seed {seed}: {sum(1 for proof in run.proofs if proof.outcome == PASSED)} of {len(run.proofs)} proofs pass")
+        for line in module_report(run, modules):
+            print(f"  {line}")
+    if not seeded.ok:
+        for seed, run in seeded.runs:
+            if not run.ok and run.output:
+                print(f"seed {seed}:\n{run.output}", file=sys.stderr)
+        for line in seeds_report(seeded):
             print(line, file=sys.stderr)
         return 1
-    print(f"proofs: all {len(run.proofs)} pass within the resource limit {run.resource_limit} ({len(files)} Dafny files)")
+    (_, run), *_ = seeded.runs
+    print(
+        f"proofs: all {len(run.proofs)} pass under each of the seeds {[seed for seed, _ in seeded.runs]} "
+        f"within the resource limit {run.resource_limit} ({len(files)} Dafny files)"
+    )
     if generated_dir is None:
         return 0
     status = check_generated(toolchain, home, kernel_dir, generated_dir, write=write)
@@ -728,6 +845,204 @@ def command_verify(
         return status
     write_stamp(toolchain, generated_dir, generated_dir.parent / "verified.json" if verified_file is None else verified_file)
     return 0
+
+
+# ---------------------------------------------------------------------------
+# Mutation register and its audit (39.5)
+# ---------------------------------------------------------------------------
+
+MUTATION_KINDS = ("code", "statement")
+CAUGHT, NOT_CAUGHT, WRONG_LEMMA, STALE, REFUSED = "caught", "not caught", "wrong lemma", "stale", "refused"
+_DFY_MODULE = re.compile(rf"^\s*(?:abstract\s+)?module\s+(?:\{{[^{{}}]*\}}\s*)*({_DFY_NAME})", re.MULTILINE)
+_DFY_IMPORT = re.compile(rf"^\s*import\s+(?:opened\s+)?(?:{_DFY_NAME}\s*=\s*)?({_DFY_NAME})", re.MULTILINE)
+
+
+class MutationFileError(ValueError):
+    """``mutations.toml`` is malformed."""
+
+
+@dataclass(frozen=True)
+class Mutation:
+    """One entry of the mutation register: a change of the Kernel source under which a theorem is false."""
+
+    theorem: str  # "K1" to "K11"
+    kind: str  # "code": an executable function is changed; "statement": a hypothesis of the theorem is weakened
+    file: str  # under the Kernel directory
+    search: str  # occurs exactly once in the file
+    replace: str
+    lemma: str  # the declaration whose proof must fail, as Dafny names it: "Check.PassesDecides"
+
+
+@dataclass(frozen=True)
+class MutationRegister:
+    theorems: dict[str, str]  # each theorem with a declaration the Kernel holds exactly when it holds the theorem
+    mutations: tuple[Mutation, ...]
+
+
+def load_mutations(path: Path = MUTATIONS_FILE) -> MutationRegister:
+    """Read and check ``mutations.toml``; a malformed file is a :class:`MutationFileError`."""
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        raise MutationFileError(f"{path}: {error!r}") from None
+    theorems, entries, problems = data.get("theorems"), data.get("mutation", []), []
+    if not isinstance(theorems, dict) or not theorems or not all(isinstance(name, str) and name for name in theorems.values()):
+        raise MutationFileError(f"{path}: the table [theorems] must name a declaration for each theorem")
+    if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
+        raise MutationFileError(f"{path}: the entries are tables [[mutation]]")
+    found = []
+    for number, entry in enumerate(entries, start=1):
+        where = f"mutation {number}"
+        for key in ("theorem", "kind", "file", "search", "replace", "lemma"):
+            if not isinstance(entry.get(key), str) or (key != "replace" and not entry[key]):
+                problems.append(f"{where}: `{key}` must be a non-empty string" if key != "replace" else f"{where}: `replace` must be a string")
+        unknown = sorted(set(entry) - {"theorem", "kind", "file", "search", "replace", "lemma"})
+        if unknown:
+            problems.append(f"{where}: unknown keys {unknown}")
+        if problems and problems[-1].startswith(where):
+            continue
+        if entry["theorem"] not in theorems:
+            problems.append(f"{where}: {entry['theorem']!r} is not a theorem of [theorems]")
+        if entry["kind"] not in MUTATION_KINDS:
+            problems.append(f"{where}: the kind is one of {list(MUTATION_KINDS)}, not {entry['kind']!r}")
+        if entry["search"] == entry["replace"]:
+            problems.append(f"{where}: the replacement is the search string")
+        if Path(entry["file"]).is_absolute() or ".." in Path(entry["file"]).parts:
+            problems.append(f"{where}: the file is a path under the Kernel directory, not {entry['file']!r}")
+        found.append(Mutation(*(entry[key] for key in ("theorem", "kind", "file", "search", "replace", "lemma"))))
+    if problems:
+        raise MutationFileError(f"{path}: " + "; ".join(problems))
+    return MutationRegister(dict(theorems), tuple(found))
+
+
+def missing_kinds(register: MutationRegister, declarations: Mapping[str, str]) -> list[str]:
+    """One line per theorem the Kernel holds that lacks a code entry or a statement entry."""
+    lines = []
+    for theorem, declaration in register.theorems.items():
+        if declaration not in declarations:
+            continue  # the Kernel does not hold the theorem yet
+        held = {mutation.kind for mutation in register.mutations if mutation.theorem == theorem}
+        lines += [f"{theorem} ({declaration}): no {kind} mutation" for kind in MUTATION_KINDS if kind not in held]
+    return lines
+
+
+def affected_files(kernel_dir: Path, file: str) -> list[str]:
+    """The file and every Dafny file that holds a module importing one of its modules, directly or through others."""
+    modules: dict[str, set[str]] = {}
+    imports: dict[str, set[str]] = {}
+    for path in kernel_files(kernel_dir):
+        code = dafny_code(path.read_text(encoding="utf-8"))
+        name = path.relative_to(kernel_dir).as_posix()
+        modules[name], imports[name] = set(_DFY_MODULE.findall(code)), set(_DFY_IMPORT.findall(code))
+    chosen = {file}
+    while True:
+        held = set().union(*(modules.get(name, set()) for name in chosen))
+        more = {name for name in imports if imports[name] & held} - chosen
+        if not more:
+            return sorted(chosen)
+        chosen |= more
+
+
+def mutate(kernel_dir: Path, target: Path, mutation: Mutation) -> str | None:
+    """Copy the Kernel sources to ``target`` with the mutation applied. Returns why the entry is stale, if it is."""
+    source = kernel_dir / mutation.file
+    if not source.is_file():
+        return f"there is no file {mutation.file}"
+    text = source.read_text(encoding="utf-8")
+    count = text.count(mutation.search)
+    if count != 1:
+        return f"the search string occurs {count} times in {mutation.file}, not once"
+    for path in kernel_files(kernel_dir):
+        copy = target / path.relative_to(kernel_dir)
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, copy)
+    (target / mutation.file).write_text(text.replace(mutation.search, mutation.replace), encoding="utf-8")
+    return None
+
+
+def audit_entry(
+    toolchain: Toolchain, home: Path, kernel_dir: Path, mutation: Mutation, *, prove: Callable[..., ProofRun] | None = None
+) -> tuple[str, str]:  # fmt: skip
+    """Apply one mutation to a copy of the Kernel and verify its module and those that import it.
+
+    Returns the outcome and a detail: ``caught`` when the proof of the named
+    lemma fails; ``wrong lemma`` when proofs fail and its is not among them;
+    ``not caught`` when every proof passes; ``stale`` when the search string
+    does not occur exactly once; ``refused`` when Dafny stops before any
+    proof (the mutated source does not resolve), which shows nothing.
+    """
+    prove = run_proofs if prove is None else prove
+    with tempfile.TemporaryDirectory(prefix="jsinfer-audit-") as scratch:
+        target = Path(scratch) / "kernel"
+        stale = mutate(kernel_dir, target, mutation)
+        if stale is not None:
+            return STALE, stale
+        run = prove(toolchain, home, target, files=affected_files(target, mutation.file))
+    failed = sorted({proof.declaration for proof in run.proofs if proof.outcome == FAILED})
+    other = sorted({proof.declaration for proof in run.proofs if proof.outcome not in (PASSED, FAILED)})
+    if mutation.lemma in failed:
+        return CAUGHT, ""
+    if failed or other:
+        over = f"; over the limit or timed out: {', '.join(other)}" if other else ""
+        return WRONG_LEMMA, f"the proofs that fail are of {', '.join(failed) if failed else 'no declaration'}{over}"
+    if run.status != 0:
+        lines = [line for line in run.output.splitlines() if "Error" in line]
+        return REFUSED, f"Dafny exited with status {run.status} before any proof failed" + (f": {lines[0].strip()}" if lines else "")
+    return NOT_CAUGHT, f"all {len(run.proofs)} proofs pass"
+
+
+def command_audit(
+    kernel_dir: Path = KERNEL_DIR,
+    *,
+    mutations_file: Path = MUTATIONS_FILE,
+    toolchain_file: Path = TOOLCHAIN_FILE,
+    home: Path | None = None,
+    check: Callable[[Toolchain, Path | None], list[Mismatch]] = check_toolchain,
+    prove: Callable[..., ProofRun] | None = None,
+    only: Sequence[str] = (),
+    jobs: int = 1,
+) -> int:
+    """The ``audit`` command: every mutation of the register must make the proof of its lemma fail.
+
+    Each entry is tried on a copy of ``kernel_dir`` in a temporary directory;
+    neither the Kernel sources nor the compiled Kernel are changed. One line
+    is printed per entry, then a summary. ``only`` restricts the run to the
+    theorems named (the check for missing kinds is still made over all), and
+    ``jobs`` entries are tried at a time.
+
+    Returns 0 when every mutation is caught by its lemma and every theorem
+    the Kernel holds has an entry of each kind; 1 when a mutation is not
+    caught, is caught by another lemma, is stale or is refused, when a kind
+    is missing, or on a toolchain mismatch; 2 when an input cannot be read.
+    """
+    try:
+        toolchain = load_toolchain(toolchain_file)
+        register = load_mutations(mutations_file)
+    except (ToolchainFileError, MutationFileError) as error:
+        print(error, file=sys.stderr)
+        return 2
+    if not kernel_dir.is_dir():
+        print(f"{kernel_dir}: no such Kernel directory", file=sys.stderr)
+        return 2
+    home = locate_dafny() if home is None else home
+    mismatches = check(toolchain, home)
+    if mismatches:
+        print("the installed toolchain is not the pinned one; no mutation was tried", file=sys.stderr)
+        for mismatch in mismatches:
+            print(mismatch, file=sys.stderr)
+        return 1
+    assert home is not None
+    missing = missing_kinds(register, kernel_declarations(kernel_dir))
+    chosen = [mutation for mutation in register.mutations if not only or mutation.theorem in only]
+    with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+        outcomes = list(pool.map(lambda mutation: audit_entry(toolchain, home, kernel_dir, mutation, prove=prove), chosen))
+    for mutation, (outcome, detail) in zip(chosen, outcomes, strict=True):
+        print(f"{mutation.theorem} {mutation.kind}: {mutation.lemma}: {outcome}" + (f" ({detail})" if detail else ""))
+    for line in missing:
+        print(line, file=sys.stderr)
+    caught = sum(1 for outcome, _ in outcomes if outcome == CAUGHT)
+    print(f"audit: {caught} of {len(chosen)} mutations are caught by the lemma named; {len(missing)} missing kinds")
+    return 0 if caught == len(chosen) and not missing else 1
 
 
 # ---------------------------------------------------------------------------
@@ -1580,6 +1895,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "(default: src/jsinfer/kernel/_generated for kernel/, none for another Kernel directory)",
     )
     verify.add_argument("--write", action="store_true", help="replace the compiled Kernel with the fresh translation instead of failing")
+    audit = commands.add_parser("audit", help="try every mutation of verification/mutations.toml: each must make its lemma fail")
+    audit.add_argument("--kernel", type=Path, default=KERNEL_DIR, help="the Kernel directory (default: kernel/); it is copied, never changed")
+    audit.add_argument("--mutations", type=Path, default=MUTATIONS_FILE, help="the mutation register (default: verification/mutations.toml)")
+    audit.add_argument("--only", action="append", default=[], metavar="THEOREM", help="try the entries of this theorem only (may be repeated)")
+    audit.add_argument("--jobs", type=int, default=1, help="how many entries to try at a time (default: 1)")
     tracer = commands.add_parser("trace", help="check the traceability matrix against the requirements")
     tracer.add_argument("--requirements", type=Path, default=REQUIREMENTS_FILE, help="the requirements document")
     tracer.add_argument("--matrix", type=Path, default=TRACEABILITY_FILE, help="the traceability matrix")
@@ -1612,6 +1932,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return command_verify(
             args.kernel, resource_limit=args.resource_limit, trusted_file=args.trusted, generated_dir=generated, write=args.write
         )
+    if args.command == "audit":
+        if args.jobs < 1:
+            parser.error("--jobs must be a positive integer")
+        return command_audit(args.kernel, mutations_file=args.mutations, only=args.only, jobs=args.jobs)
     if args.command == "trace":
         return command_trace(
             args.requirements, args.matrix, kernel_dir=args.kernel, tests_root=args.tests, source_root=args.source, strict=args.strict

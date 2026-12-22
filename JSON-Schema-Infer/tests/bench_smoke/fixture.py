@@ -165,8 +165,7 @@ def configure(directory: Path, bundle: str, out: str) -> Path:
         "run": {"model_bundle": bundle, "workers": 1, "seed": 7, "out": out, "systems": ["inferrer", "naive_merge"]},
         "corpus": {"manifest": "corpus/manifest.json", "split": "split.json", "schemastore": "schemastore", "schemastore_revision": REVISION},
         "data": {"real_datasets": "real.json", "training_sizes": [8], "heldout_documents": 20, "folds": 2},
-        # `certify` raises NotImplementedError for the cross-check until it is built (task 52).
-        "certify": {"cross_check": False},
+        "certify": {"cross_check": True},
         "resources": {"bench.run_timeout_s": 300.0, "bootstrap.resamples": 50, "split.train": 0.4, "split.val": 0.2, "split.heldout": 0.4},
     }
     target = directory / f"bench-{out}.toml"

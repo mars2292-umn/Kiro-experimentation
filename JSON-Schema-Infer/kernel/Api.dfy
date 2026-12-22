@@ -44,8 +44,10 @@
 // This module uses no `expect`, no method, no `{:extern}`, and no partial
 // operation: it indexes a sequence only within its length and divides nothing.
 //
-// Mutation register (task 52). A code mutation, `Check` answering without
-// the Guardedness check, is refused by the verifier at the call of
+// Mutations of this module, for a check by hand; the entries of the mutation
+// register (verification/mutations.toml) are those of the theorems, in the
+// modules that hold them. A code mutation, `Check` answering without the
+// Guardedness check, is refused by the verifier at the call of
 // `Check.Check`, whose precondition is `Guarded(root)`. A statement
 // mutation, `WidensIsSound` without `Widens(root, root') == Ok(true)`, makes
 // that lemma fail.

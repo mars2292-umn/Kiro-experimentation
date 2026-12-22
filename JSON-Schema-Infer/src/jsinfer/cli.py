@@ -282,9 +282,6 @@ def run_certify(args: argparse.Namespace) -> int:
     try:
         given = {CERTIFY_SETTINGS[name]: value for name, value in flags.items()}
         result = certify(Path(args.certificate), args.inputs, args.out, cross_check=args.cross_check, **given)
-    except NotImplementedError as error:
-        _complain(error)
-        return EXIT_USAGE
     except CertifyError as error:
         _complain(error)
         note(error.result)
@@ -293,7 +290,8 @@ def run_certify(args: argparse.Namespace) -> int:
         _complain(error)
         return EXIT_FAILED
     _print(f"documents checked: {result.documents}\nflagged documents, not checked: {result.flagged}\nschemas checked: {result.schemas}\n"
-           f"runtime: {result.seconds:.3f} s\ndocuments per second: {result.documents_per_second:.1f}\n")  # fmt: skip
+           + (f"verdict differences: {result.verdict_differences}\n" if result.verdict_differences is not None else "")
+           + f"runtime: {result.seconds:.3f} s\ndocuments per second: {result.documents_per_second:.1f}\n")  # fmt: skip
     note(result)
     return EXIT_OK
 
@@ -436,7 +434,7 @@ def build_parser() -> argparse.ArgumentParser:
     certify.add_argument("certificate", metavar="CERTIFICATE", help="the certificate file of the run")
     certify.add_argument("--input", dest="inputs", nargs="+", action="extend", required=True, metavar="PATH", help="the inputs of the run, as given to it")
     certify.add_argument("--out", required=True, metavar="DIR", help="the directory that holds the schema file of the run")
-    certify.add_argument("--cross-check", action="store_true", help="also compare the Kernel's verdicts with the Validator's (not implemented yet)")
+    certify.add_argument("--cross-check", action="store_true", help="also ask the Validator about every document, and fail on a verdict that differs from the Kernel's")
     certify.add_argument("--set", dest="settings", action="append", default=[], type=lambda text: ("--set", text), metavar="KEY=VALUE",
                          help="workers=N or certify.max_rejections=N")  # fmt: skip
     certify.set_defaults(run=run_certify)

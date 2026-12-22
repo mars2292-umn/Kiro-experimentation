@@ -573,8 +573,7 @@ _PLAIN_VALUES: dict[str, st.SearchStrategy[Any]] = {
     "input.unwrap_arrays": st.booleans(),
     "input.ordering_key": st.sampled_from(_ORDERING_KEYS),
     "output.inline_provenance": st.booleans(),
-    # `output.certify` stays false while a true value is refused as not implemented.
-    "output.certify": st.just(False),
+    "output.certify": st.booleans(),
     "corpus.exclude_ids": st.lists(st.sampled_from(["s1", "s2", "x/y", "é"]), max_size=3, unique=True),
 }
 

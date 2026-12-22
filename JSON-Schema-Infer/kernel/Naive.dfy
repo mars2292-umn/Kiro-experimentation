@@ -1524,7 +1524,7 @@ module Naive {
   // Kernel theorem K2, second half (Requirement 37.2): a Naive_Merge schema
   // that absorbs the schema of a value accepts the value.
   //
-  // Mutation register (task 52). A code mutation, `JoinRequired` taking the
+  // Mutation register (verification/mutations.toml, K2). A code mutation, `JoinRequired` taking the
   // union of the two lists, makes `AbsorbingRequiresHeldKeys` fail, on which
   // this lemma rests. A statement mutation, dropping the hypothesis
   // `Join(a, NaiveOf(v)) == a`, makes this lemma fail.

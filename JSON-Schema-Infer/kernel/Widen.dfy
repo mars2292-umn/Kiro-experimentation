@@ -26,16 +26,16 @@
 // Every function here terminates by the structure of a schema or the length
 // of a pointer; no reference is followed.
 //
-// Notes for the mutation run (task 52).
-// - K3, code: let `LowerOk` accept a raised bound (`old_.value <= new_.value`).
-//   `PlainMono` and with it `WidensSound` must fail.
-// - K3, statement: drop the Monotone_Position condition, that is, remove
-//   `NegationsOk` from `WalkNode`. `NotMono`, `ThenMono`, `ElseMono` and
-//   `OneOfMono`, and with them `WidensSound`, must fail.
-// - K4, code: let `Count` give 0 for `False`. `ZeroHolds` and with it
-//   `EmptyAcceptsAll` must fail.
-// - K4, statement: drop `IsMonotone(root, p)` from `RemovalProgress`. The
-//   lemma must fail.
+// Mutation register (verification/mutations.toml, K3 and K4).
+// - K3, code: `LowerOk` accepts a raised bound (`old_.value <= new_.value`).
+//   `PlainMono` fails, on which `WidensSound` rests.
+// - K3, statement: the hypothesis `Widens` of `WidensSound` without the
+//   Monotone_Position condition, that is, `WalkNode` without `NegationsOk`.
+//   `NotMono` fails, on which `WidensSound` rests.
+// - K4, code: `Count` gives 0 for `False`. `ZeroHolds` fails, on which
+//   `EmptyAcceptsAll` rests.
+// - K4, statement: `RemovalProgress` without `IsMonotone(root, p)`. The
+//   lemma fails.
 
 module Widen {
   import opened Json

@@ -7,7 +7,11 @@ component that executes it:
     Run_Configuration, Model_Bundle, Ingestor, ObservationStore, Outlier_Detector,
     Version_Detector, Structure_Analyzer, Soundness, Schema_Emitter
 
-Nothing is written to disk here and nothing waits for input.
+With ``output.certify`` a last stage, Certification, follows: the check of
+the Certificate that the ``certify`` command makes, on the bytes the run is
+about to return (38.5). Nothing waits for input, and nothing is written to
+disk but, for that check, the schema file and the Certificate into a
+temporary directory that is gone when the stage ends.
 
 Errors
     The ``StageRunner`` records how long each completed stage took. A
@@ -33,11 +37,13 @@ from __future__ import annotations
 import copy
 import os
 import platform
+import tempfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib import metadata
+from pathlib import Path
 from typing import Any, Final, TypeVar
 
 import jsinfer
@@ -53,14 +59,15 @@ from jsinfer.core.workers import StageError, reserved_stdin, run_chunks, stopwat
 from jsinfer.decide.context import Ctx, InferenceContext, call_point, every_answer, make_context
 from jsinfer.decide.engine import DecisionEngine, DecisionPoint
 from jsinfer.io.emit import STAGE as SCHEMA_EMITTER
-from jsinfer.io.emit import NO_LONGER_DISJOINT, SchemaEmitter, emit_checked, recheck_one_of
+from jsinfer.io.emit import NO_LONGER_DISJOINT, SchemaEmitter, emit_checked
 from jsinfer.io.explain import ExplanationFile
 from jsinfer.io.ingest import STAGE as INGESTOR
 from jsinfer.io.ingest import DocumentStore, IngestResult, Ingestor, documents_to_jsonl, parse_document, record_failures
+from jsinfer.kernel.certify import certify
 from jsinfer.kernel.certify import certificate as certificate_of
 from jsinfer.kernel.stamp import kernel_stamp
 from jsinfer.pipeline.soundness import STAGE as SOUNDNESS
-from jsinfer.pipeline.soundness import Sound, finalize_provenance, flagged_places, run_soundness
+from jsinfer.pipeline.soundness import Sound, finalize_provenance, flagged_places, recheck_one_of, run_soundness
 from jsinfer.robust.outliers import OutlierDetector, abandon, apply_document_flags, flagged_documents
 from jsinfer.structure.analyzer import STAGE as STRUCTURE_ANALYZER
 from jsinfer.structure.analyzer import StructureAnalyzer
@@ -82,6 +89,8 @@ STAGES: Final = (
     RUN_CONFIGURATION, MODEL_BUNDLE, INGESTOR, OBSERVATION_STORE, OUTLIER_DETECTOR, VERSION_DETECTOR, STRUCTURE_ANALYZER, SOUNDNESS, SCHEMA_EMITTER,
 )  # fmt: skip
 """The stages of a run, in order."""
+CERTIFICATION: Final = "Certification"
+"""The stage after them in a run with ``output.certify``."""
 
 LOCKED_PACKAGES: Final = (
     "cloudpickle", "dafnyruntimepython", "datasketch", "joblib", "jsonschema-rs", "narwhals", "numpy", "orjson", "psutil", "scikit-learn", "scipy",
@@ -92,6 +101,7 @@ the package, so the list is written here; a unit test compares it with the file.
 
 SCHEMA_FILE: Final = "schema.json"
 REPORT_FILE: Final = "report.json"
+CERTIFICATE_FILE: Final = "certificate.json"
 
 
 # ---------------------------------------------------------------------------
@@ -202,7 +212,7 @@ class InferenceResult:
         """The bytes of each output file of the run, by file name."""
         return {
             SCHEMA_FILE: self.schema_bytes, "explanation.json": self.explanation_bytes, REPORT_FILE: self.report.to_bytes(),
-            "effective-config.toml": self.config.to_toml().encode("utf-8"), "certificate.json": self.certificate,
+            "effective-config.toml": self.config.to_toml().encode("utf-8"), CERTIFICATE_FILE: self.certificate,
         }  # fmt: skip
 
 
@@ -357,6 +367,30 @@ def _emit(sound: Sound, ingested: IngestResult, ctx: Ctx) -> tuple[bytes, bytes,
     return written, explanation, certificate, document, pointers, records
 
 
+def _certify(source: Source, ingested: IngestResult, written: bytes, certificate: bytes, ctx: Ctx) -> None:
+    """Check the Certificate of the run as the ``certify`` command does, before the run returns anything (38.5).
+
+    The schema file and the Certificate are written into a temporary
+    directory and read back from it; the input files are read again, and
+    documents given in memory are the one file the virtual input
+    ``<documents>`` is matched with by its digest. A failure is a
+    ``CertifyError``, which names its causes. The numbers of documents and
+    schemas checked go into the ``kernel`` section of the report.
+    """
+    with tempfile.TemporaryDirectory(prefix="jsinfer-certify-", ignore_cleanup_errors=True) as held:
+        directory = Path(held)
+        (directory / SCHEMA_FILE).write_bytes(written)
+        (directory / CERTIFICATE_FILE).write_bytes(certificate)
+        inputs: Sequence[str | os.PathLike[str]]
+        if ingested.jsonl is not None:
+            inputs = [directory / "documents.jsonl"]
+            Path(inputs[0]).write_bytes(ingested.jsonl)
+        else:
+            inputs = [source] if isinstance(source, str | os.PathLike) else source  # type: ignore[assignment]
+        checked = certify(directory / CERTIFICATE_FILE, inputs, directory, workers=int(ctx.resources.read(resources.WORKERS)))
+    ctx.report.kernel(certified={"documents": checked.documents, "schemas": checked.schemas})
+
+
 def run_pipeline(
     source: Source, config: RunConfiguration | None = None, *,
     engine_factory: Callable[[InferenceContext], DecisionEngine] = DecisionEngine, observers: Sequence[Observer] = (),
@@ -367,7 +401,9 @@ def run_pipeline(
     when no document could be parsed, and ``InferenceError`` for any other
     failure. Given the same documents, Model_Bundle and settings, two runs
     return the same bytes and equal reports under ``comparable_json``,
-    whatever the worker count.
+    whatever the worker count. With ``output.certify`` the Certificate is
+    checked before the run returns, and a failure of the check is an
+    ``InferenceError`` of the stage Certification.
 
     The keyword-only parameters are internal. ``engine_factory`` builds the
     DecisionEngine. Each of ``observers`` is called once per emitted schema
@@ -388,6 +424,8 @@ def run_pipeline(
         models = stages.run(STRUCTURE_ANALYZER, lambda: _analyze(store, segments, ctx))
         (sound,) = stages.run(SOUNDNESS, lambda: _make_sound(list(zip(models, segments, strict=True)), docs, ctx))
         written, explanation, certificate, document, pointers, records = stages.run(SCHEMA_EMITTER, lambda: _emit(sound, ingested, ctx))
+        if config.output.certify:
+            stages.run(CERTIFICATION, lambda: _certify(source, ingested, written, certificate, ctx))
     report.status_ok()
     report.run_exempt(finished=_now())
     result = InferenceResult(sound.model, records, report.build(), config, document, pointers, written, explanation, certificate)

@@ -43,8 +43,9 @@ def proofs(verify, monkeypatch) -> list[Path]:
     """Replace the proof step by one that passes; the list holds the Kernel directory of each call."""
     calls: list[Path] = []
 
-    def run_proofs(toolchain, home, kernel_dir, *, resource_limit=None):
-        calls.append(kernel_dir)
+    def run_proofs(toolchain, home, kernel_dir, *, resource_limit=None, seed=None):
+        if seed == toolchain.seeds[0]:  # the step runs once per seed
+            calls.append(kernel_dir)
         return verify.ProofRun((), 0, "", toolchain.resource_limit)
 
     monkeypatch.setattr(verify, "run_proofs", run_proofs)

@@ -23,9 +23,9 @@ A run that exits with an error, as one whose covering schema the Kernel does
 not take (exit 1 at stage ``Soundness``), is an error-exit failure and is
 not passed to ``certify``.
 
-``certify(..., cross_check=True)`` raises ``NotImplementedError`` until the
-cross-check is built. That is not caught here: a benchmark that asks for a
-check that does not exist must not report its runs as certified.
+With ``cross_check`` the Validator is asked about every document ``certify``
+judges, and a verdict that differs from the Kernel's fails the certification
+of that run with the cause ``verdict-difference``.
 """
 
 from __future__ import annotations

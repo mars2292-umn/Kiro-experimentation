@@ -1,0 +1,285 @@
+# The mutation register (Requirement 39.5).
+#
+# Each entry is a change of the Kernel source under which a Kernel theorem is
+# false. `python scripts/verify.py audit` applies each one to a copy of
+# kernel/, verifies the changed module and the modules that import it, and
+# fails unless the proof of the lemma the entry names fails. A proof that
+# still passes would mean the theorem does not say what it seems to say.
+#
+# An entry:
+#   theorem   K1 to K11.
+#   kind      "code": an executable function is changed.
+#             "statement": a hypothesis of the theorem is weakened.
+#   file      the Dafny file under kernel/.
+#   search    text that occurs exactly once in the file.
+#   replace   what stands in its place.
+#   lemma     the declaration whose proof must fail, as Dafny names it.
+#
+# Dafny proves each lemma against the statements of the lemmas it calls, so a
+# code mutation is caught where the changed function is compared with the
+# specification: by an inner lemma on which the theorem's lemma rests, which
+# the entry names. A statement mutation is caught by the changed lemma itself,
+# or, where the weakened hypothesis is a function of the Kernel, by the lemma
+# that used the part taken away.
+#
+# The note beside each theorem's lemma in kernel/ names the same two
+# mutations. Change both together.
+
+# For each theorem, a declaration the Kernel holds exactly when it holds the
+# theorem. A theorem that is held needs an entry of each kind.
+[theorems]
+K1 = "Check.CheckCorrect"
+K2 = "Naive.JoinSound"
+K3 = "Widen.WidensSound"
+K4 = "Widen.RemovalProgress"
+K5 = "Build.RequiredOfSound"
+K6 = "Disjoint.DisjointSound"
+K7 = "Canon.CanonFaithful"
+K8 = "Canon.AnnotationsNeutral"
+K9 = "Canon.RefFold"
+K10 = "Regex.Matches"
+K11 = "Include.IncludesSound"
+
+# `Passes` compares `maxLength` with the length of the string in UTF-16 code units: a character beyond the Basic Multilingual Plane counts twice.
+[[mutation]]
+theorem = "K1"
+kind = "code"
+file = "Check.dfy"
+lemma = "Check.PassesDecides"
+search = '|v.s| <= k.maxLength.value'
+replace = '|v.s| + |set i | 0 <= i < |v.s| && v.s[i] as int >= 0x10000| <= k.maxLength.value'
+
+# `CheckCorrect` without the hypothesis that the root is Guarded.
+[[mutation]]
+theorem = "K1"
+kind = "statement"
+file = "Check.dfy"
+lemma = "Check.CheckCorrect"
+search = '''
+lemma CheckCorrect(root: Root, v: Json, o: Oracles)
+    requires Guarded(root)
+'''
+replace = '''
+lemma CheckCorrect(root: Root, v: Json, o: Oracles)
+'''
+
+# `JoinRequired` takes the union of the two lists of `required`.
+[[mutation]]
+theorem = "K2"
+kind = "code"
+file = "Naive.dfy"
+lemma = "Naive.AbsorbingRequiresHeldKeys"
+search = 'Some(Inter(x.value, y.value))'
+replace = 'Some(x.value + y.value)'
+
+# `JoinSound` without the absorption hypothesis `Join(a, NaiveOf(v)) == a`.
+[[mutation]]
+theorem = "K2"
+kind = "statement"
+file = "Naive.dfy"
+lemma = "Naive.JoinSound"
+search = '''
+    requires IsNaive(a) && WellFormed(v)
+    requires Join(a, NaiveOf(v)) == a
+    ensures Guarded(NaiveRoot(a))'''
+replace = '''
+    requires IsNaive(a) && WellFormed(v)
+    ensures Guarded(NaiveRoot(a))'''
+
+# `LowerOk` accepts a raised lower bound, so `Widens` accepts a raised `minimum`.
+[[mutation]]
+theorem = "K3"
+kind = "code"
+file = "Widen.dfy"
+lemma = "Widen.PlainMono"
+search = '''
+predicate LowerOk(old_: Option<real>, new_: Option<real>)
+  {
+    new_.None? || (old_.Some? && new_.value <= old_.value)'''
+replace = '''
+predicate LowerOk(old_: Option<real>, new_: Option<real>)
+  {
+    new_.None? || (old_.Some? && old_.value <= new_.value)'''
+
+# The hypothesis `Widens` of `WidensSound` without the Monotone_Position condition: `WalkNode` no longer asks `NegationsOk`.
+[[mutation]]
+theorem = "K3"
+kind = "statement"
+file = "Widen.dfy"
+lemma = "Widen.NotMono"
+search = '''
+    && PlainOk(k, s'.keywords) && NegationsOk(st, k, s'.keywords)
+'''
+replace = '''
+    && PlainOk(k, s'.keywords)
+'''
+
+# `Count` gives 0 for `False`, so `KeywordCount` does not count `False` subschemas.
+[[mutation]]
+theorem = "K4"
+kind = "code"
+file = "Widen.dfy"
+lemma = "Widen.ZeroHolds"
+search = '''
+    case True => 0
+    case False => 1
+    case Node(k) => PlainCount(k) + ApplicatorCount(k) + Inner(s)'''
+replace = '''
+    case True => 0
+    case False => 0
+    case Node(k) => PlainCount(k) + ApplicatorCount(k) + Inner(s)'''
+
+# `RemovalProgress` without the hypothesis that the pointer is a Monotone_Position.
+[[mutation]]
+theorem = "K4"
+kind = "statement"
+file = "Widen.dfy"
+lemma = "Widen.RemovalProgress"
+search = '''
+    requires RemoveAt(root, p).Removed? && IsMonotone(root, p)
+'''
+replace = '''
+    requires RemoveAt(root, p).Removed?
+'''
+
+# `Kept` keeps a key that some observed object holds: the union of the key sets in place of their intersection.
+[[mutation]]
+theorem = "K5"
+kind = "code"
+file = "Build.dfy"
+lemma = "Build.Kept"
+search = '      if InEvery(vs, keys[|keys| - 1]) then before + [keys[|keys| - 1]] else before'
+replace = '      if (exists j | 0 <= j < |vs| :: vs[j].Obj? && Valid.HasKey(vs[j].members, keys[|keys| - 1])) then before + [keys[|keys| - 1]] else before'
+
+# `BoundOkSound` without the hypothesis that no observed quantity violates the candidate bound.
+[[mutation]]
+theorem = "K5"
+kind = "statement"
+file = "Build.dfy"
+lemma = "Build.BoundOkSound"
+search = '''
+    requires i < |vs|
+    requires BoundOk(b, vs).Built?
+'''
+replace = '''
+    requires i < |vs|
+'''
+
+# `Forbids` ignores `patternProperties`: an unlisted name under `additionalProperties: false` is taken as forbidden.
+[[mutation]]
+theorem = "K6"
+kind = "code"
+file = "Disjoint.dfy"
+lemma = "Disjoint.ForbidsSound"
+search = '    else MatchedByNoPattern(k, name) && NamesReadable(k, name) && k.additionalProperties == Some(False)'
+replace = '    else NamesReadable(k, name) && k.additionalProperties == Some(False)'
+
+# `OneOfIsAnyOf` without the hypothesis that the branches are disjoint pair by pair.
+[[mutation]]
+theorem = "K6"
+kind = "statement"
+file = "Disjoint.dfy"
+lemma = "Disjoint.OneOfIsAnyOf"
+search = '''
+    requires Pairwise(root, bs)
+    ensures Valid.Holds(root, ranks, rank, Node(k.(oneOf := Schemas(bs))), v, o)'''
+replace = '    ensures Valid.Holds(root, ranks, rank, Node(k.(oneOf := Schemas(bs))), v, o)'
+
+# `CanonPlain` leaves `type` as it is.
+[[mutation]]
+theorem = "K7"
+kind = "code"
+file = "Canon.dfy"
+lemma = "Canon.PlainGoesBySame"
+search = 'type_ := if k.type_.Some? then Some(SortNames(k.type_.value)) else None,'
+replace = 'type_ := k.type_,'
+
+# `CanonFaithful` without the hypothesis `Guarded(a)` of its second clause.
+[[mutation]]
+theorem = "K7"
+kind = "statement"
+file = "Canon.dfy"
+lemma = "Canon.CanonFaithful"
+search = '''
+    ensures Guarded(a) ==> Guarded(Canon(a)) && (Valid.Valid(a, v, o) <==> Valid.Valid(Canon(a), v, o))
+'''
+replace = '''
+    ensures Guarded(Canon(a)) && (Valid.Valid(a, v, o) <==> Valid.Valid(Canon(a), v, o))
+'''
+
+# `StripSchema` also drops `format`.
+[[mutation]]
+theorem = "K8"
+kind = "code"
+file = "Canon.dfy"
+lemma = "Canon.StrippedNode"
+search = '''
+        annotations := map[],
+        properties := if k.properties.Properties? then Properties(StripEntries(s, k.properties.value))'''
+replace = '''
+        annotations := map[],
+        format := None,
+        properties := if k.properties.Properties? then Properties(StripEntries(s, k.properties.value))'''
+
+# `AnnotationsNeutral` without the hypothesis that the root is Guarded.
+[[mutation]]
+theorem = "K8"
+kind = "statement"
+file = "Canon.dfy"
+lemma = "Canon.AnnotationsNeutral"
+search = '''
+lemma AnnotationsNeutral(root: Root, v: Json, o: Oracles)
+    requires Guarded(root)
+'''
+replace = '''
+lemma AnnotationsNeutral(root: Root, v: Json, o: Oracles)
+'''
+
+# `Fold` accepts a taken name whose entry differs from the subschema.
+[[mutation]]
+theorem = "K9"
+kind = "code"
+file = "Canon.dfy"
+lemma = "Canon.FoldAccepts"
+search = 'else if name in root.defs && root.defs[name] != sub.value then OtherEntry'
+replace = 'else if false then OtherEntry'
+
+# `RefFold` without the hypothesis that the entry is identical to the subschema.
+[[mutation]]
+theorem = "K9"
+kind = "statement"
+file = "Canon.dfy"
+lemma = "Canon.RefFold"
+search = '''
+    requires name in b.defs
+    requires b.defs[name] == sub
+'''
+replace = '''
+    requires name in b.defs
+'''
+
+# `OneBranch` does not check the other branches of a right `oneOf`.
+[[mutation]]
+theorem = "K11"
+kind = "code"
+file = "Include.dfy"
+lemma = "Include.OneBranchSound"
+search = 'if j == i then Yes else Same(ls + [Item(left, branches[j])], Nothing, true)'
+replace = 'Yes'
+
+# `IncludesSound` without the hypothesis that the check answers yes.
+[[mutation]]
+theorem = "K11"
+kind = "statement"
+file = "Include.dfy"
+lemma = "Include.IncludesSound"
+search = '''
+    requires Guarded(a) && Guarded(b) && Includes(depth, comparisons, a, b) && Valid.Valid(a, v, o)
+    ensures Valid.Valid(b, v, o)
+  {
+    if W.Widens(a, b) {'''
+replace = '''
+    requires Guarded(a) && Guarded(b) && Valid.Valid(a, v, o)
+    ensures Valid.Valid(b, v, o)
+  {
+    if W.Widens(a, b) {'''

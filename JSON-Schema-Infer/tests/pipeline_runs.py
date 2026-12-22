@@ -74,9 +74,12 @@ MODELS = st.fixed_dictionaries(
 
 @st.composite
 def run_settings(draw: st.DrawFn) -> dict[str, Any]:
-    """Valid settings of a small run: random toggles and options, samples small enough to be drawn, one worker, few passes."""
+    """Valid settings of a small run: random toggles and options, samples small enough to be drawn, one worker, few passes.
+
+    ``output.certify`` is left out: a test that wants the Certificate checked inside the run turns it on itself
+    (Property 63), since many tests change a run by hand in ways the check would refuse."""
     held = draw(setting_values())
-    values = {name: value for name, value in held.items() if name not in resources.RESOURCES and name != "model_bundle"}
+    values = {name: value for name, value in held.items() if name not in resources.RESOURCES and name not in ("model_bundle", "output.certify")}
     for name in sorted(resources.RESOURCES):
         if name.startswith("sample.") and draw(st.booleans()):
             values[name] = draw(st.integers(1, 5))  # below the number of distinct values or signatures of many Paths

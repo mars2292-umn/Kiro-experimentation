@@ -126,11 +126,11 @@ def check_wiring(ran: Ran, study: str, sheet: str, datasets: list[str], files: i
 
     # Every run of the Inferrer is certified, and no difference is reported where none was looked for.
     certified = [row for row in ran.rows(study, "certification") if row["system"] == "inferrer"]
-    assert certified and all(row["certified"] == row["runs"] != "0" and (row["failed"], row["skipped"], row["verdict_differences"]) == ("0", "0", "not checked") for row in certified)
+    assert certified and all(row["certified"] == row["runs"] != "0" and (row["failed"], row["skipped"], row["verdict_differences"]) == ("0", "0", "0") for row in certified)
     assert int(certified[0]["runs"]) == files and [row for row in ran.rows(study, "certification") if row["system"] not in ("inferrer", "absent")] == []
-    assert f"| jsinfer | {files} | {files} | 0 | 0 | not checked |" in markdown and f"jsinfer & {files} & {files} & 0 & 0 & not checked &" in latex
+    assert f"| jsinfer | {files} | {files} | 0 | 0 | 0 |" in markdown and f"jsinfer & {files} & {files} & 0 & 0 & 0 &" in latex
     mine = [row for row in rows if row["system"] == "inferrer"]
-    assert all(row["certified"] != "0" and row["certification_failed"] == "0" and row["verdict_differences"] == "not checked" for row in mine)
+    assert all(row["certified"] != "0" and row["certification_failed"] == "0" and row["verdict_differences"] == "0" for row in mine)
 
 
 def test_the_synthetic_benchmark(ran: Ran) -> None:

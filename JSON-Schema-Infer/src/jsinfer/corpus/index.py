@@ -149,8 +149,8 @@ class IndexedSchema:
 
 def indexed_schema(schema_id: str, source: str, model: SchemaModel, ref_depth: int, max_paths: int) -> IndexedSchema:
     """What the Corpus_Index holds of a loaded schema; the Path set is ``normalized_path_set`` under the two limits."""
-    paths = sorted(render(path) for path in normalized_path_set(model, ref_depth, max_paths))
-    return IndexedSchema(schema_id, source, field_counts(model), tuple(paths))
+    rendered = sorted(render(path) for path in normalized_path_set(model, ref_depth, max_paths))
+    return IndexedSchema(schema_id, source, field_counts(model), tuple(rendered))
 
 
 def index_bytes(schemas: Iterable[IndexedSchema]) -> bytes:
@@ -294,8 +294,8 @@ class PathSetIndex:
         query = frozenset(paths)
         if not query:
             return []
-        found = [Neighbor(schema_id, self.sets[schema_id][0], jaccard(query, self.sets[schema_id][1]), self.sets[schema_id][1]) for schema_id in self.candidates(query)]
-        ranked_ = sorted((one for one in found if one.similarity > 0), key=lambda one: (-one.similarity, one.id))
+        near = [Neighbor(schema_id, self.sets[schema_id][0], jaccard(query, self.sets[schema_id][1]), self.sets[schema_id][1]) for schema_id in self.candidates(query)]
+        ranked_ = sorted((one for one in near if one.similarity > 0), key=lambda one: (-one.similarity, one.id))
         return ranked_[: 1 + k_next]
 
 

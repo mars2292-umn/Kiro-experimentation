@@ -22,12 +22,13 @@
 // Value_Inferrer, the Structure_Analyzer and the Dependency_Miner are tested
 // against (the differential test of task 51.1).
 //
-// Mutation register (task 52). A code mutation, `Kept` keeping a key that
-// some observed object holds (`InSome` for `InEvery`: the union of the key
-// sets for their intersection), makes `RequiredOfSound` fail. A statement
-// mutation, dropping from `BoundOkSound` the hypothesis
-// `BoundOk(b, vs).Built?` (no observed quantity violates the candidate) and
-// concluding about `KeywordOf(b)`, makes that lemma fail.
+// Mutation register (verification/mutations.toml, K5). A code mutation,
+// `Kept` keeping a key that some observed object holds (the union of the key
+// sets for their intersection), makes `Kept` fail: its postcondition, that
+// every kept key is in every object, is what `RequiredOfSound` rests on. A
+// statement mutation, dropping from `BoundOkSound` the hypothesis
+// `BoundOk(b, vs).Built?` (no observed quantity violates the candidate),
+// makes that lemma fail.
 
 module Build {
 

@@ -35,15 +35,17 @@
 // run through the checker only against a schema that asks no oracle
 // (`NeedsNoOracle`), so every answer holds for all oracles.
 //
-// Mutation register (task 52).
-//   Code: in `SplitAt`, one branch of a left `anyOf` being enough (`Any` for
-//   `All`) makes `SplitAnySound` fail. In `Beyond`, an array taken to be one
-//   element shorter (`MostItems(K(ls[j])).value <= i + 1`) makes `BeyondSound`
-//   fail. In `CertainOf`, taking `additionalProperties` to govern a member
-//   whatever the Patterns of the schema makes `CertainOfSound` fail. In
-//   `OneBranch`, the check of the other branches dropped (`Yes` for each)
-//   makes `OneBranchSound` fail (task 51.16).
-//   Statement: with an oracle of its own for each side, `IncludesSound` fails.
+// Mutation register (verification/mutations.toml, K11).
+//   Code: in `OneBranch`, the check of the other branches dropped (`Yes` for
+//   each) makes `OneBranchSound` fail.
+//   Statement: without the hypothesis `Includes(depth, comparisons, a, b)`,
+//   `IncludesSound` fails.
+// Other code mutations, for a check by hand and not in the register: in
+// `SplitAt`, one branch of a left `anyOf` being enough (`Any` for `All`)
+// makes `SplitAnySound` fail. In `Beyond`, an array taken to be one element
+// shorter (`MostItems(K(ls[j])).value <= i + 1`) makes `BeyondSound` fail. In
+// `CertainOf`, taking `additionalProperties` to govern a member whatever the
+// Patterns of the schema makes `CertainOfSound` fail.
 
 module Include {
 

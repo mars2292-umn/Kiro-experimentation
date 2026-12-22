@@ -26,6 +26,14 @@ target = "py"
 # seconds, so a proof that fits here fits on every machine. The proofs of the
 # feasibility spike used between 20,000 and 110,000 units each.
 resource_limit = 10000000
+# Every proof is checked once under each of these solver seeds (Requirement
+# 39.4), each within the resource limit above. A seed randomizes what Dafny
+# hands to Z3 and Z3's own choices, so a proof that passes under all of them
+# does not rest on one lucky order. `dafny verify` takes no seed in this
+# version; the seeded run is `dafny measure-complexity --random-seed`, which
+# runs the same verifier once and writes the same log.
+seed_count = 3
+seeds = [1, 2, 3]
 
 [dafny.archives.arm64-macos]
 file = "dafny-4.11.0-arm64-macos-13.zip"

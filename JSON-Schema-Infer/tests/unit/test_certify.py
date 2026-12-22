@@ -219,11 +219,58 @@ def test_several_failures_are_all_named_in_the_order_of_the_causes(made: Made) -
     assert [cause for cause, _ in made.failure().failures] == list(module.CAUSES[:6])
 
 
-def test_the_cross_check_is_refused_before_anything_is_read(capsys: pytest.CaptureFixture[str]) -> None:
-    with pytest.raises(NotImplementedError):
-        certify(Path("absent"), ["absent"], "absent", cross_check=True)
-    assert cli.main(["certify", "absent", "--input", "absent", "--out", "absent", "--cross-check"]) == 2
-    assert capsys.readouterr() == ("", "jsinfer: the cross-check of the Kernel against the Validator is not implemented\n")
+# --- 52.1 the cross-check ------------------------------------------------------------------------
+
+
+def stub_validator(monkeypatch: pytest.MonkeyPatch, verdict: Callable[[Any], bool | None]) -> None:
+    """A Validator whose verdict on a document is the one given, and its own where that is None."""
+
+    class Stub(module.Validator):
+        def is_valid(self, compiled: Any, instance: Any) -> bool:
+            said = verdict(instance)
+            return super().is_valid(compiled, instance) if said is None else said
+
+    monkeypatch.setattr(module, "Validator", Stub)
+
+
+def command_of(made: Made) -> list[str]:
+    return ["certify", str(made.certificate), "--input", str(made.inputs), "--out", str(made.out), "--set", "workers=1", "--cross-check"]
+
+
+def test_the_cross_check_with_a_validator_that_agrees(made: Made, capsys: pytest.CaptureFixture[str]) -> None:
+    checked = made.check(cross_check=True)
+    assert (checked.documents, checked.rejected, checked.verdict_differences, checked.differences) == (12, 0, 0, ())
+    assert made.check().verdict_differences is None
+    assert cli.main(command_of(made)) == 0 and "\nverdict differences: 0\n" in capsys.readouterr().out
+    assert cli.main(command_of(made)[:-1]) == 0 and "verdict differences" not in capsys.readouterr().out
+
+
+def test_a_validator_that_rejects_what_the_kernel_accepts(made: Made, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """Every verdict of the Kernel is accept, and the check fails all the same."""
+    stub_validator(monkeypatch, lambda document: False if document["id"] in (3, 9) else None)
+    failed = made.failure(cross_check=True)
+    assert (failed.result.rejected, failed.result.verdict_differences) == (0, 2)
+    assert failed.result.differences == (
+        module.Difference("schema.json", 3, "a.jsonl line 4", "accept", "reject"), module.Difference("schema.json", 9, "sub/b.json element 1", "accept", "reject"),
+    )  # fmt: skip
+    assert list(failed.failures) == [("verdict-difference", str(difference)) for difference in failed.result.differences]
+    assert str(failed.result.differences[0]) == "document 3 (a.jsonl line 4), schema.json: the Kernel's verdict is accept and the Validator's is reject"
+    assert made.check().verdict_differences is None
+    assert cli.main(command_of(made)) == 4
+    out, err = capsys.readouterr()
+    assert out == "" and err.startswith("jsinfer: verdict-difference: document 3 ") and "document 9 " in err
+    assert made.failure(cross_check=True, max_rejections=1).failures[1] == ("verdict-difference", "1 more differences are not listed")
+
+
+def test_a_validator_that_accepts_what_the_kernel_rejects(made: Made, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    made.edit_schema(lambda held: held["properties"]["id"].update(maximum=10))
+    assert [cause for cause, _ in made.failure(cross_check=True).failures] == ["rejected-document"]
+    stub_validator(monkeypatch, lambda document: True)
+    failed = made.failure(cross_check=True)
+    assert (failed.result.rejected, failed.result.verdict_differences) == (1, 1)
+    assert failed.result.differences == (module.Difference("schema.json", 11, "sub/b.json element 3", "reject", "accept"),)
+    assert [cause for cause, _ in failed.failures] == ["rejected-document", "verdict-difference"]
+    assert cli.main(command_of(made)) == 4 and "the Kernel's verdict is reject and the Validator's is accept" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("change", [
