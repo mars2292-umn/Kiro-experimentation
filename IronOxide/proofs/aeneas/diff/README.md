@@ -198,3 +198,37 @@ The runs of 2026-12-21, against Unicorn only:
   nothing) inside an IT block, UNPREDICTABLE there, where the
   model sets the flags and Unicorn does not.
 - Not run for these forms: `armqemu.py` and `selftest`.
+
+### The third batch (2026-12-21, evening)
+
+Fifteen more kinds (`ldx`, `stx`, `lds`, `ldw`, `stw`, `shr`, `extr`,
+`bfx`, `bfi`, `mla`, `div`, `mull`, `adr`, `ldm`, `stm`) and the
+conditional branch in 32 bits (`bcond`, sampled like the operations).
+`OP_RANGES` has their first halfwords. `gen_state` puts the address of a
+load or a store in the compared window for every one of them, a register
+index included (with SP as the base the index is kept under 0x1000 after
+its shift, so that a store stays inside the window that is restored).
+The model gives `ldrd`, `strd`, `ldm` and `stm` a result only at an
+address that is a multiple of 4 (`Op.al`; the processor faults
+otherwise), so nine states in ten of those forms get one
+(`ALIGNED_OPS`); the rest are counted as `model-none` with `uc-ok`,
+since Unicorn executes them.
+
+```sh
+$PY armdiff.py enum --out $OUT
+$PY armdiff.py run  --out $OUT --seed 20261129 \
+    --only ldx,stx,lds,ldw,stw,shr,extr,bfx,bfi,mla,div,mull,adr,ldm,stm,ld2,st2,bcond,alu
+```
+
+The run of 2026-12-21, against Unicorn only: 1,515,456 states. Classes N
+(1,343,404), U (43,104) and P (57,793): no state differs; 28,447 are
+`model-none`, every one an `ldrd`, `strd`, `ldm` or `stm` at an address
+that is not a multiple of 4. Class T (71,155): the 90 `movs rd, rm`
+states inside an IT block differ in the flags as before; 70,941 are
+conditional branches inside an IT block, which the model refuses. A first
+run of the same states had 946 differences in memory, spread over every
+form: an index on SP of up to 0x400 shifted by up to 3 put stores outside
+the window, and their bytes stayed in the emulator's RAM for later
+states (11 chunks reported it). With the index bounded the count is 0.
+Not run for these forms: `armqemu.py` and `selftest` (there is no mutant
+of a new form).

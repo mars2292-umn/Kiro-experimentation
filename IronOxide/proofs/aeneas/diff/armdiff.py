@@ -29,24 +29,40 @@ FORMS = ["cps", "push", "pop", "tst", "it", "vpush", "vpop", "mrs", "msr", "movr
          "cbz", "bl", "bx", "subspS", "addspS", "strpre", "ldrpost", "strdpre", "poppc", "ldrpc",
          "vmovd", "vmsr",
          # the ordinary operations of 2026-12-21 (`Arm.Op`)
-         "movw", "movt", "ld", "st", "ext", "addr", "alu", "ld2", "st2"]
+         "movw", "movt", "ld", "st", "ext", "addr", "alu", "ld2", "st2",
+         # the third batch of 2026-12-21
+         "ldx", "stx", "lds", "ldw", "stw", "shr", "extr", "bfx", "bfi", "mla", "div", "mull",
+         "adr", "ldm", "stm"]
 # the forms of 2026-12-21: more encodings than a run can take, so a fixed
 # sample of each (as for `bl` and `b.w`)
-OP_FORMS = {"movw", "movt", "ld", "st", "ext", "addr", "alu", "ld2", "st2"}
+OP_FORMS = {"movw", "movt", "ld", "st", "ext", "addr", "alu", "ld2", "st2",
+            "ldx", "stx", "lds", "ldw", "stw", "shr", "extr", "bfx", "bfi", "mla", "div", "mull",
+            "adr", "ldm", "stm",
+            # the 32-bit conditional branch (the third batch of 2026-12-21)
+            "bcond"}
 # first halfwords of the families too large to enumerate (the data-processing
 # forms, the two-register and the negative-offset loads and stores): random
 # pairs under them are decoded instead
 OP_RANGES = [(0xF000, 0xF800), (0xEA00, 0xEC00), (0xE940, 0xE960), (0xE9C0, 0xE9E0),
-             (0xF800, 0xF880)]
+             (0xF800, 0xF880),
+             # the third batch of 2026-12-21: the signed loads, the forms with
+             # a register index or writeback, shifts by a register, extensions,
+             # multiply and divide, and ldm/stm on a base register
+             (0xF900, 0xF940), (0xF980, 0xF9C0), (0xFA00, 0xFC00), (0xE880, 0xE8C0)]
 OP_PAIRS = 300000
 OP_SAMPLE = 30000
 # loads and stores through a register: the address is put inside the window
 # round SP, where memory is mapped and compared
-MEM_OPS = {"ld", "st", "ld2", "st2"}
+MEM_OPS = {"ld", "st", "ld2", "st2", "ldx", "stx", "lds", "ldw", "stw", "ldm", "stm"}
+# of those, the ones that fault at an address that is not a multiple of 4
+# (the model has no result there; neither emulator raises the fault's
+# effect on the state compared here): nine states in ten are given one
+ALIGNED_OPS = {"ld2", "st2", "ldm", "stm"}
 # forms that touch no data memory: the stack pointer may be anywhere
 NO_MEM = {"cps", "tst", "it", "mrs", "msr", "movr", "movi", "subsp", "addsp", "addrsp", "cmpi",
           "dsb", "isb", "b", "bcond", "cbz", "bl", "bx", "subspS", "addspS", "vmovd", "vmsr",
-          "movw", "movt", "ext", "addr", "alu"}
+          "movw", "movt", "ext", "addr", "alu",
+          "shr", "extr", "bfx", "bfi", "mla", "div", "mull", "adr"}
 # the floating-point forms (added 2026-12-10: `vmov` to a doubleword register, `vmsr`)
 FP_FORMS = {"vpush", "vpop", "vmovd", "vmsr"}
 FPSCR_BITS = 0xF7C0009F   # the bits of FPSCR a Cortex-M4 implements
@@ -207,19 +223,52 @@ def gen_state(rnd, form, h1, h2, klass):
     st["lr"] = rv(rnd, hint)
     if form in MEM_OPS:
         # the base register holds an address whose offset lands near SP
+        rm, sh = None, 0
         if h1 >= 0xE800:
             rn, off = h1 & 15, h2 & 0xFFF
-            if h1 >> 8 == 0xE9:      # ldrd, strd: imm8 * 4, added or subtracted
+            if form in ("ld2", "st2"):   # imm8 * 4, added or subtracted
                 off = (h2 & 0xFF) * 4 * (1 if (h1 >> 7) & 1 else -1)
+            elif form in ("ldm", "stm"):
+                off = 0
+            elif form in ("ldx", "stx"):
+                off, rm, sh = 0, h2 & 15, (h2 >> 4) & 3
+            elif form in ("ldw", "stw"):   # the offset counts only when indexed
+                off = (h2 & 0xFF) * (1 if (h2 >> 9) & 1 else -1) if (h2 >> 10) & 1 else 0
+            elif form == "lds":
+                off = h2 & 0xFFF if h1 >> 7 == 0x1F3 else -(h2 & 0xFF)
             elif h1 >> 7 == 0x1F0:   # the negative offset
                 off = -(h2 & 0xFF)
+        elif form in ("ldx", "stx"):
+            rn, off, rm = (h1 >> 3) & 7, 0, (h1 >> 6) & 7
+        elif form in ("ldm", "stm"):
+            rn, off = (h1 >> 8) & 7, 0
         else:
             rn, off = (h1 >> 3) & 7, ((h1 >> 6) & 31) * {12: 4, 13: 4, 14: 1, 15: 1, 16: 2, 17: 2}[h1 >> 11]
-        base = (sp + rnd.randrange(-0x1000, 0x1000) - off) & M32
-        if rn <= 12:
-            st["r"][rn] = base
-        elif rn == 14:
-            st["lr"] = base
+        target = (sp + rnd.randrange(-0x1000, 0x1000)) & M32
+        if form in ALIGNED_OPS and rnd.random() < 0.9:
+            target &= ~3
+
+        def put(n, v):
+            if n <= 12:
+                st["r"][n] = v & M32
+            elif n == 14:
+                st["lr"] = v & M32
+
+        if rm is None:
+            put(rn, target - off)
+        elif rn == 13:
+            # within the window round SP that is compared and restored
+            put(rm, rnd.randrange(0x1000 >> sh))
+        elif rm == rn:
+            # v + (v << sh) is the target
+            if sh == 0:
+                put(rn, (target & ~1) >> 1)
+            else:
+                put(rn, target * pow(1 + (1 << sh), -1, 1 << 32))
+        else:
+            x = rnd.randrange(0x400) if rnd.random() < 0.5 else rnd.getrandbits(32)
+            put(rm, x)
+            put(rn, target - (x << sh))
     st["psp"] = rnd.getrandbits(32) & ~3 if rnd.random() < 0.7 else rnd.choice(SP_WILD)
     st["pc"] = CODE_BASE + 0x1000 + 2 * rnd.randrange((CODE_SIZE - 0x2000) // 2)
     st["nzcv"] = rnd.randrange(16)

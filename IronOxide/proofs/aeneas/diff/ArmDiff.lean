@@ -42,6 +42,12 @@ def formName : Instr → String
   | .op (.movw ..) => "movw" | .op (.movt ..) => "movt" | .op (.ld ..) => "ld"
   | .op (.st ..) => "st" | .op (.ext ..) => "ext" | .op (.addr ..) => "addr"
   | .op (.alu ..) => "alu" | .op (.ld2 ..) => "ld2" | .op (.st2 ..) => "st2"
+  -- the third batch of 2026-12-21
+  | .op (.ldx ..) => "ldx" | .op (.stx ..) => "stx" | .op (.lds ..) => "lds"
+  | .op (.ldw ..) => "ldw" | .op (.stw ..) => "stw" | .op (.shr ..) => "shr"
+  | .op (.extr ..) => "extr" | .op (.bfx ..) => "bfx" | .op (.bfi ..) => "bfi"
+  | .op (.mla ..) => "mla" | .op (.div ..) => "div" | .op (.mull ..) => "mull"
+  | .op (.adr ..) => "adr" | .op (.ldm ..) => "ldm" | .op (.stm ..) => "stm"
 
 /-! ## Mutants: wrong copies of single rules (the self-test) -/
 

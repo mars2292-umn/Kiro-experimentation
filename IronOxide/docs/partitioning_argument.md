@@ -42,7 +42,7 @@ The claim is requirements R16 (spatial isolation), R17 (EasyDMA isolation) and R
 2. **The toolchain** (G1 to G3): the compiler and linker, the provers, the Aeneas translation. Reduced where a checker reads the binary (stubs, layout, images, stack use).
 3. **The instruction semantics written by hand** (G6), for the stub proofs.
 4. **Single volatile accesses and single instructions**: six trusted functions of the hardware layer and three leaves.
-5. **The Kernel's own stack.** That the Kernel does not overflow its main stack rests on the Link_Checker's bound read from the binary. The bound is proved for paths of each body's certificate with each instruction's effect as the static decoder reads it. That a run of the machine is such a path is proved only for the instruction forms the Lean semantics has (audit M5: 1,734 of the demo image's 23,197 instructions on the measure used there). A Partition's stack does not depend on this: M3 makes its overflow a fault.
+5. **The Kernel's own stack.** That the Kernel does not overflow its main stack rests on the Link_Checker's bound read from the binary. The bound is proved for paths of each body's certificate with each instruction's effect as the static decoder reads it. That a run of the machine is such a path is proved only for the instruction forms the Lean semantics has (audit M5: 194 of the demo image's 23,197 instructions are of no form; a walk from each function's start reaches 4,279 before a form outside them, a call or a return, and 7,658 when it goes on past direct calls, of which the theorem supposes that they return with SP as it was). A Partition's stack does not depend on this: M3 makes its overflow a fault.
 6. **Two joins made by reading**: that the state an entry is given is the one the previous entry returned (one line per shell), and that the address the Config_Checker takes from the symbol table is the storage's.
 
 None of these is a gap in the argument's logic; they are its floor. Item 5 is the one further proof could move.
@@ -85,7 +85,7 @@ From `docs/audit_2026-12-20.md`. The chain backlog was closed on 2026-12-21; the
 | Lock entries per Job (M9, a finding) | Time, T7 and T8 | The analysis counts one lock and unlock pair per Resource a Task uses. Jobs in the tree lock a Resource more than once. Nothing proved or checked makes the count hold, so the overhead term can be short by the extra entries |
 | Chain backlog (M9, closed 2026-12-21) | Time, T7 | Where a channel holds more than one message and the receiver takes fewer per Job than can wait, the end-to-end bound of a chain was short by the backlog. The Analyzer now takes the receiver's period or MIT ceil(k / r) times (R41.4 amended; `front_v::hop_waits`, Verus). It supposes that a Job of the receiving role takes its r messages when they wait, which nothing checks. No chain in the tree changed its bound |
 | Two free entry kinds (item 4 above) | Time, T8 | The reported bound omits their cost |
-| Machine-level stack bound (M5) | Memory, item 5 | Partly extended on 2026-12-21; conditional branches in 32 bits, stores with writeback and calls are still outside the machine-level theorem |
+| Machine-level stack bound (M5) | Memory, item 5 | Extended on 2026-12-21 in three batches; `svc`, table branches, `clz` and a few more forms (194 instructions of the demo image), indirect calls and returns are still outside the machine-level theorem; a direct call is a step that supposes the callee's return |
 | Rig records are of earlier binaries | Both | The Kernel and the Partition API changed on 2026-12-21 (M7). No rig run has been made since, and no full verification job has run on the present tree |
 
 ## 5. What would let the qualification on time be dropped
@@ -281,7 +281,7 @@ Audit low items: `nvic_is_pending`'s Verus meaning is empty; the FPU-access cont
 |---|---|---|---|
 | K1 | The decoder reads SP correctly | For every instruction the Lean semantics has, the compiled decoder reads its effect on the stack pointer and on control as the semantics executes it; an instruction of a class that can write SP in a form no case reads leaves its function without a bound, which fails the build | Lean (`Tools/LinkThumbSpec.lean`, `d16_agrees`, `d32_agrees`) |
 | K2 | A body stays within its frame | When the compiled check answers true, a path of the body's certificate never has SP more than the frame below where it started | Verus (`flow_v::flow_ok`). Lean (`flow_ok_sound`, `path_within_frame`) |
-| K3 | A run is such a path | For runs of the instruction forms the semantics has, up to a call or return | Lean (`Tools/LinkItRun.lean`, `mrun_within_frame`) |
+| K3 | A run is such a path | For runs of the instruction forms the semantics has, up to an indirect call or a return; of a direct call it supposes the return with SP as it was | Lean (`Tools/LinkItRun.lean`, `mrun_within_frame`) |
 | K4 | Calls add up | Every direct target and every followed indirect candidate of a bounded body is a call or panic edge of its node; chains of calls are within the recorded usage; SP inside nested calls is within the sum of the frames on the chain, when every certificate is balanced at its exits | Verus (`join_v::join_check`, `bound_v.rs`). Lean (`Tools/LinkCalls.lean`, `check_walk_within_usage`) |
 | K5 | The bound fits the region | The Config_Checker compares the Kernel main-stack bound and each Partition's with the layout's regions; the main stack's bytes in use lie in Kernel RAM in every state the stubs reach from boot | Verus (Config_Checker). Lean (`Sched/WorldTop.lean`, `WorldRoom.lean`) |
 | K6 | A Partition's overflow is a fault regardless | No address below a Partition's stack is writable in its view | Section 2, M3 |
@@ -292,7 +292,7 @@ Audit low items: `nvic_is_pending`'s Verus meaning is empty; the FPU-access cont
 
 ### What this argument takes as given
 
-1. For an instruction the Lean semantics has no form for, that its change of SP is what the decoder reads. On the measure the audit used, the machine-level theorem reaches 1,734 of the demo image's 23,197 instructions.
+1. For an instruction the Lean semantics has no form for, that its change of SP is what the decoder reads. On the measure the audit used, the machine-level theorem reaches 4,279 of the demo image's 23,197 instructions (7,658 past direct calls); 194 instructions are of no form of the semantics.
 2. `Balanced` is not checked by the tool. A survey found it false of returns under an `it` and in the naked interrupt stub; for functions with a conditional return it rests on the calling convention.
 3. A call returns with SP as it was; a function on the panic path does not return; the bytes after a table branch are its table.
 4. Which bodies have an indirect call, and that its candidates are every value it can take (PR-18).
@@ -300,7 +300,7 @@ Audit low items: `nvic_is_pending`'s Verus meaning is empty; the FPU-access cont
 
 ### Open findings that touch it
 
-Audit M5 (the rest of the instruction forms; a run ends at every call). Audit low items: any `F85D Fxxx` is decoded as a return, so one form of indirect branch is unread; the stack-bounds file is not tied to the binary; `vpush` and `vpop` are not classed as floating-point.
+Audit M5 (the rest of the instruction forms; a run ends at an indirect call and at a return, and supposes of a direct call that it returns). Audit low items: any `F85D Fxxx` is decoded as a return, so one form of indirect branch is unread; the stack-bounds file is not tied to the binary; `vpush` and `vpop` are not classed as floating-point.
 
 ## 13. An Application can be proved on top of the Kernel
 

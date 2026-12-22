@@ -28,9 +28,11 @@ This file derives that along a run, and puts the pieces together.
   than the frame below where it started.** The run's steps are
   instructions the semantics has, decoded from the bytes the check read;
   nothing is assumed of their readings, their successors or the IT
-  state. Calls and returns end a run (what a call returns with is the
-  callee's), and each step is taken at an instruction's address and to an
-  instruction's address.
+  state. A return ends a run. A call does not since 2026-12-21: the run
+  goes on from a state in which the callee has returned to the next
+  instruction with SP as it was and the IT state clear (`MRun.call`; what
+  the callee does is supposed, not proven here). Each step is taken at an
+  instruction's address and to an instruction's address.
 
 Handwritten; no `sorry`. -/
 
@@ -397,12 +399,13 @@ theorem decoded_D16 {code : Slice U8} {base : U32} {insns : List thumb.Insn}
   rw [this, cast16 h1 hb1]
 
 /-- A run of the machine on the list: steps of instructions other than
-calls and returns, each executed at an instruction's address and leaving
+calls and returns, and (`call`) calls that return, each executed at an instruction's address and leaving
 the PC at an instruction's address; no step dynamic or unread, and no
 increment taking SP above `top` (as `Path`). -/
-inductive MRun (code : Slice U8) (base : U32) (insns : List thumb.Insn) (top : Nat) :
+inductive MRun (code : Slice U8) (base : U32) (insns : List thumb.Insn)
+    (noreturn : alloc.vec.Vec U32) (top : Nat) :
     Nat → Arm.St → Nat → Arm.St → Prop
-  | nil (i : Nat) (s : Arm.St) : MRun code base insns top i s i s
+  | nil (i : Nat) (s : Arm.St) : MRun code base insns noreturn top i s i s
   | step {i j k : Nat} {s t u : Arm.St} {h1 h2 : U32} {instr : Arm.Instr} :
       i < insns.length → j < insns.length →
       flow_v.halves code base (insns[i]!) = ok (h1, h2) → Decodes (insns[i]!) h1 h2 instr →
@@ -412,13 +415,28 @@ inductive MRun (code : Slice U8) (base : U32) (insns : List thumb.Insn) (top : N
       t.pc = BitVec.ofNat 32 (insns[j]!).address.val →
       (∀ n, absE (insns[i]!).effect = .spUp n → s.sp.toNat + n ≤ top) →
       absE (insns[i]!).effect ≠ .spDynamic → absE (insns[i]!).effect ≠ .spUnread →
-      MRun code base insns top j t k u → MRun code base insns top i s k u
+      MRun code base insns noreturn top j t k u → MRun code base insns noreturn top i s k u
+  /-- A call that returns (2026-12-21; audit of 2026-12-20, M5): the
+  instruction at `i` is a `bl` to a function the check was not told never
+  returns, and `t` is a state in which the callee has returned: the PC at
+  the instruction after the call, SP as it was at the call, the IT state
+  clear. What the callee did in between is not the body's and is not
+  stated here: these three facts of its return are what the constructor
+  supposes of it. -/
+  | call {i j k : Nat} {s t u : Arm.St} {h1 h2 : U32} {off : Arm.W} :
+      i < insns.length → j < insns.length →
+      flow_v.halves code base (insns[i]!) = ok (h1, h2) → Decodes (insns[i]!) h1 h2 (.bl off) →
+      flow_v.hard_of (insns[i]!) h1 h2 noreturn ≠ ok true →
+      (insns[j]!).address.val = (insns[i]!).address.val + (insns[i]!).len.val →
+      t.pc = BitVec.ofNat 32 (insns[j]!).address.val →
+      t.sp = s.sp → t.it.toNat % 16 = 0 →
+      MRun code base insns noreturn top j t k u → MRun code base insns noreturn top i s k u
 
 /-- **A run of the machine is a path of the certificate.** -/
 theorem mrun_path {code : Slice U8} {base : U32} {insns : List thumb.Insn}
     {cond : List Bool} {noreturn : alloc.vec.Vec U32} {d : List I64} {frame : U32}
     (F : FlowL code base insns cond noreturn d frame) {top : Nat} (htop : top < 4294967296)
-    {i k : Nat} {s u : Arm.St} (h : MRun code base insns top i s k u) :
+    {i k : Nat} {s u : Arm.St} (h : MRun code base insns noreturn top i s k u) :
     ItInv code base insns i s.it → Path (certOf F) top i s k u := by
   induction h with
   | nil i s => intro _; exact .nil i s
@@ -477,18 +495,39 @@ theorem mrun_path {code : Slice U8} {base : U32} {insns : List thumb.Insn}
     · rw [heff]; exact hnd
     · rw [heff]; exact hnu
     · rw [heff]; exact hup
+  | @call i j k s t u h1 h2 off hi hj hh hdec hnh haddr htpc hsp hit0 _ ih =>
+    intro _
+    obtain ⟨_, tt, hab, _⟩ := decoded_agrees F hi hh hdec
+    have heff : (certOf F).eff i = .call tt := by
+      show (if i < insns.length then absE (insns[i]!).effect else AEff.plain) = _
+      rw [if_pos hi, hab]
+    have hpass : Pass code base insns cond noreturn i j := by
+      refine ⟨hi, hj, Or.inl ⟨?_, haddr⟩⟩
+      rintro ⟨_, g1, g2, hg, hhard⟩
+      rw [hh] at hg
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (FlowP.ok_inj hg)
+      exact hnh hhard
+    refine Path.cons (j := j) (t := t) ?_ ?_ ?_ ?_ htop hpass (ih (Or.inl hit0))
+    · rw [heff]
+      exact ⟨hsp, fun _ n he => by cases he⟩
+    · rw [heff]; intro he; cases he
+    · rw [heff]; intro he; cases he
+    · rw [heff]; intro n he; cases he
 
 /-- **When the compiled `flow_ok` answers true, a run of the machine on
 the body from its first instruction, with the IT state clear at the
 start, never has SP more than the frame below where it started.** The run
-is of the instructions the semantics has, read from the body's bytes;
-calls and returns end it. -/
+is of the instructions the semantics has, read from the body's bytes. A
+return ends it. Since 2026-12-21 a call does not: the run goes on from a
+state in which the callee has returned to the next instruction with SP as
+it was and the IT state clear (`MRun.call`), which is supposed of the
+callee and proven of nothing here; until then a call ended the run. -/
 theorem mrun_within_frame {code : Slice U8} {base : U32} {insns : alloc.vec.Vec thumb.Insn}
     {cond : alloc.vec.Vec Bool} {noreturn : alloc.vec.Vec U32} {d : alloc.vec.Vec I64}
     {frame : U32}
     (h : flow_v.flow_ok code base insns cond noreturn d frame = ok true)
     {top : Nat} (htop : top < 4294967296) {k : Nat} {s u : Arm.St}
-    (hrun : MRun code base insns.val top 0 s k u) (h0 : s.it.toNat % 16 = 0) :
+    (hrun : MRun code base insns.val noreturn top 0 s k u) (h0 : s.it.toNat % 16 = 0) :
     (s.sp.toNat : Int) ≤ u.sp.toNat + frame.val :=
   path_within_frame (mrun_path (flow_ok_sound h) htop hrun (Or.inl h0))
 

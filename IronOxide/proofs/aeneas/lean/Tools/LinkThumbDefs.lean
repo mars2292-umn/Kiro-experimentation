@@ -50,6 +50,16 @@ def raw25 (a b : Nat) : Nat :=
 def off25 (a b : Nat) : Int :=
   if raw25 a b < 16777216 then (raw25 a b : Nat) else (raw25 a b : Nat) - 33554432
 
+/-- The 21 bits `S:J2:J1:imm6:imm11:'0'` of a `b<cond>.w` (encoding T3;
+2026-12-21). -/
+def raw21 (a b : Nat) : Nat :=
+  (a / 1024 % 2) * 1048576 + (b / 2048 % 2) * 524288 + (b / 8192 % 2) * 262144 +
+    (a % 64) * 4096 + (b % 2048) * 2
+
+/-- The offset of a `b<cond>.w`: the 21 bits sign-extended. -/
+def off21 (a b : Nat) : Int :=
+  if raw21 a b < 1048576 then (raw21 a b : Nat) else (raw21 a b : Nat) - 2097152
+
 /-- What `decode16_static` answers for the halfword `h` at `pc`. -/
 def D16 (h pc : Nat) : AEff :=
   if h / 512 = 0x5A then .spDown (4 * (ones 16 (h % 256) + h / 256 % 2))
@@ -122,8 +132,9 @@ def Unread (a b : Nat) : Prop :=
 
 instance (a b : Nat) : Decidable (Unread a b) := by unfold Unread; infer_instance
 
-/-- What `decode32_static` answers for the halfwords `a`, `b` at `pc`;
-`none` where this file does not say (a 32-bit conditional branch). The
+/-- What `decode32_static` answers for the halfwords `a`, `b` at `pc`
+(until 2026-12-21 `none` for a 32-bit conditional branch, which this file
+did not state; since then the branch to its target, `off21`). The
 answer `spUnread` (2026-11-27) is for an instruction of a class that can
 write SP (`Unread`) that no earlier case read a stack-pointer change
 from, and for `mrs` to SP: the Link_Checker refuses the function. Since
@@ -177,7 +188,7 @@ def D32 (a b pc : Nat) : Option AEff :=
     (if b / 16384 % 2 = 1 then some (.call (tgt pc (off25 a b)))
      else some (.branch (tgt pc (off25 a b))))
   else if a / 2048 = 30 ∧ b / 16384 = 2 ∧ b / 4096 % 2 = 0 then
-    (if a / 128 % 8 = 7 then some .plain else none)
+    (if a / 128 % 8 = 7 then some .plain else some (.branch (tgt pc (off21 a b))))
   else some .plain
 
 /-! ## The agreement statements -/

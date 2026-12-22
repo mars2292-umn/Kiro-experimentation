@@ -170,6 +170,26 @@ theorem eff_masks {i : Instr} {len : W} {a a' : Arm.St} (h : eff i len a = some 
       | ld2 rt rt2 rn off =>
         exact ⟨(setR_primask _ _ _).trans (setR_primask _ _ _),
           (setR_faultmask _ _ _).trans (setR_faultmask _ _ _)⟩
+      | ldw z signed pre rt rn off =>
+        exact ⟨(setR_primask _ _ _).trans (setR_primask _ _ _),
+          (setR_faultmask _ _ _).trans (setR_faultmask _ _ _)⟩
+      | mull signed rdlo rdhi rn rm =>
+        exact ⟨(setR_primask _ _ _).trans (setR_primask _ _ _),
+          (setR_faultmask _ _ _).trans (setR_faultmask _ _ _)⟩
+      | stw z pre rt rn off => exact ⟨setR_primask _ _ _, setR_faultmask _ _ _⟩
+      | shr ty sf rd rn rm =>
+        simp only [Op.run]
+        split <;> exact ⟨setR_primask _ _ _, setR_faultmask _ _ _⟩
+      | ldm rn regs wb =>
+        simp only [Op.run]
+        split <;> first
+          | exact ⟨setR_primask _ _ _, setR_faultmask _ _ _⟩
+          | exact ⟨rfl, rfl⟩
+      | stm rn regs wb =>
+        simp only [Op.run]
+        split <;> first
+          | exact ⟨setR_primask _ _ _, setR_faultmask _ _ _⟩
+          | exact ⟨rfl, rfl⟩
       | _ => first
         | exact ⟨setR_primask _ _ _, setR_faultmask _ _ _⟩
         | exact ⟨rfl, rfl⟩

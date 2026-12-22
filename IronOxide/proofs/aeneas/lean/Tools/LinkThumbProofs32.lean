@@ -1179,46 +1179,66 @@ theorem decode32_spec (hw1 hw2 : U16) (pc : U32) (hpc : pc.val < 1073741824) :
       have x := Nat.shiftLeft_eq j2.val 19
       omega
     step as ⟨ r3, h_r3, _ ⟩
-    have b_r3 : r3.val < 2097152 := by
-      rw [h_r3, UScalar.val_or]; exact Nat.or_lt_two_pow (n := 21) (by omega) (by omega)
+    have v_r3 : r3.val = r1.val + r2.val := by
+      rw [h_r3, UScalar.val_or]; exact or_add _ _ 20 (by omega) (by omega)
     step as ⟨ r4, h_r4, _ ⟩
     have v_r4 : r4.val = j1.val * 262144 := by
       rw [u32_size] at h_r4
       have x := Nat.shiftLeft_eq j1.val 18
       omega
     step as ⟨ r5, h_r5, _ ⟩
-    have b_r5 : r5.val < 2097152 := by
-      rw [h_r5, UScalar.val_or]; exact Nat.or_lt_two_pow (n := 21) (by omega) (by omega)
+    have v_r5 : r5.val = r3.val + r4.val := by
+      rw [h_r5, UScalar.val_or]; exact or_add _ _ 19 (by omega) (by omega)
     step as ⟨ r6, h_r6, _ ⟩
     have v_r6 : r6.val = imm6.val * 4096 := by
       rw [u32_size] at h_r6
       have x := Nat.shiftLeft_eq imm6.val 12
       omega
     step as ⟨ r7, h_r7, _ ⟩
-    have b_r7 : r7.val < 2097152 := by
-      rw [h_r7, UScalar.val_or]; exact Nat.or_lt_two_pow (n := 21) (by omega) (by omega)
+    have v_r7 : r7.val = r5.val + r6.val := by
+      rw [h_r7, UScalar.val_or]; exact or_add _ _ 18 (by omega) (by omega)
     step as ⟨ r8, h_r8, _ ⟩
     have v_r8 : r8.val = imm11.val * 2 := by
       rw [u32_size] at h_r8
       have x := Nat.shiftLeft_eq imm11.val 1
       omega
     step as ⟨ raw, h_raw, _ ⟩
+    have v_raw : raw.val = r7.val + r8.val := by
+      rw [h_raw, UScalar.val_or]; exact or_add _ _ 12 (by omega) (by omega)
+    have e_raw : raw.val = LinkThumb.raw21 hw1.val hw2.val := by
+      unfold LinkThumb.raw21
+      rw [v_raw, v_r7, v_r5, v_r3, v_r1, v_r2, v_r4, v_r6, v_r8, v_s, v_k1, v_j2, v_k3, v_j1, v_k2,
+        v_imm6, v_imm11, va, vb]
     have b_raw : raw.val < 2097152 := by
-      rw [h_raw, UScalar.val_or]; exact Nat.or_lt_two_pow (n := 21) (by omega) (by omega)
+      rw [e_raw]
+      clear * -
+      unfold LinkThumb.raw21
+      omega
     step with (sign_extend_21 raw (by omega)) as ⟨ imm, h_imm ⟩
-    have b_imm : -1048576 ≤ imm.val ∧ imm.val < 1048576 := by rw [h_imm]; split <;> omega
+    have b_imm : -1048576 ≤ imm.val ∧ imm.val < 1048576 := by
+      clear * - h_imm b_raw
+      rw [h_imm]; split <;> omega
     step as ⟨ q1, h_q1 ⟩
     have v_q1 : q1.val = pc.val := by rw [h_q1]; exact hcast_small pc (by omega)
     step as ⟨ q2, h_q2 ⟩
     step as ⟨ q3, h_q3 ⟩
     step as ⟨ q4, h_q4 ⟩
-    have hD : D32 hw1.val hw2.val pc.val = none := by
+    have v_q4 : q4.val = (q3.val % 4294967296).toNat := by rw [h_q4]; exact to_u32 q3
+    have key : q3.val = (pc.val : Int) + 4 + LinkThumb.off21 hw1.val hw2.val := by
+      unfold LinkThumb.off21
+      rw [← e_raw]
+      rw [h_imm] at h_q3
+      clear * - h_q3 h_q2 v_q1 hpc b_raw
+      split at h_q3 <;> split <;> scalar_tac
+    have hD : D32 hw1.val hw2.val pc.val = some (.branch (LinkThumb.tgt pc.val (LinkThumb.off21 hw1.val hw2.val))) := by
       unfold LinkThumb.D32
       rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_neg n_strpre, if_neg n_strd, if_neg n_ldrpc, if_neg n_pop1, if_neg n_subc, if_neg n_addc, if_neg n_spreg, if_neg n_movsp, if_neg n_unread, if_neg n_movw, if_neg n_lit, if_neg n_vfp, if_neg n_tbb, if_neg n_bl, if_pos p_bcw, if_neg n_never]
     (try simp only [WP.spec_ok])
     intro x hx
     rw [hD] at hx
     cases hx
+    show AEff.branch _ = AEff.branch _; congr 1
+    rw [v_q4, key]; first | rfl | skip
   rw [if_neg c_bcw]
   have n_bcw : ¬ (hw1.val / 2048 = 30 ∧ hw2.val / 16384 = 2 ∧ hw2.val / 4096 % 2 = 0) := by
     rw [h_g9] at c_bcw
