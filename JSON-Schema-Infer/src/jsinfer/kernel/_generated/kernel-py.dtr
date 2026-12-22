@@ -28,6 +28,10 @@ rust-sync = false
 legacy-module-names = false
 python-module-name = "jsinfer.kernel._generated"
 rust-sync = false
+[options_by_module.Disjoint]
+legacy-module-names = false
+python-module-name = "jsinfer.kernel._generated"
+rust-sync = false
 [options_by_module.Canon]
 legacy-module-names = false
 python-module-name = "jsinfer.kernel._generated"
@@ -37,10 +41,6 @@ legacy-module-names = false
 python-module-name = "jsinfer.kernel._generated"
 rust-sync = false
 [options_by_module.Build]
-legacy-module-names = false
-python-module-name = "jsinfer.kernel._generated"
-rust-sync = false
-[options_by_module.Disjoint]
 legacy-module-names = false
 python-module-name = "jsinfer.kernel._generated"
 rust-sync = false

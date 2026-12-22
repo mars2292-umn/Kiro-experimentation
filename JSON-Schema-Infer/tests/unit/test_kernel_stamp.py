@@ -35,7 +35,7 @@ def installed(tmp_path: Path) -> tuple[Path, Path]:
 def test_a_clean_tree_is_verified() -> None:
     result = stamp.kernel_stamp()
     assert result.verified is True
-    assert result.version == adapter.VERSION == "0.2.0"
+    assert result.version == adapter.VERSION == "0.3.0"
     assert result.digest == stamp.kernel_digest() and len(result.digest) == 64
 
 

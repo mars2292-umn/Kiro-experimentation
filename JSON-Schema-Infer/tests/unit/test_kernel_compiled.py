@@ -233,6 +233,9 @@ def test_not_well_formed_is_returned_for_a_malformed_document_or_value() -> None
     assert error(K.RemoveAt(NEGATIVE, POINTER)) == "NotWellFormed"
     assert error(K.IsMonotone(NEGATIVE, POINTER)) == "NotWellFormed"
     assert error(K.Strip(NEGATIVE)) == "NotWellFormed"
+    assert error(K.Canon(NEGATIVE)) == "NotWellFormed"
+    assert error(K.Fold(NEGATIVE, POINTER, text("n"))) == "NotWellFormed"
+    assert error(K.Unfold(NEGATIVE, POINTER)) == "NotWellFormed"
 
 
 @pytest.mark.parametrize("root", [LOOP, DANGLING], ids=["cycle", "missing entry"])
@@ -247,6 +250,9 @@ def test_not_guarded_is_returned_for_a_cycle_or_a_missing_entry(root: Any) -> No
     assert error(K.RemoveAt(root, POINTER)) == "NotGuarded"
     assert error(K.IsMonotone(root, POINTER)) == "NotGuarded"
     assert error(K.Strip(root)) == "NotGuarded"
+    assert error(K.Canon(root)) == "NotGuarded"
+    assert error(K.Fold(root, POINTER, text("n"))) == "NotGuarded"
+    assert error(K.Unfold(root, POINTER)) == "NotGuarded"
 
 
 @pytest.mark.parametrize("pointer", ["/minLength", "", "/properties", "/properties/a", "/anyOf/7/type", "/$defs/x/type", "/type/0"])
@@ -273,4 +279,4 @@ def test_unguarded_refs_names_the_entries_referred_to_outside_a_guard() -> None:
 
 
 def test_the_kernel_has_a_version() -> None:
-    assert adapter.VERSION == "0.2.0"
+    assert adapter.VERSION == "0.3.0"

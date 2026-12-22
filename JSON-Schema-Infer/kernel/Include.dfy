@@ -40,7 +40,9 @@
 //   `All`) makes `SplitAnySound` fail. In `Beyond`, an array taken to be one
 //   element shorter (`MostItems(K(ls[j])).value <= i + 1`) makes `BeyondSound`
 //   fail. In `CertainOf`, taking `additionalProperties` to govern a member
-//   whatever the Patterns of the schema makes `CertainOfSound` fail.
+//   whatever the Patterns of the schema makes `CertainOfSound` fail. In
+//   `OneBranch`, the check of the other branches dropped (`Yes` for each)
+//   makes `OneBranchSound` fail (task 51.16).
 //   Statement: with an oracle of its own for each side, `IncludesSound` fails.
 
 module Include {

@@ -258,6 +258,18 @@ def strip(root: Any) -> Any:
     return _ok(_K.Strip(root))
 
 
+def canon(model: Any) -> dict | bool:  # the canonical form of a schema document or a Schema_Model, as a document
+    return from_root(_ok(_K.Canon(to_root(model))))
+
+
+def fold(root: Any, pointer: str, name: str) -> Any:  # for tests, as `unfold` is: a subschema into the entry `name`
+    return _ok(_K.Fold(root, _tokens(pointer), _text(name)))
+
+
+def unfold(root: Any, pointer: str) -> Any:
+    return _ok(_K.Unfold(root, _tokens(pointer)))
+
+
 def naive_of(value: Any) -> Any:  # the Naive_Merge schema of one value, as a ``Root`` without ``$defs``
     return _Schema.Root_Root(_ok(_K.NaiveOf(value)), _dafny.Map({}))
 

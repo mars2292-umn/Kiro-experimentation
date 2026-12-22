@@ -10,7 +10,8 @@ import time
 from typing import Any
 
 import pytest
-from hypothesis import HealthCheck, given, settings
+from hypothesis import HealthCheck, event, given, settings
+from hypothesis import strategies as st
 
 from jsinfer.kernel import adapter
 from tests.strategies import kernel_schema_documents
@@ -195,3 +196,72 @@ def test_an_error_of_either_document_is_reported() -> None:
 def test_the_check_answers_for_schemas_of_every_shape(a: Any, b: Any) -> None:
     assert holds(a, b, (40, 500)) in (True, False)
     assert holds(a, a) and holds(a, True) and holds(False, b)
+
+
+# --- a right `oneOf` and the disjointness check (task 51.16) ---------------------------------------
+#
+# The rule for a right `oneOf` with several branches asks that the left side lie in one branch and,
+# together with each other branch, accept nothing. Whenever `Disjoint` accepts every pair of branches
+# the second question has the answer yes, so the rule needs no call of `Disjoint`: these cases and the
+# drawn lists below say so.
+
+
+def closed(*names: str, **properties: Any) -> dict[str, Any]:
+    return obj(properties={name: properties.get(name, True) for name in names}, required=list(names), additionalProperties=False)
+
+
+def tagged(*tags: Any, **properties: Any) -> dict[str, Any]:
+    return obj(properties={"kind": {"const": tags[0]} if len(tags) == 1 else {"enum": list(tags)}, **properties}, required=["kind"])
+
+
+def only(name: str, *others: str) -> dict[str, Any]:
+    """A branch of an Exclusion_Rule: the member, and none of the others."""
+    return obj(properties=dict.fromkeys(others, False), required=[name])
+
+
+def pairwise_disjoint(branches: list[Any]) -> bool:
+    root = adapter.to_root({"anyOf": branches})
+    return all(adapter.disjoint(root, f"/anyOf/{i}", f"/anyOf/{j}") for j in range(len(branches)) for i in range(j))
+
+
+# The left schema, the branches of the right `oneOf`, and whether `Disjoint` accepts every pair of them.
+ONE_OF: dict[str, tuple[Any, list[Any], bool]] = {
+    "a Variant inside two closed Records": (closed("a", a=INTEGER), [closed("a", a=NUMBER), closed("b")], True),
+    "a closed Record that is a branch": (closed("a", "c"), [closed("a", "c"), closed("b"), closed("a")], True),
+    "a tagged Variant with more properties": (tagged("click", x=INTEGER), [tagged("click"), tagged("key"), tagged("scroll")], True),
+    "a tag inside a branch that lists two": (tagged("a"), [tagged("a", "b"), tagged("c")], True),
+    "a branch of an Exclusion_Rule": (only("a", "b", "c"), [only("a", "b", "c"), only("b", "a", "c"), only("c", "a", "b")], True),
+    "a closed branch with propertyNames": (closed("a"), [closed("a"), {**closed("b"), "propertyNames": {"maxLength": 3}}], True),
+    "a branch beside one with no type": (only("a", "b"), [only("a", "b"), {"required": ["b"], "properties": {"a": False}}], True),
+    "overlapping closed Records": (closed("a", a=INTEGER), [closed("a", a=NUMBER), closed("a", "b") | {"required": ["a"]}], False),
+    "a closed Record beside any object": (closed("a"), [closed("a"), OBJECT], False),
+    "two branches with one tag": (tagged("a", x=INTEGER), [tagged("a"), tagged("a", "b")], False),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("case", ONE_OF)
+def test_a_right_one_of_is_answered_wherever_disjoint_accepts_every_pair(case: str) -> None:
+    left, branches, apart = ONE_OF[case]
+    assert pairwise_disjoint(branches) is apart
+    assert holds(left, {"anyOf": branches})
+    assert holds(left, {"oneOf": branches}) is apart  # overlapping branches: no answer
+
+
+_NAMES = st.sampled_from(["a", "b", "c", "d"])
+_BRANCHES = st.one_of(
+    st.lists(_NAMES, min_size=1, max_size=2, unique=True).map(lambda names: closed(*names)),
+    st.lists(st.sampled_from(["x", "y", "z", 1, None]), min_size=1, max_size=2, unique=True).map(lambda tags: tagged(*tags)),
+    st.lists(_NAMES, min_size=2, max_size=3, unique=True).map(lambda names: only(*names)),
+    st.sampled_from([OBJECT, obj(required=["a"]), obj(properties={"a": INTEGER}, additionalProperties=False)]),
+)
+
+
+@settings(suppress_health_check=[HealthCheck.too_slow])
+@given(branches=st.lists(_BRANCHES, min_size=2, max_size=4))
+def test_no_list_disjoint_accepts_is_left_without_an_answer(branches: list[Any]) -> None:
+    """Every branch of a `oneOf` whose pairs `Disjoint` accepts is included in the `oneOf`."""
+    apart = pairwise_disjoint(branches)
+    event(f"Disjoint accepts every pair: {apart}")
+    if apart:
+        for branch in branches:
+            assert holds(branch, {"oneOf": branches})

@@ -13,9 +13,6 @@ import jsinfer.kernel._generated.Valid as Valid
 import jsinfer.kernel._generated.Check as Check
 import jsinfer.kernel._generated.Naive as Naive
 import jsinfer.kernel._generated.Widen as Widen
-import jsinfer.kernel._generated.Canon as Canon
-import jsinfer.kernel._generated.Include as Include
-import jsinfer.kernel._generated.Build as Build
 
 # Module: Disjoint
 
@@ -104,14 +101,14 @@ class default__:
         d_1_e2_ = Widen.default__.Entries((k2).properties)
         d_2_p1_ = default__.Position(d_0_e1_, name)
         d_3_p2_ = default__.Position(d_1_e2_, name)
-        def iife0_(_pat_let85_0):
+        def iife0_(_pat_let29_0):
             def iife1_(d_4_s1_):
-                def iife2_(_pat_let85_1):
+                def iife2_(_pat_let29_1):
                     def iife3_(d_5_s2_):
                         return (((d_4_s1_).is_Only) and ((d_5_s2_).is_Only)) and (default__.NoCommon((d_4_s1_).values, (d_5_s2_).values))
-                    return iife3_(_pat_let85_1)
+                    return iife3_(_pat_let29_1)
                 return iife2_(default__.ValuesOf(((d_1_e2_)[(d_3_p2_).value])[1]))
-            return iife1_(_pat_let85_0)
+            return iife1_(_pat_let29_0)
         return (((d_2_p1_).is_Some) and ((d_3_p2_).is_Some)) and (iife0_(default__.ValuesOf(((d_0_e1_)[(d_2_p1_).value])[1])))
 
     @staticmethod

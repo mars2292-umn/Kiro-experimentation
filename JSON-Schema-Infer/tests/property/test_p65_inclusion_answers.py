@@ -1,7 +1,9 @@
 """Property 65: Inclusion answers hold for values (Requirements 31.7 and 36.11).
 
 Pairs of Kernel_Fragment schemas are compared by the Subschema_Checker: a
-schema and an edited copy, two unrelated schemas, two recursive ones. For
+schema and an edited copy, two unrelated schemas, two recursive ones, and a
+``oneOf`` of several object branches against one branch, a narrower one, two
+of them, or another object schema (task 51.16). For
 ``yes``, no drawn value that the Validator accepts for the left schema is
 rejected for the right one. For ``no``, the Validator confirms the
 counterexample. That a ``yes`` holds is proven for the Kernel's documents
@@ -75,7 +77,54 @@ def _recursive(draw: st.DrawFn) -> Any:
     return {**here, "$defs": {name: {**body, **needed}}}
 
 
-PAIRS = edited_pairs() | st.tuples(kernel_schema_documents(2), kernel_schema_documents(2)) | st.tuples(_recursive(), _recursive())
+_LEAVES = [True, {"type": "integer"}, {"type": "number"}, {"type": "string"}, {"type": ["integer", "null"]}]
+
+
+@st.composite
+def _branch(draw: st.DrawFn, kind: str) -> dict[str, Any]:
+    """An object branch: closed over its names, tagged by `kind`, one member of an exclusion, or open."""
+    names = draw(st.lists(st.sampled_from(["a", "b", "c", "d"]), min_size=1, max_size=3, unique=True))
+    properties = {name: draw(st.sampled_from(_LEAVES)) for name in names}
+    if kind == "closed":
+        return {"type": "object", "properties": properties, "required": sorted(names), "additionalProperties": False}
+    if kind == "tagged":
+        tags = draw(st.lists(st.sampled_from(["x", "y", "z", 1, None]), min_size=1, max_size=2, unique=True))
+        tag = {"const": tags[0]} if len(tags) == 1 else {"enum": tags}
+        return {"type": "object", "properties": {**properties, "kind": tag}, "required": ["kind"]}
+    if kind == "exclusive":
+        return {"type": "object", "properties": dict.fromkeys(names[1:], False), "required": names[:1]}
+    return {"type": "object", "properties": properties, **draw(st.sampled_from([{}, {"required": names[:1]}, {"minProperties": 1}]))}
+
+
+@st.composite
+def one_of_pairs(draw: st.DrawFn) -> tuple[Any, Any]:
+    """A `oneOf` of several branches, against one of its branches, a narrower one, two of them, or another object schema.
+
+    Branches of one kind are often disjoint by pairs (closed Records, tags, the
+    members of an exclusion) and sometimes not; mixed kinds mostly overlap.
+    """
+    kinds = draw(st.sampled_from([["closed"], ["tagged"], ["exclusive"], ["closed", "tagged", "exclusive", "open"]]))
+    branches = draw(st.lists(st.sampled_from(kinds).flatmap(_branch), min_size=2, max_size=4))
+    choice = draw(st.sampled_from(["branch", "narrower", "two", "other"]))
+    one = copy.deepcopy(draw(st.sampled_from(branches)))
+    if choice == "narrower":
+        one.update(draw(st.sampled_from([{"minProperties": 1}, {"maxProperties": 3}, {"propertyNames": {"maxLength": 4}}])))
+        one["properties"] = {name: {"type": "integer"} if sub is True else sub for name, sub in one["properties"].items()}
+    elif choice == "two":
+        one = {"anyOf": [one, copy.deepcopy(draw(st.sampled_from(branches)))]}
+    elif choice == "other":
+        one = draw(st.sampled_from(kinds).flatmap(_branch))
+    event(f"oneOf of {'mixed' if len(kinds) > 1 else kinds[0]} branches against {choice}")
+    pair = (one, {"oneOf": branches})
+    return pair if draw(st.booleans()) else pair[::-1]
+
+
+PAIRS = (
+    edited_pairs()
+    | st.tuples(kernel_schema_documents(2), kernel_schema_documents(2))
+    | st.tuples(_recursive(), _recursive())
+    | one_of_pairs()
+)
 
 
 # Feature: json-schema-inference, Property 65: Inclusion answers hold for values
@@ -94,6 +143,8 @@ def test_every_answer_holds_for_values(pair: tuple[Any, Any], drawn: list[Any], 
         (found.truth_in_inferred, pair[::-1], compiled[::-1], ("equivalent", "superset")),
     ):
         event(direction.answer.value)
+        if isinstance(right, dict) and len(right.get("oneOf", [])) > 1 and set(right) <= {"oneOf", "$defs", "$schema", "$id"}:
+            event(f"a right oneOf of several branches: {direction.answer.value}")
         if direction.answer is Answer.YES:
             for value in [*drawn, *islice(proposals(left, right, VALIDATOR, rng(1, "p65")), 200)]:
                 assert VALIDATOR.is_valid(judges, value) or not VALIDATOR.is_valid(accepts, value), value

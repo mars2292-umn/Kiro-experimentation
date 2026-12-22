@@ -13,6 +13,7 @@ import jsinfer.kernel._generated.Valid as Valid
 import jsinfer.kernel._generated.Check as Check
 import jsinfer.kernel._generated.Naive as Naive
 import jsinfer.kernel._generated.Widen as Widen
+import jsinfer.kernel._generated.Disjoint as Disjoint
 import jsinfer.kernel._generated.Canon as Canon
 
 # Module: Include
@@ -99,40 +100,40 @@ class default__:
     @staticmethod
     def OfType(name):
         pat_let_tv0_ = name
-        def iife0_(_pat_let45_0):
+        def iife0_(_pat_let63_0):
             def iife1_(d_0_dt__update__tmp_h0_):
-                def iife2_(_pat_let46_0):
+                def iife2_(_pat_let64_0):
                     def iife3_(d_1_dt__update_htype___h0_):
                         return Schema.Keywords_Keywords(d_1_dt__update_htype___h0_, (d_0_dt__update__tmp_h0_).properties, (d_0_dt__update__tmp_h0_).required, (d_0_dt__update__tmp_h0_).additionalProperties, (d_0_dt__update__tmp_h0_).patternProperties, (d_0_dt__update__tmp_h0_).propertyNames, (d_0_dt__update__tmp_h0_).items, (d_0_dt__update__tmp_h0_).prefixItems, (d_0_dt__update__tmp_h0_).contains, (d_0_dt__update__tmp_h0_).enum_, (d_0_dt__update__tmp_h0_).const__, (d_0_dt__update__tmp_h0_).format_, (d_0_dt__update__tmp_h0_).pattern, (d_0_dt__update__tmp_h0_).minimum, (d_0_dt__update__tmp_h0_).maximum, (d_0_dt__update__tmp_h0_).exclusiveMinimum, (d_0_dt__update__tmp_h0_).exclusiveMaximum, (d_0_dt__update__tmp_h0_).minLength, (d_0_dt__update__tmp_h0_).maxLength, (d_0_dt__update__tmp_h0_).minItems, (d_0_dt__update__tmp_h0_).maxItems, (d_0_dt__update__tmp_h0_).minProperties, (d_0_dt__update__tmp_h0_).maxProperties, (d_0_dt__update__tmp_h0_).uniqueItems, (d_0_dt__update__tmp_h0_).anyOf, (d_0_dt__update__tmp_h0_).oneOf, (d_0_dt__update__tmp_h0_).allOf, (d_0_dt__update__tmp_h0_).not_, (d_0_dt__update__tmp_h0_).if__, (d_0_dt__update__tmp_h0_).then__, (d_0_dt__update__tmp_h0_).else__, (d_0_dt__update__tmp_h0_).dependentRequired, (d_0_dt__update__tmp_h0_).ref, (d_0_dt__update__tmp_h0_).annotations)
-                    return iife3_(_pat_let46_0)
+                    return iife3_(_pat_let64_0)
                 return iife2_(Schema.Option_Some(_dafny.SeqWithoutIsStrInference([pat_let_tv0_])))
-            return iife1_(_pat_let45_0)
+            return iife1_(_pat_let63_0)
         return Item_Item(True, Schema.Schema_Node(iife0_(Schema.default__.EmptyKeywords)))
 
     @staticmethod
     def Constant(v):
         pat_let_tv0_ = v
-        def iife0_(_pat_let47_0):
+        def iife0_(_pat_let65_0):
             def iife1_(d_0_dt__update__tmp_h0_):
-                def iife2_(_pat_let48_0):
+                def iife2_(_pat_let66_0):
                     def iife3_(d_1_dt__update_hconst___h0_):
                         return Schema.Keywords_Keywords((d_0_dt__update__tmp_h0_).type__, (d_0_dt__update__tmp_h0_).properties, (d_0_dt__update__tmp_h0_).required, (d_0_dt__update__tmp_h0_).additionalProperties, (d_0_dt__update__tmp_h0_).patternProperties, (d_0_dt__update__tmp_h0_).propertyNames, (d_0_dt__update__tmp_h0_).items, (d_0_dt__update__tmp_h0_).prefixItems, (d_0_dt__update__tmp_h0_).contains, (d_0_dt__update__tmp_h0_).enum_, d_1_dt__update_hconst___h0_, (d_0_dt__update__tmp_h0_).format_, (d_0_dt__update__tmp_h0_).pattern, (d_0_dt__update__tmp_h0_).minimum, (d_0_dt__update__tmp_h0_).maximum, (d_0_dt__update__tmp_h0_).exclusiveMinimum, (d_0_dt__update__tmp_h0_).exclusiveMaximum, (d_0_dt__update__tmp_h0_).minLength, (d_0_dt__update__tmp_h0_).maxLength, (d_0_dt__update__tmp_h0_).minItems, (d_0_dt__update__tmp_h0_).maxItems, (d_0_dt__update__tmp_h0_).minProperties, (d_0_dt__update__tmp_h0_).maxProperties, (d_0_dt__update__tmp_h0_).uniqueItems, (d_0_dt__update__tmp_h0_).anyOf, (d_0_dt__update__tmp_h0_).oneOf, (d_0_dt__update__tmp_h0_).allOf, (d_0_dt__update__tmp_h0_).not_, (d_0_dt__update__tmp_h0_).if__, (d_0_dt__update__tmp_h0_).then__, (d_0_dt__update__tmp_h0_).else__, (d_0_dt__update__tmp_h0_).dependentRequired, (d_0_dt__update__tmp_h0_).ref, (d_0_dt__update__tmp_h0_).annotations)
-                    return iife3_(_pat_let48_0)
+                    return iife3_(_pat_let66_0)
                 return iife2_(Schema.Option_Some(pat_let_tv0_))
-            return iife1_(_pat_let47_0)
+            return iife1_(_pat_let65_0)
         return Item_Item(True, Schema.Schema_Node(iife0_(Schema.default__.EmptyKeywords)))
 
     @staticmethod
     def Negated(left, s):
         pat_let_tv0_ = s
-        def iife0_(_pat_let49_0):
+        def iife0_(_pat_let67_0):
             def iife1_(d_0_dt__update__tmp_h0_):
-                def iife2_(_pat_let50_0):
+                def iife2_(_pat_let68_0):
                     def iife3_(d_1_dt__update_hnot_h0_):
                         return Schema.Keywords_Keywords((d_0_dt__update__tmp_h0_).type__, (d_0_dt__update__tmp_h0_).properties, (d_0_dt__update__tmp_h0_).required, (d_0_dt__update__tmp_h0_).additionalProperties, (d_0_dt__update__tmp_h0_).patternProperties, (d_0_dt__update__tmp_h0_).propertyNames, (d_0_dt__update__tmp_h0_).items, (d_0_dt__update__tmp_h0_).prefixItems, (d_0_dt__update__tmp_h0_).contains, (d_0_dt__update__tmp_h0_).enum_, (d_0_dt__update__tmp_h0_).const__, (d_0_dt__update__tmp_h0_).format_, (d_0_dt__update__tmp_h0_).pattern, (d_0_dt__update__tmp_h0_).minimum, (d_0_dt__update__tmp_h0_).maximum, (d_0_dt__update__tmp_h0_).exclusiveMinimum, (d_0_dt__update__tmp_h0_).exclusiveMaximum, (d_0_dt__update__tmp_h0_).minLength, (d_0_dt__update__tmp_h0_).maxLength, (d_0_dt__update__tmp_h0_).minItems, (d_0_dt__update__tmp_h0_).maxItems, (d_0_dt__update__tmp_h0_).minProperties, (d_0_dt__update__tmp_h0_).maxProperties, (d_0_dt__update__tmp_h0_).uniqueItems, (d_0_dt__update__tmp_h0_).anyOf, (d_0_dt__update__tmp_h0_).oneOf, (d_0_dt__update__tmp_h0_).allOf, d_1_dt__update_hnot_h0_, (d_0_dt__update__tmp_h0_).if__, (d_0_dt__update__tmp_h0_).then__, (d_0_dt__update__tmp_h0_).else__, (d_0_dt__update__tmp_h0_).dependentRequired, (d_0_dt__update__tmp_h0_).ref, (d_0_dt__update__tmp_h0_).annotations)
-                    return iife3_(_pat_let50_0)
+                    return iife3_(_pat_let68_0)
                 return iife2_(Schema.Option_Some(pat_let_tv0_))
-            return iife1_(_pat_let49_0)
+            return iife1_(_pat_let67_0)
         return Item_Item(left, Schema.Schema_Node(iife0_(Schema.default__.EmptyKeywords)))
 
     @staticmethod
@@ -194,18 +195,18 @@ class default__:
 
     @staticmethod
     def OnlyTypes(s):
-        def iife0_(_pat_let51_0):
+        def iife0_(_pat_let69_0):
             def iife1_(d_0_dt__update__tmp_h0_):
-                def iife2_(_pat_let52_0):
+                def iife2_(_pat_let70_0):
                     def iife3_(d_1_dt__update_hannotations_h0_):
-                        def iife4_(_pat_let53_0):
+                        def iife4_(_pat_let71_0):
                             def iife5_(d_2_dt__update_htype___h0_):
                                 return Schema.Keywords_Keywords(d_2_dt__update_htype___h0_, (d_0_dt__update__tmp_h0_).properties, (d_0_dt__update__tmp_h0_).required, (d_0_dt__update__tmp_h0_).additionalProperties, (d_0_dt__update__tmp_h0_).patternProperties, (d_0_dt__update__tmp_h0_).propertyNames, (d_0_dt__update__tmp_h0_).items, (d_0_dt__update__tmp_h0_).prefixItems, (d_0_dt__update__tmp_h0_).contains, (d_0_dt__update__tmp_h0_).enum_, (d_0_dt__update__tmp_h0_).const__, (d_0_dt__update__tmp_h0_).format_, (d_0_dt__update__tmp_h0_).pattern, (d_0_dt__update__tmp_h0_).minimum, (d_0_dt__update__tmp_h0_).maximum, (d_0_dt__update__tmp_h0_).exclusiveMinimum, (d_0_dt__update__tmp_h0_).exclusiveMaximum, (d_0_dt__update__tmp_h0_).minLength, (d_0_dt__update__tmp_h0_).maxLength, (d_0_dt__update__tmp_h0_).minItems, (d_0_dt__update__tmp_h0_).maxItems, (d_0_dt__update__tmp_h0_).minProperties, (d_0_dt__update__tmp_h0_).maxProperties, (d_0_dt__update__tmp_h0_).uniqueItems, (d_0_dt__update__tmp_h0_).anyOf, (d_0_dt__update__tmp_h0_).oneOf, (d_0_dt__update__tmp_h0_).allOf, (d_0_dt__update__tmp_h0_).not_, (d_0_dt__update__tmp_h0_).if__, (d_0_dt__update__tmp_h0_).then__, (d_0_dt__update__tmp_h0_).else__, (d_0_dt__update__tmp_h0_).dependentRequired, (d_0_dt__update__tmp_h0_).ref, d_1_dt__update_hannotations_h0_)
-                            return iife5_(_pat_let53_0)
+                            return iife5_(_pat_let71_0)
                         return iife4_(Schema.Option_None())
-                    return iife3_(_pat_let52_0)
+                    return iife3_(_pat_let70_0)
                 return iife2_(_dafny.Map({}))
-            return iife1_(_pat_let51_0)
+            return iife1_(_pat_let69_0)
         return ((s).is_True) or (((s).is_Node) and ((iife0_((s).keywords)) == (Schema.default__.EmptyKeywords)))
 
     @staticmethod
@@ -695,18 +696,18 @@ class default__:
     def Bare(it):
         pat_let_tv0_ = it
         pat_let_tv1_ = it
-        def iife0_(_pat_let54_0):
+        def iife0_(_pat_let72_0):
             def iife1_(d_0_dt__update__tmp_h0_):
-                def iife2_(_pat_let55_0):
+                def iife2_(_pat_let73_0):
                     def iife3_(d_1_dt__update_honeOf_h0_):
-                        def iife4_(_pat_let56_0):
+                        def iife4_(_pat_let74_0):
                             def iife5_(d_2_dt__update_hanyOf_h0_):
                                 return Schema.Keywords_Keywords((d_0_dt__update__tmp_h0_).type__, (d_0_dt__update__tmp_h0_).properties, (d_0_dt__update__tmp_h0_).required, (d_0_dt__update__tmp_h0_).additionalProperties, (d_0_dt__update__tmp_h0_).patternProperties, (d_0_dt__update__tmp_h0_).propertyNames, (d_0_dt__update__tmp_h0_).items, (d_0_dt__update__tmp_h0_).prefixItems, (d_0_dt__update__tmp_h0_).contains, (d_0_dt__update__tmp_h0_).enum_, (d_0_dt__update__tmp_h0_).const__, (d_0_dt__update__tmp_h0_).format_, (d_0_dt__update__tmp_h0_).pattern, (d_0_dt__update__tmp_h0_).minimum, (d_0_dt__update__tmp_h0_).maximum, (d_0_dt__update__tmp_h0_).exclusiveMinimum, (d_0_dt__update__tmp_h0_).exclusiveMaximum, (d_0_dt__update__tmp_h0_).minLength, (d_0_dt__update__tmp_h0_).maxLength, (d_0_dt__update__tmp_h0_).minItems, (d_0_dt__update__tmp_h0_).maxItems, (d_0_dt__update__tmp_h0_).minProperties, (d_0_dt__update__tmp_h0_).maxProperties, (d_0_dt__update__tmp_h0_).uniqueItems, d_2_dt__update_hanyOf_h0_, d_1_dt__update_honeOf_h0_, (d_0_dt__update__tmp_h0_).allOf, (d_0_dt__update__tmp_h0_).not_, (d_0_dt__update__tmp_h0_).if__, (d_0_dt__update__tmp_h0_).then__, (d_0_dt__update__tmp_h0_).else__, (d_0_dt__update__tmp_h0_).dependentRequired, (d_0_dt__update__tmp_h0_).ref, (d_0_dt__update__tmp_h0_).annotations)
-                            return iife5_(_pat_let56_0)
+                            return iife5_(_pat_let74_0)
                         return iife4_((default__.K(pat_let_tv1_)).anyOf)
-                    return iife3_(_pat_let55_0)
+                    return iife3_(_pat_let73_0)
                 return iife2_((default__.K(pat_let_tv0_)).oneOf)
-            return iife1_(_pat_let54_0)
+            return iife1_(_pat_let72_0)
         return Item_Item((it).left, Schema.Schema_Node(iife0_(Schema.default__.EmptyKeywords)))
 
     @staticmethod
@@ -826,30 +827,30 @@ class default__:
             d_1_defs_ = ((a if (it).left else b)).defs
             d_2_one_ = (len(default__.Branches((d_0_k_).anyOf))) == (1)
             d_3_only_ = (len(default__.Branches((d_0_k_).oneOf))) == (1)
-            def iife0_(_pat_let57_0):
+            def iife0_(_pat_let75_0):
                 def iife1_(d_4_dt__update__tmp_h0_):
-                    def iife2_(_pat_let58_0):
+                    def iife2_(_pat_let76_0):
                         def iife3_(d_5_dt__update_hif___h0_):
-                            def iife4_(_pat_let59_0):
+                            def iife4_(_pat_let77_0):
                                 def iife5_(d_6_dt__update_honeOf_h0_):
-                                    def iife6_(_pat_let60_0):
+                                    def iife6_(_pat_let78_0):
                                         def iife7_(d_7_dt__update_hanyOf_h0_):
-                                            def iife8_(_pat_let61_0):
+                                            def iife8_(_pat_let79_0):
                                                 def iife9_(d_8_dt__update_hallOf_h0_):
-                                                    def iife10_(_pat_let62_0):
+                                                    def iife10_(_pat_let80_0):
                                                         def iife11_(d_9_dt__update_href_h0_):
                                                             return Schema.Keywords_Keywords((d_4_dt__update__tmp_h0_).type__, (d_4_dt__update__tmp_h0_).properties, (d_4_dt__update__tmp_h0_).required, (d_4_dt__update__tmp_h0_).additionalProperties, (d_4_dt__update__tmp_h0_).patternProperties, (d_4_dt__update__tmp_h0_).propertyNames, (d_4_dt__update__tmp_h0_).items, (d_4_dt__update__tmp_h0_).prefixItems, (d_4_dt__update__tmp_h0_).contains, (d_4_dt__update__tmp_h0_).enum_, (d_4_dt__update__tmp_h0_).const__, (d_4_dt__update__tmp_h0_).format_, (d_4_dt__update__tmp_h0_).pattern, (d_4_dt__update__tmp_h0_).minimum, (d_4_dt__update__tmp_h0_).maximum, (d_4_dt__update__tmp_h0_).exclusiveMinimum, (d_4_dt__update__tmp_h0_).exclusiveMaximum, (d_4_dt__update__tmp_h0_).minLength, (d_4_dt__update__tmp_h0_).maxLength, (d_4_dt__update__tmp_h0_).minItems, (d_4_dt__update__tmp_h0_).maxItems, (d_4_dt__update__tmp_h0_).minProperties, (d_4_dt__update__tmp_h0_).maxProperties, (d_4_dt__update__tmp_h0_).uniqueItems, d_7_dt__update_hanyOf_h0_, d_6_dt__update_honeOf_h0_, d_8_dt__update_hallOf_h0_, (d_4_dt__update__tmp_h0_).not_, d_5_dt__update_hif___h0_, (d_4_dt__update__tmp_h0_).then__, (d_4_dt__update__tmp_h0_).else__, (d_4_dt__update__tmp_h0_).dependentRequired, d_9_dt__update_href_h0_, (d_4_dt__update__tmp_h0_).annotations)
-                                                        return iife11_(_pat_let62_0)
+                                                        return iife11_(_pat_let80_0)
                                                     return iife10_(Schema.Option_None())
-                                                return iife9_(_pat_let61_0)
+                                                return iife9_(_pat_let79_0)
                                             return iife8_(Schema.SchemaList_NoSchemas())
-                                        return iife7_(_pat_let60_0)
+                                        return iife7_(_pat_let78_0)
                                     return iife6_((Schema.SchemaList_NoSchemas() if d_2_one_ else (d_0_k_).anyOf))
-                                return iife5_(_pat_let59_0)
+                                return iife5_(_pat_let77_0)
                             return iife4_((Schema.SchemaList_NoSchemas() if d_3_only_ else (d_0_k_).oneOf))
-                        return iife3_(_pat_let58_0)
+                        return iife3_(_pat_let76_0)
                     return iife2_((Schema.Option_None() if default__.IdleIf(d_0_k_) else (d_0_k_).if__))
-                return iife1_(_pat_let57_0)
+                return iife1_(_pat_let75_0)
             return ((((_dafny.SeqWithoutIsStrInference([Item_Item((it).left, Schema.Schema_Node(iife0_(d_0_k_)))])) + ((_dafny.SeqWithoutIsStrInference([Item_Item((it).left, (d_1_defs_)[((d_0_k_).ref).value])]) if (((d_0_k_).ref).is_Some) and ((((d_0_k_).ref).value) in (d_1_defs_)) else _dafny.SeqWithoutIsStrInference([])))) + (default__.Items((it).left, default__.Branches((d_0_k_).allOf)))) + ((default__.Items((it).left, default__.Branches((d_0_k_).anyOf)) if d_2_one_ else _dafny.SeqWithoutIsStrInference([])))) + ((default__.Items((it).left, default__.Branches((d_0_k_).oneOf)) if d_3_only_ else _dafny.SeqWithoutIsStrInference([])))
 
     @staticmethod
@@ -866,44 +867,44 @@ class default__:
         d_1_k_ = default__.K((ls)[j])
         d_2_others_ = (_dafny.SeqWithoutIsStrInference((ls)[:j:])) + (_dafny.SeqWithoutIsStrInference((ls)[(j) + (1)::]))
         if ((d_1_k_).anyOf).is_Schemas:
-            def iife0_(_pat_let63_0):
+            def iife0_(_pat_let81_0):
                 def iife1_(d_4_dt__update__tmp_h0_):
-                    def iife2_(_pat_let64_0):
+                    def iife2_(_pat_let82_0):
                         def iife3_(d_5_dt__update_hanyOf_h0_):
                             return Schema.Keywords_Keywords((d_4_dt__update__tmp_h0_).type__, (d_4_dt__update__tmp_h0_).properties, (d_4_dt__update__tmp_h0_).required, (d_4_dt__update__tmp_h0_).additionalProperties, (d_4_dt__update__tmp_h0_).patternProperties, (d_4_dt__update__tmp_h0_).propertyNames, (d_4_dt__update__tmp_h0_).items, (d_4_dt__update__tmp_h0_).prefixItems, (d_4_dt__update__tmp_h0_).contains, (d_4_dt__update__tmp_h0_).enum_, (d_4_dt__update__tmp_h0_).const__, (d_4_dt__update__tmp_h0_).format_, (d_4_dt__update__tmp_h0_).pattern, (d_4_dt__update__tmp_h0_).minimum, (d_4_dt__update__tmp_h0_).maximum, (d_4_dt__update__tmp_h0_).exclusiveMinimum, (d_4_dt__update__tmp_h0_).exclusiveMaximum, (d_4_dt__update__tmp_h0_).minLength, (d_4_dt__update__tmp_h0_).maxLength, (d_4_dt__update__tmp_h0_).minItems, (d_4_dt__update__tmp_h0_).maxItems, (d_4_dt__update__tmp_h0_).minProperties, (d_4_dt__update__tmp_h0_).maxProperties, (d_4_dt__update__tmp_h0_).uniqueItems, d_5_dt__update_hanyOf_h0_, (d_4_dt__update__tmp_h0_).oneOf, (d_4_dt__update__tmp_h0_).allOf, (d_4_dt__update__tmp_h0_).not_, (d_4_dt__update__tmp_h0_).if__, (d_4_dt__update__tmp_h0_).then__, (d_4_dt__update__tmp_h0_).else__, (d_4_dt__update__tmp_h0_).dependentRequired, (d_4_dt__update__tmp_h0_).ref, (d_4_dt__update__tmp_h0_).annotations)
-                        return iife3_(_pat_let64_0)
+                        return iife3_(_pat_let82_0)
                     return iife2_(Schema.SchemaList_NoSchemas())
-                return iife1_(_pat_let63_0)
+                return iife1_(_pat_let81_0)
             d_3_rest_ = (d_2_others_) + (_dafny.SeqWithoutIsStrInference([Item_Item(d_0_left_, Schema.Schema_Node(iife0_(d_1_k_)))]))
             return Goal_All(_dafny.SeqWithoutIsStrInference([Goal_Same((d_3_rest_) + (_dafny.SeqWithoutIsStrInference([Item_Item(d_0_left_, (((d_1_k_).anyOf).value)[d_6_i_])])), t, True) for d_6_i_ in range(len(((d_1_k_).anyOf).value))]))
         elif ((d_1_k_).oneOf).is_Schemas:
-            def iife4_(_pat_let65_0):
+            def iife4_(_pat_let83_0):
                 def iife5_(d_8_dt__update__tmp_h1_):
-                    def iife6_(_pat_let66_0):
+                    def iife6_(_pat_let84_0):
                         def iife7_(d_9_dt__update_honeOf_h0_):
                             return Schema.Keywords_Keywords((d_8_dt__update__tmp_h1_).type__, (d_8_dt__update__tmp_h1_).properties, (d_8_dt__update__tmp_h1_).required, (d_8_dt__update__tmp_h1_).additionalProperties, (d_8_dt__update__tmp_h1_).patternProperties, (d_8_dt__update__tmp_h1_).propertyNames, (d_8_dt__update__tmp_h1_).items, (d_8_dt__update__tmp_h1_).prefixItems, (d_8_dt__update__tmp_h1_).contains, (d_8_dt__update__tmp_h1_).enum_, (d_8_dt__update__tmp_h1_).const__, (d_8_dt__update__tmp_h1_).format_, (d_8_dt__update__tmp_h1_).pattern, (d_8_dt__update__tmp_h1_).minimum, (d_8_dt__update__tmp_h1_).maximum, (d_8_dt__update__tmp_h1_).exclusiveMinimum, (d_8_dt__update__tmp_h1_).exclusiveMaximum, (d_8_dt__update__tmp_h1_).minLength, (d_8_dt__update__tmp_h1_).maxLength, (d_8_dt__update__tmp_h1_).minItems, (d_8_dt__update__tmp_h1_).maxItems, (d_8_dt__update__tmp_h1_).minProperties, (d_8_dt__update__tmp_h1_).maxProperties, (d_8_dt__update__tmp_h1_).uniqueItems, (d_8_dt__update__tmp_h1_).anyOf, d_9_dt__update_honeOf_h0_, (d_8_dt__update__tmp_h1_).allOf, (d_8_dt__update__tmp_h1_).not_, (d_8_dt__update__tmp_h1_).if__, (d_8_dt__update__tmp_h1_).then__, (d_8_dt__update__tmp_h1_).else__, (d_8_dt__update__tmp_h1_).dependentRequired, (d_8_dt__update__tmp_h1_).ref, (d_8_dt__update__tmp_h1_).annotations)
-                        return iife7_(_pat_let66_0)
+                        return iife7_(_pat_let84_0)
                     return iife6_(Schema.SchemaList_NoSchemas())
-                return iife5_(_pat_let65_0)
+                return iife5_(_pat_let83_0)
             d_7_rest_ = (d_2_others_) + (_dafny.SeqWithoutIsStrInference([Item_Item(d_0_left_, Schema.Schema_Node(iife4_(d_1_k_)))]))
             return Goal_All(_dafny.SeqWithoutIsStrInference([Goal_Same((d_7_rest_) + (_dafny.SeqWithoutIsStrInference([Item_Item(d_0_left_, (((d_1_k_).oneOf).value)[d_10_i_]), default__.NoneBut(d_0_left_, ((d_1_k_).oneOf).value, d_10_i_)])), t, True) for d_10_i_ in range(len(((d_1_k_).oneOf).value))]))
         elif ((d_1_k_).if__).is_Some:
-            def iife8_(_pat_let67_0):
+            def iife8_(_pat_let85_0):
                 def iife9_(d_12_dt__update__tmp_h2_):
-                    def iife10_(_pat_let68_0):
+                    def iife10_(_pat_let86_0):
                         def iife11_(d_13_dt__update_helse___h0_):
-                            def iife12_(_pat_let69_0):
+                            def iife12_(_pat_let87_0):
                                 def iife13_(d_14_dt__update_hthen___h0_):
-                                    def iife14_(_pat_let70_0):
+                                    def iife14_(_pat_let88_0):
                                         def iife15_(d_15_dt__update_hif___h0_):
                                             return Schema.Keywords_Keywords((d_12_dt__update__tmp_h2_).type__, (d_12_dt__update__tmp_h2_).properties, (d_12_dt__update__tmp_h2_).required, (d_12_dt__update__tmp_h2_).additionalProperties, (d_12_dt__update__tmp_h2_).patternProperties, (d_12_dt__update__tmp_h2_).propertyNames, (d_12_dt__update__tmp_h2_).items, (d_12_dt__update__tmp_h2_).prefixItems, (d_12_dt__update__tmp_h2_).contains, (d_12_dt__update__tmp_h2_).enum_, (d_12_dt__update__tmp_h2_).const__, (d_12_dt__update__tmp_h2_).format_, (d_12_dt__update__tmp_h2_).pattern, (d_12_dt__update__tmp_h2_).minimum, (d_12_dt__update__tmp_h2_).maximum, (d_12_dt__update__tmp_h2_).exclusiveMinimum, (d_12_dt__update__tmp_h2_).exclusiveMaximum, (d_12_dt__update__tmp_h2_).minLength, (d_12_dt__update__tmp_h2_).maxLength, (d_12_dt__update__tmp_h2_).minItems, (d_12_dt__update__tmp_h2_).maxItems, (d_12_dt__update__tmp_h2_).minProperties, (d_12_dt__update__tmp_h2_).maxProperties, (d_12_dt__update__tmp_h2_).uniqueItems, (d_12_dt__update__tmp_h2_).anyOf, (d_12_dt__update__tmp_h2_).oneOf, (d_12_dt__update__tmp_h2_).allOf, (d_12_dt__update__tmp_h2_).not_, d_15_dt__update_hif___h0_, d_14_dt__update_hthen___h0_, d_13_dt__update_helse___h0_, (d_12_dt__update__tmp_h2_).dependentRequired, (d_12_dt__update__tmp_h2_).ref, (d_12_dt__update__tmp_h2_).annotations)
-                                        return iife15_(_pat_let70_0)
+                                        return iife15_(_pat_let88_0)
                                     return iife14_(Schema.Option_None())
-                                return iife13_(_pat_let69_0)
+                                return iife13_(_pat_let87_0)
                             return iife12_(Schema.Option_None())
-                        return iife11_(_pat_let68_0)
+                        return iife11_(_pat_let86_0)
                     return iife10_(Schema.Option_None())
-                return iife9_(_pat_let67_0)
+                return iife9_(_pat_let85_0)
             d_11_rest_ = (d_2_others_) + (_dafny.SeqWithoutIsStrInference([Item_Item(d_0_left_, Schema.Schema_Node(iife8_(d_1_k_)))]))
             return Goal_All(_dafny.SeqWithoutIsStrInference([Goal_Same(((d_11_rest_) + (_dafny.SeqWithoutIsStrInference([Item_Item(d_0_left_, ((d_1_k_).if__).value)]))) + ((_dafny.SeqWithoutIsStrInference([Item_Item(d_0_left_, ((d_1_k_).then__).value)]) if ((d_1_k_).then__).is_Some else _dafny.SeqWithoutIsStrInference([]))), t, True), Goal_Same(((d_11_rest_) + (_dafny.SeqWithoutIsStrInference([default__.Negated(d_0_left_, ((d_1_k_).if__).value)]))) + ((_dafny.SeqWithoutIsStrInference([Item_Item(d_0_left_, ((d_1_k_).else__).value)]) if ((d_1_k_).else__).is_Some else _dafny.SeqWithoutIsStrInference([]))), t, True)]))
         elif True:
@@ -918,14 +919,14 @@ class default__:
         if (len(branches)) == (1):
             return Item_Item(left, Schema.Schema_True())
         elif True:
-            def iife0_(_pat_let71_0):
+            def iife0_(_pat_let89_0):
                 def iife1_(d_0_dt__update__tmp_h0_):
-                    def iife2_(_pat_let72_0):
+                    def iife2_(_pat_let90_0):
                         def iife3_(d_1_dt__update_hanyOf_h0_):
                             return Schema.Keywords_Keywords((d_0_dt__update__tmp_h0_).type__, (d_0_dt__update__tmp_h0_).properties, (d_0_dt__update__tmp_h0_).required, (d_0_dt__update__tmp_h0_).additionalProperties, (d_0_dt__update__tmp_h0_).patternProperties, (d_0_dt__update__tmp_h0_).propertyNames, (d_0_dt__update__tmp_h0_).items, (d_0_dt__update__tmp_h0_).prefixItems, (d_0_dt__update__tmp_h0_).contains, (d_0_dt__update__tmp_h0_).enum_, (d_0_dt__update__tmp_h0_).const__, (d_0_dt__update__tmp_h0_).format_, (d_0_dt__update__tmp_h0_).pattern, (d_0_dt__update__tmp_h0_).minimum, (d_0_dt__update__tmp_h0_).maximum, (d_0_dt__update__tmp_h0_).exclusiveMinimum, (d_0_dt__update__tmp_h0_).exclusiveMaximum, (d_0_dt__update__tmp_h0_).minLength, (d_0_dt__update__tmp_h0_).maxLength, (d_0_dt__update__tmp_h0_).minItems, (d_0_dt__update__tmp_h0_).maxItems, (d_0_dt__update__tmp_h0_).minProperties, (d_0_dt__update__tmp_h0_).maxProperties, (d_0_dt__update__tmp_h0_).uniqueItems, d_1_dt__update_hanyOf_h0_, (d_0_dt__update__tmp_h0_).oneOf, (d_0_dt__update__tmp_h0_).allOf, (d_0_dt__update__tmp_h0_).not_, (d_0_dt__update__tmp_h0_).if__, (d_0_dt__update__tmp_h0_).then__, (d_0_dt__update__tmp_h0_).else__, (d_0_dt__update__tmp_h0_).dependentRequired, (d_0_dt__update__tmp_h0_).ref, (d_0_dt__update__tmp_h0_).annotations)
-                        return iife3_(_pat_let72_0)
+                        return iife3_(_pat_let90_0)
                     return iife2_(Schema.SchemaList_Schemas((_dafny.SeqWithoutIsStrInference((pat_let_tv0_)[:pat_let_tv1_:])) + (_dafny.SeqWithoutIsStrInference((pat_let_tv2_)[(pat_let_tv3_) + (1)::]))))
-                return iife1_(_pat_let71_0)
+                return iife1_(_pat_let89_0)
             return default__.Negated(left, Schema.Schema_Node(iife0_(Schema.default__.EmptyKeywords)))
 
     @staticmethod
@@ -1027,14 +1028,14 @@ class default__:
             return Goal_No()
         elif True:
             d_2_k_ = default__.K((ls)[(d_0_j_).value])
-            def iife0_(_pat_let73_0):
+            def iife0_(_pat_let91_0):
                 def iife1_(d_4_dt__update__tmp_h0_):
-                    def iife2_(_pat_let74_0):
+                    def iife2_(_pat_let92_0):
                         def iife3_(d_5_dt__update_henum_h0_):
                             return Schema.Keywords_Keywords((d_4_dt__update__tmp_h0_).type__, (d_4_dt__update__tmp_h0_).properties, (d_4_dt__update__tmp_h0_).required, (d_4_dt__update__tmp_h0_).additionalProperties, (d_4_dt__update__tmp_h0_).patternProperties, (d_4_dt__update__tmp_h0_).propertyNames, (d_4_dt__update__tmp_h0_).items, (d_4_dt__update__tmp_h0_).prefixItems, (d_4_dt__update__tmp_h0_).contains, d_5_dt__update_henum_h0_, (d_4_dt__update__tmp_h0_).const__, (d_4_dt__update__tmp_h0_).format_, (d_4_dt__update__tmp_h0_).pattern, (d_4_dt__update__tmp_h0_).minimum, (d_4_dt__update__tmp_h0_).maximum, (d_4_dt__update__tmp_h0_).exclusiveMinimum, (d_4_dt__update__tmp_h0_).exclusiveMaximum, (d_4_dt__update__tmp_h0_).minLength, (d_4_dt__update__tmp_h0_).maxLength, (d_4_dt__update__tmp_h0_).minItems, (d_4_dt__update__tmp_h0_).maxItems, (d_4_dt__update__tmp_h0_).minProperties, (d_4_dt__update__tmp_h0_).maxProperties, (d_4_dt__update__tmp_h0_).uniqueItems, (d_4_dt__update__tmp_h0_).anyOf, (d_4_dt__update__tmp_h0_).oneOf, (d_4_dt__update__tmp_h0_).allOf, (d_4_dt__update__tmp_h0_).not_, (d_4_dt__update__tmp_h0_).if__, (d_4_dt__update__tmp_h0_).then__, (d_4_dt__update__tmp_h0_).else__, (d_4_dt__update__tmp_h0_).dependentRequired, (d_4_dt__update__tmp_h0_).ref, (d_4_dt__update__tmp_h0_).annotations)
-                        return iife3_(_pat_let74_0)
+                        return iife3_(_pat_let92_0)
                     return iife2_(Schema.Option_None())
-                return iife1_(_pat_let73_0)
+                return iife1_(_pat_let91_0)
             d_3_rest_ = ((_dafny.SeqWithoutIsStrInference((ls)[:(d_0_j_).value:])) + (_dafny.SeqWithoutIsStrInference((ls)[((d_0_j_).value) + (1)::]))) + (_dafny.SeqWithoutIsStrInference([Item_Item(((ls)[(d_0_j_).value]).left, Schema.Schema_Node(iife0_(d_2_k_)))]))
             return Goal_All(_dafny.SeqWithoutIsStrInference([Goal_Same((d_3_rest_) + (_dafny.SeqWithoutIsStrInference([default__.Constant((((d_2_k_).enum_).value)[d_6_i_])])), t, True) for d_6_i_ in range(len(((d_2_k_).enum_).value))]))
 
@@ -1045,14 +1046,14 @@ class default__:
     @staticmethod
     def WithoutNot(it):
         if default__.Excludes(default__.K(it)):
-            def iife0_(_pat_let75_0):
+            def iife0_(_pat_let93_0):
                 def iife1_(d_0_dt__update__tmp_h0_):
-                    def iife2_(_pat_let76_0):
+                    def iife2_(_pat_let94_0):
                         def iife3_(d_1_dt__update_hnot_h0_):
                             return Schema.Keywords_Keywords((d_0_dt__update__tmp_h0_).type__, (d_0_dt__update__tmp_h0_).properties, (d_0_dt__update__tmp_h0_).required, (d_0_dt__update__tmp_h0_).additionalProperties, (d_0_dt__update__tmp_h0_).patternProperties, (d_0_dt__update__tmp_h0_).propertyNames, (d_0_dt__update__tmp_h0_).items, (d_0_dt__update__tmp_h0_).prefixItems, (d_0_dt__update__tmp_h0_).contains, (d_0_dt__update__tmp_h0_).enum_, (d_0_dt__update__tmp_h0_).const__, (d_0_dt__update__tmp_h0_).format_, (d_0_dt__update__tmp_h0_).pattern, (d_0_dt__update__tmp_h0_).minimum, (d_0_dt__update__tmp_h0_).maximum, (d_0_dt__update__tmp_h0_).exclusiveMinimum, (d_0_dt__update__tmp_h0_).exclusiveMaximum, (d_0_dt__update__tmp_h0_).minLength, (d_0_dt__update__tmp_h0_).maxLength, (d_0_dt__update__tmp_h0_).minItems, (d_0_dt__update__tmp_h0_).maxItems, (d_0_dt__update__tmp_h0_).minProperties, (d_0_dt__update__tmp_h0_).maxProperties, (d_0_dt__update__tmp_h0_).uniqueItems, (d_0_dt__update__tmp_h0_).anyOf, (d_0_dt__update__tmp_h0_).oneOf, (d_0_dt__update__tmp_h0_).allOf, d_1_dt__update_hnot_h0_, (d_0_dt__update__tmp_h0_).if__, (d_0_dt__update__tmp_h0_).then__, (d_0_dt__update__tmp_h0_).else__, (d_0_dt__update__tmp_h0_).dependentRequired, (d_0_dt__update__tmp_h0_).ref, (d_0_dt__update__tmp_h0_).annotations)
-                        return iife3_(_pat_let76_0)
+                        return iife3_(_pat_let94_0)
                     return iife2_(Schema.Option_None())
-                return iife1_(_pat_let75_0)
+                return iife1_(_pat_let93_0)
             return Item_Item((it).left, Schema.Schema_Node(iife0_(default__.K(it))))
         elif True:
             return it

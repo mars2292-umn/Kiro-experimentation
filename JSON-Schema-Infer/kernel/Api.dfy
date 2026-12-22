@@ -13,17 +13,24 @@
 //   `NotGuarded`     a reference names a missing `$defs` entry, or the
 //                    unguarded references of a document form a cycle;
 //   `BadPointer`     a pointer does not name a Removable_Keyword of the
-//                    document or, for `Disjoint`, a subschema of it;
+//                    document or, for `Disjoint`, `Fold` and `Unfold`, a
+//                    subschema of it;
 //   `NotNaive`       an argument of `Join` is not a Naive_Merge schema;
 //   `Refused`        a constructor of `Build` was given a candidate that an
 //                    observed quantity violates or that is no candidate, or
-//                    subschemas that do not cover the observed values.
+//                    subschemas that do not cover the observed values; `Fold`
+//                    was given a name taken by another entry, `Unfold` a
+//                    subschema that is not only a `$ref`, or the document
+//                    either would return is not Guarded.
 //
 // Every entry point that takes a schema document checks it the same way
 // (`Admit`: well-formed, then Guarded), whether or not the inner function
 // needs both. A caller therefore learns of a bad document at the first call
 // that receives it, and a document one entry point returns (`RemoveAt`,
-// `Strip`) is checked again by the next entry point it is passed to.
+// `Strip`, `Canon`, `Fold`, `Unfold`) is checked again by the next entry
+// point it is passed to.
+//
+// `Fold` and `Unfold` are here for tests, as the constructors of `Build` are.
 //
 // The constructors of `Build` (`EnumOf` to `NamesOver`) are here for tests:
 // production code does not call them. They take no schema document, so they
@@ -76,10 +83,12 @@ module Api {
     provides EnumOf, BoundOk, RequiredOf, ClosedOver, TupleOver, UniqueOk, NamesOver
     provides EnumOfIsInner, BoundOkIsInner, RequiredOfIsInner, ClosedOverIsInner, TupleOverIsInner
     provides UniqueOkIsInner, NamesOverIsInner, EnumOfIsSound, BoundOkIsSound, RequiredOfIsSound, UniqueOkIsSound
+    provides Canon, Fold, Unfold, CanonIsInner, FoldIsInner, UnfoldIsInner
+    provides CanonIsFaithful, FoldIsSound, UnfoldIsSound
 
   // The version of the Kernel's public surface. It changes when the meaning
   // of an entry point or the shape of a Kernel type changes.
-  const Version: string := "0.2.0"
+  const Version: string := "0.3.0"
 
   datatype Error = NotWellFormed | NotGuarded | BadPointer | NotNaive | Refused
 
@@ -231,6 +240,42 @@ module Api {
   {
     var refused := Admit(root);
     if refused.Some? then Err(refused.value) else Ok(K.Strip(root))
+  }
+
+  // ---------------------------------------------------------------------
+  // The canonical form, and references
+  // ---------------------------------------------------------------------
+
+  // The document in canonical form: `required`, `enum`, `type` and each list
+  // of `dependentRequired` sorted with duplicates removed, and no `$schema`
+  // or `x-provenance` in an annotation field.
+  function Canon(root: S.Root): Result<S.Root>
+  {
+    var refused := Admit(root);
+    if refused.Some? then Err(refused.value) else Ok(K.Canon(root))
+  }
+
+  // What `Fold` and `Unfold` of `Canon.dfy` return, as a result: a pointer
+  // that names no subschema is `BadPointer`, every other refusal `Refused`.
+  function Refolded(r: K.Refolding): Result<S.Root>
+  {
+    if r.Refolded? then Ok(r.root) else if r.NoSuchPlace? then Err(BadPointer) else Err(Refused)
+  }
+
+  // The document with a `$ref` to the entry `name` in place of the subschema
+  // the pointer names; the entry is that subschema.
+  function Fold(root: S.Root, p: J.Pointer, name: string): Result<S.Root>
+  {
+    var refused := Admit(root);
+    if refused.Some? then Err(refused.value) else Refolded(K.Fold(root, p, name))
+  }
+
+  // The document with the entry a `$ref` names in place of the `$ref` the
+  // pointer names.
+  function Unfold(root: S.Root, p: J.Pointer): Result<S.Root>
+  {
+    var refused := Admit(root);
+    if refused.Some? then Err(refused.value) else Refolded(K.Unfold(root, p))
   }
 
   // ---------------------------------------------------------------------
@@ -439,6 +484,30 @@ module Api {
   {
   }
 
+  lemma CanonIsInner(root: S.Root)
+    requires S.WellFormedRoot(root) && G.Guarded(root)
+    ensures Canon(root) == Ok(K.Canon(root))
+  {
+  }
+
+  lemma FoldIsInner(root: S.Root, p: J.Pointer, name: string)
+    requires S.WellFormedRoot(root) && G.Guarded(root)
+    ensures var r := K.Fold(root, p, name);
+            && (r.Refolded? ==> Fold(root, p, name) == Ok(r.root))
+            && (r.NoSuchPlace? ==> Fold(root, p, name) == Err(BadPointer))
+            && (!r.Refolded? && !r.NoSuchPlace? ==> Fold(root, p, name) == Err(Refused))
+  {
+  }
+
+  lemma UnfoldIsInner(root: S.Root, p: J.Pointer)
+    requires S.WellFormedRoot(root) && G.Guarded(root)
+    ensures var r := K.Unfold(root, p);
+            && (r.Refolded? ==> Unfold(root, p) == Ok(r.root))
+            && (r.NoSuchPlace? ==> Unfold(root, p) == Err(BadPointer))
+            && (!r.Refolded? && !r.NoSuchPlace? ==> Unfold(root, p) == Err(Refused))
+  {
+  }
+
   lemma IncludesIsInner(root: S.Root, root': S.Root, depth: nat, comparisons: nat)
     requires S.WellFormedRoot(root) && G.Guarded(root)
     requires S.WellFormedRoot(root') && G.Guarded(root')
@@ -595,6 +664,39 @@ module Api {
     K.AnnotationsNeutral(root, v, o);
   }
 
+  // K7 at the surface: the canonical form passes the checks, is its own
+  // canonical form, accepts the same values, and is the canonical form of
+  // another document exactly when the two are equal under Requirement 2
+  // criterion 7.
+  lemma CanonIsFaithful(root: S.Root, other: S.Root, v: J.Json, o: V.Oracles)
+    requires Canon(root).Ok?
+    ensures S.WellFormedRoot(Canon(root).value) && G.Guarded(Canon(root).value)
+    ensures Canon(Canon(root).value) == Canon(root)
+    ensures V.Valid(root, v, o) <==> V.Valid(Canon(root).value, v, o)
+    ensures Canon(other).Ok? ==> (Canon(root) == Canon(other) <==> K.Same(root, other))
+  {
+    K.CanonKeepsWellFormed(root);
+    K.CanonFaithful(root, other, v, o);
+  }
+
+  // K9 at the surface: the document `Fold` returns is Guarded and accepts the
+  // same values, and so does the document `Unfold` returns.
+  lemma FoldIsSound(root: S.Root, p: J.Pointer, name: string, v: J.Json, o: V.Oracles)
+    requires Fold(root, p, name).Ok?
+    ensures G.Guarded(root) && G.Guarded(Fold(root, p, name).value)
+    ensures V.Valid(root, v, o) <==> V.Valid(Fold(root, p, name).value, v, o)
+  {
+    K.FoldAccepts(root, p, name, v, o);
+  }
+
+  lemma UnfoldIsSound(root: S.Root, p: J.Pointer, v: J.Json, o: V.Oracles)
+    requires Unfold(root, p).Ok?
+    ensures G.Guarded(root) && G.Guarded(Unfold(root, p).value)
+    ensures V.Valid(root, v, o) <==> V.Valid(Unfold(root, p).value, v, o)
+  {
+    K.UnfoldAccepts(root, p, v, o);
+  }
+
   // K11 at the surface: a yes, under any limits, means every value the first
   // document accepts, the second accepts.
   lemma IncludesIsSound(root: S.Root, root': S.Root, depth: nat, comparisons: nat, v: J.Json, o: V.Oracles)
@@ -701,6 +803,10 @@ module Api {
     ensures KeywordCount(Loop) == Err(NotGuarded)
     ensures Disjoint(Loop, [], []) == Err(NotGuarded)
     ensures Disjoint(Anything, ["anyOf", "0"], []) == Err(BadPointer)
+    ensures Canon(Negative) == Err(NotWellFormed)
+    ensures Fold(Loop, [], "a") == Err(NotGuarded)
+    ensures Fold(Anything, ["anyOf", "0"], "a") == Err(BadPointer)
+    ensures Unfold(Anything, []) == Err(Refused)
   {
     assert G.RanksOk(Anything, map[]);
     assert G.Guarded(Anything);
@@ -754,6 +860,7 @@ module Api {
     ensures Includes(Anything, Anything, 0, 0) == Ok(true)
     ensures KeywordCount(Anything) == Ok(0)
     ensures Strip(Anything) == Ok(Anything)
+    ensures Canon(Anything) == Ok(Anything)
   {
     assert G.RanksOk(Anything, map[]);
     assert G.Guarded(Anything);
@@ -762,5 +869,6 @@ module Api {
     W.WidensIsReflexive(Anything);
     assert W.KeywordCount(Anything) == 0;
     assert K.Strip(Anything) == Anything;
+    assert K.Canon(Anything) == Anything;
   }
 }
