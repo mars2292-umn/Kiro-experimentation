@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import json
+import random
 from pathlib import Path
 from typing import Any
 
 from jsinfer.config.run_config import RunConfiguration
 from jsinfer.core.schema_model import definition_name
+from jsinfer.decide import relax
+from jsinfer.io.emit import SchemaEmitter
 from jsinfer.io.ingest import documents_to_jsonl
+from jsinfer.io.load import load_schema
 from jsinfer.io.validator import Validator
 from jsinfer.kernel import adapter
 from jsinfer.kernel.certify import certify
@@ -93,3 +97,62 @@ def test_a_repeated_address_and_a_comment_tree_are_two_definitions(tmp_path: Pat
     (tmp_path / "schema.json").write_bytes(result.schema_bytes)
     checked = certify(result.certificate, [file], tmp_path, workers=1)
     assert (checked.documents, checked.rejected, checked.schemas) == (40, 0, 1)
+
+
+# --- Array_Patterns (task 55.4) -------------------------------------------------------------------------------------------
+
+_DRAWN = random.Random(55)
+READINGS: list[Any] = [
+    {
+        "row": [f"n{_DRAWN.randrange(100, 1000)}", *(_DRAWN.randrange(10) for _ in range(_DRAWN.randrange(1, 25)))],
+        "pairs": [value for _ in range(_DRAWN.randrange(0, 9)) for value in (f"k{_DRAWN.randrange(100, 1000)}", _DRAWN.randrange(10))],
+    }
+    for _ in range(150)
+]
+
+
+def test_array_patterns_in_a_whole_run(tmp_path: Path, empty_bundle: Path, make_ctx: Any) -> None:
+    file = tmp_path / "readings.jsonl"
+    file.write_bytes(documents_to_jsonl(READINGS))
+    result = run_pipeline([file], RunConfiguration.resolve({"model_bundle": str(empty_bundle), "workers": 1}))
+    document = result.document
+    plain = run_pipeline([file], RunConfiguration.resolve({"model_bundle": str(empty_bundle), "workers": 1, "techniques.structure.array_grammar": False})).document
+    row, pairs = document["properties"]["row"], document["properties"]["pairs"]
+
+    def below(schema: Any) -> Any:
+        return document["$defs"][definition_name(schema["$ref"])] if "$ref" in schema else schema
+
+    # A string and then integers: `prefixItems`, `items`, and `contains` since one integer is always there.
+    assert [key for key in row if key in ("prefixItems", "items", "contains")] == ["prefixItems", "items", "contains"] and "x-array-pattern" not in row
+    assert len(row["prefixItems"]) == 1 and below(row["prefixItems"][0])["type"] == "string" and below(row["items"])["type"] == "integer" and row["contains"] == {"type": "integer"}
+    # Alternating pairs: the schema the Path has without the Technique, and the pattern as an annotation after its keywords.
+    assert {key: value for key, value in pairs.items() if key != "x-array-pattern"} == plain["properties"]["pairs"] and "contains" not in pairs
+    assert pairs["x-array-pattern"]["pattern"] == "(string integer)*" and list(pairs)[-1] == "x-array-pattern"
+    assert "contains" not in plain["properties"]["row"] and len(plain["properties"]["row"]["prefixItems"]) > 1
+
+    # Both passed the soundness check: no relaxation, every document valid, and the kind sequences are enforced on `row` only.
+    assert result.report["status"] == {"state": "ok"} and result.report["outliers"]["items"] == []
+    validator = Validator()
+    compiled = validator.compile(document)
+    assert all(validator.is_valid(compiled, reading) for reading in READINGS)
+    assert not validator.is_valid(compiled, {**READINGS[0], "row": ["n100"]}) and not validator.is_valid(compiled, {**READINGS[0], "row": ["n100", "n101"]})
+    assert validator.is_valid(compiled, {**READINGS[0], "row": ["n100", *range(10), *range(10)]})
+    adapter.to_root(document)
+
+    records = json.loads(result.explanation_bytes)["records"]
+    for keyword in ("prefixItems", "items", "contains"):
+        held = records[f"/properties/row/{keyword}"]
+        assert (held["technique"], held["resolution"]["selected"], held["details"]["rejected"]["outcome"]) == ("structure.array_grammar", "grammar", "plain_array")
+    assert records["/properties/pairs/x-array-pattern"]["technique"] == "structure.array_grammar" and sorted(records) == sorted(result.pointers.values())
+    chosen = {entry["path"]: entry["selected"] for entry in result.report["decisions"] if entry["kind"] == "array_pattern"}
+    assert chosen == {"$.row": "grammar", "$.pairs": "plain_array"}
+
+    # The Schema_Loader returns the annotation unchanged, and the relaxation table can remove `contains`.
+    again = load_schema(document)
+    assert again.fully_supported and SchemaEmitter().layout(again)[0] == document
+    holder = again.root.kw["properties"]["row"]
+    group = relax.group_of("/properties/row", "contains", None, holder.nid, [(0, ["n100"])])
+    last = relax.candidates(group, again, make_ctx(RunConfiguration.resolve({"workers": 1})))[-1]
+    relaxed = SchemaEmitter().layout(last.root)[0]["properties"]["row"]
+    assert last.kind == relax.REMOVE and relaxed == {key: value for key, value in row.items() if key != "contains"}
+

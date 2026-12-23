@@ -192,7 +192,6 @@ RECORDS: list[Any] = [{"a": i, "b": f"s{i}"} for i in range(6)]
 
 @pytest.mark.parametrize(("technique", "documents"), [
     ("groups.bmf", RECORDS),
-    ("structure.array_grammar", [[1]]),
 ])  # fmt: skip
 def test_an_implemented_technique_without_its_step_is_not_skipped(make_ctx: Any, implement: Any, technique: str, documents: list[Any]) -> None:
     implement(technique)
@@ -331,9 +330,9 @@ def test_an_engine_of_another_class_is_asked_in_this_process(make_ctx: Any) -> N
 
 
 def test_an_error_below_the_root_names_the_stage(make_ctx: Any, implement: Any) -> None:
-    implement("structure.array_grammar")
+    implement("groups.bmf")
     with pytest.raises(StageError) as caught:
-        infer(one_worker(make_ctx), [{"a": [1], "b": 2}])
+        infer(one_worker(make_ctx), [[record] for record in RECORDS])
     assert caught.value.stage == STAGE and isinstance(caught.value.cause, NotImplementedError)
 
 

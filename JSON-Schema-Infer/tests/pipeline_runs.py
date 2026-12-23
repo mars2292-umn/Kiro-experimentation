@@ -224,7 +224,7 @@ _ONE: Final = frozenset({"properties", "additionalProperties", "propertyNames", 
 _EACH: Final = frozenset({"prefixItems", "allOf", "anyOf", "oneOf"})
 _VALUE: Final = frozenset({
     "type", "enum", "const", "format", "pattern", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength", "minItems",
-    "maxItems", "minProperties", "maxProperties", "uniqueItems", "$ref", "x-latent-type",
+    "maxItems", "minProperties", "maxProperties", "uniqueItems", "$ref", "x-latent-type", "x-array-pattern",
 })  # fmt: skip
 
 

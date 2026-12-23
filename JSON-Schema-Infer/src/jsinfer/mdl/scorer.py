@@ -329,6 +329,19 @@ class MDLScorer:
         self._data(node, view, tally, _Context(root if root is not None else node, assignments or {}, local=False))
         return math.fsum(tally.data), math.fsum(tally.exceptions), tally.rejected
 
+    def array_pattern(self, grammar: Any, coded: Sequence[tuple[int, int | None, int, int]]) -> Score:
+        """The description length of the element-kind sequences of the arrays at a Path under an Array_Pattern (7.5).
+
+        ``grammar`` is the pattern as ``x-array-pattern`` holds it: its model bits are its size as written, the
+        row of that keyword in the model-bit table. ``coded`` gives, for each distinct kind sequence, the arrays
+        that have it, how often the repeated part of the pattern occurs in it (``None`` where the pattern repeats
+        nothing), and the elements whose kind is one of how many alternatives. The pattern matches every array, so
+        there are no exception bits.
+        """
+        arrays = sum(count for count, _, _, _ in coded)
+        data = math.fsum(count * ((0.0 if repetitions is None else LN0(repetitions)) + chosen * UNI(alternatives)) for count, repetitions, chosen, alternatives in sorted(coded, key=repr))
+        return Score(U(grammar), data, 0.0, 0, arrays)
+
     def presence_bits(
         self, view: View, required: Sequence[str], rules: Mapping[str, Sequence[str]] | None = None, properties: Sequence[str] | None = None
     ) -> float:

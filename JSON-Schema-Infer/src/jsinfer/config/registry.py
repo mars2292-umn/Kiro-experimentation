@@ -148,7 +148,7 @@ _ENTRIES: tuple[TechniqueSpec, ...] = (
     technique("structure.hybrid_record_map", "should", prerequisites=("decide.mdl",), implemented=True),
     technique("structure.shared_defs", "should", implemented=True),
     technique("structure.recursion", "should", implemented=True),
-    technique("structure.array_grammar", "could"),
+    technique("structure.array_grammar", "could", implemented=True),
     # Inter-field rules
     technique("rules.cooccurrence", "must", implemented=True, thresholds=("cooccur.min_confidence", "cooccur.min_support")),
     technique("rules.decision_trees", "should", implemented=True, sample_param="sample.trees", thresholds=("tagged.branch_support",)),
@@ -386,6 +386,7 @@ _DECISION_POINTS: tuple[DecisionPointSpec, ...] = (
         fallback_doc="the plain List or Tuple schema",
         fallback=constant("plain_array"),
         tie_rule="plain_array",
+        always_mdl=True,  # 7.8 names no toggle: the two schemas are compared in bits whatever the state of `decide.mdl`
     ),
     DecisionPointSpec(
         kind="shared_definition",

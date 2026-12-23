@@ -80,14 +80,14 @@ from jsinfer.core.report import Mark, ReportBuilder
 from jsinfer.core.schema_model import ConstraintId, SchemaModel, SchemaNode, walk
 from jsinfer.core.views import FlagSet, View, ViewPart
 from jsinfer.core.workers import run_chunks, single_threaded
-from jsinfer.decide.context import Answer, answered, call_point, every_answer, make_context
+from jsinfer.decide.context import Answer, answered, every_answer, make_context
 from jsinfer.deps.exclusions import emit_exclusions, exclusions
 from jsinfer.decide.engine import Decision, DecisionEngine, RecordTemplate
 from jsinfer.io.emit import branch_keyword
 from jsinfer.deps.presence import presence
 from jsinfer.deps.tagged_unions import TaggedUnion, discriminator, finish, tagged_nodes
 from jsinfer.learn.bundle import ModelBundle
-from jsinfer.structure.arrays import array_node, tuple_or_list
+from jsinfer.structure.arrays import ArrayOutcome, ArrayPattern, array_node, array_pattern, settle_pattern, tuple_or_list
 from jsinfer.structure.field_groups import FieldGroup, dependencies, select_groups
 from jsinfer.structure.nodes import Analyzed, Built, Definition, Reference, Slot, type_record
 from jsinfer.structure.record_map import closed_or_open, map_node, partition, partition_closed_or_open, partition_node, record_or_map
@@ -177,6 +177,9 @@ class _Step:
     tagged: _Tagged | None = None
     record: _Record | None = None
     view: View | None = None  # the view the node stands for: the one given, without the rows flagged at its Path (17.2, 17.3)
+    arrays: tuple[View, ArrayOutcome] | None = None  # the arrays of the Path and how they were classified
+    below: dict[Slot, Built] = field(default_factory=dict)  # what the walk inferred for each slot
+    inside: _Inside = _OUTSIDE
 
 
 class StructureAnalyzer:
@@ -216,6 +219,7 @@ class StructureAnalyzer:
     @staticmethod
     def _fill(step: _Step, slot: Slot, below: Built) -> None:
         slot.fill(below.node)
+        step.below[slot] = below
         step.built.records.update(below.records)
         step.built.analyzed.update(below.analyzed)
         step.built.definitions.extend(below.definitions)
@@ -232,7 +236,8 @@ class StructureAnalyzer:
             built.analyzed[built.node.nid] = Analyzed(view, (first, ctx.report.mark()))
             for branch in step.branches:
                 built.analyzed.setdefault(branch.node.nid, Analyzed(branch.objects))
-        return Built(built.node, built.records, analyzed=built.analyzed, definitions=built.definitions)
+        variants = [branch.objects for branch in step.branches] if len(step.branches) > 1 else []
+        return Built(built.node, built.records, analyzed=built.analyzed, definitions=built.definitions, variants=variants, entries=(first, ctx.report.mark()))
 
     # --- the top-level Paths ------------------------------------------------------------------------
 
@@ -268,19 +273,24 @@ class StructureAnalyzer:
         kinds = view.array("jtype")
         n_objects, n_arrays = int((kinds == int(JType.OBJECT)).sum()), int((kinds == int(JType.ARRAY)).sum())
         objects = self._objects(view.of_type(JType.OBJECT), len(view), ctx, inside) if n_objects else None
-        arrays = self._arrays(view.of_type(JType.ARRAY), ctx) if n_arrays else None
+        held = view.of_type(JType.ARRAY) if n_arrays else None
+        outcome = tuple_or_list(held, ctx) if held is not None else None
+        arrays = array_node(held, outcome, ctx) if held is not None and outcome is not None else None
+        classified = (held, outcome) if held is not None and outcome is not None else None
         scalars = self._scalars(view, ctx) if n_objects + n_arrays < len(view) else None
         # The object and scalar parts may have flagged rows of their own (a structural form, a string, a number).
         view = view.refreshed()
         n_objects = int((view.array("jtype") == int(JType.OBJECT)).sum())
         if objects is None:
-            return _Step(_lay_out(view, objects, arrays, scalars), view=view)
+            return _Step(_lay_out(view, objects, arrays, scalars), view=view, arrays=classified, inside=inside)
         record = replace(objects.record, mixed=n_objects < len(view)) if objects.record is not None else None
-        return _Step(_lay_out(view, objects, arrays, scalars), objects.branches, objects.tagged, record, view)
+        return _Step(_lay_out(view, objects, arrays, scalars), objects.branches, objects.tagged, record, view, classified, inside=inside)
 
     def _close(self, step: _Step, ctx: InferenceContext) -> None:
         """What is mined after the children are inferred: on each Record branch its dependencies (6, and 9.1 to
         9.9), and last, over all objects of the Path, the Exclusion_Rules (11)."""
+        if step.arrays is not None:
+            self._array_pattern(step, ctx)
         groups: list[tuple[str, ...]] = []
         for branch in step.branches:
             groups += dependencies(step.built, branch.node, branch.objects, ctx, branch.index)[1].field_sets
@@ -297,11 +307,6 @@ class StructureAnalyzer:
         built = Built(found.node, {ConstraintId(found.node.nid, keyword): record for keyword, record in found.records.items()})
         enum = next((found.records[keyword] for keyword in ("const", "enum") if keyword in found.records), None)
         return _Scalars(built, enum if found.closed_enum else None)
-
-    def _arrays(self, arrays: View, ctx: InferenceContext) -> Built:
-        outcome = tuple_or_list(arrays, ctx)
-        self._array_pattern(arrays, ctx)
-        return array_node(arrays, outcome, ctx)
 
     def _recursive(self, objects: View, ctx: InferenceContext, inside: _Inside) -> _Objects | None:
         """The object part of a Path at which a recursion starts (8.4): a reference to the definition, whose body is
@@ -376,12 +381,17 @@ class StructureAnalyzer:
         assert base == frozenset(held.required)
         return list(select_groups(variant, held, ctx).groups)
 
-    # --- the steps other tasks build -----------------------------------------------------------------
-    # Each is the place its Technique works at, and does nothing while the Technique is not in effect.
+    def array_pattern(self, view: View, ctx: InferenceContext) -> ArrayPattern | None:
+        """The Array_Pattern of the arrays of ``view`` over the JSON types of their elements (7.5); ``None`` when no
+        non-flagged element is there. The walk also tells the object elements of a List apart by their Variant."""
+        return array_pattern(view, ctx)
 
-    def _array_pattern(self, arrays: View, ctx: InferenceContext) -> None:
-        """The grammar of the element kinds (7.5 to 7.8)."""
-        call_point(ctx, "array_pattern")
+    def _array_pattern(self, step: _Step, ctx: InferenceContext) -> None:
+        """The grammar of the element kinds, once the element views are analyzed (7.5 to 7.8)."""
+        assert step.arrays is not None
+        arrays, outcome = step.arrays
+        outside = not step.inside.targets and not step.inside.bodies
+        settle_pattern(step.built, arrays, outcome, step.below, ctx, (lambda view: self.walk(view, ctx)) if outside else None)
 
 
 # ---------------------------------------------------------------------------
@@ -515,6 +525,7 @@ def _analyze_unit(unit: tuple[str, Path, tuple[ViewPart, ...]]) -> tuple[Built, 
     before = shared.flags.epoch
     built = StructureAnalyzer().walk(View(path, parts, shared.store, shared.flags, before), ctx)
     built.analyzed = {nid: replace(held, view=(held.view.path, held.view.parts)) for nid, held in built.analyzed.items()}  # type: ignore[arg-type]
+    built.variants = [(held.path, held.parts) for held in built.variants]  # type: ignore[misc]
     return built, report, [(column, rows.tolist()) for column, rows in shared.flags.since(before)]
 
 
@@ -535,4 +546,6 @@ def _renumbered(built: Built, start: Mark, like: View) -> Built:
         entries = None if held.entries is None else tuple(tuple(a + b for a, b in zip(start, mark, strict=True)) for mark in held.entries)
         analyzed[ids[nid]] = Analyzed(View(path, parts, like.store, like.flags, like.flags.epoch), entries)  # type: ignore[arg-type]
     records = {replace(constraint, nid=ids[constraint.nid]): record for constraint, record in built.records.items()}
-    return Built(built.node, records, analyzed=analyzed, definitions=built.definitions)
+    variants = [View(path, parts, like.store, like.flags, like.flags.epoch) for path, parts in built.variants]  # type: ignore[misc]
+    entries = None if built.entries is None else tuple(tuple(a + b for a, b in zip(start, mark, strict=True)) for mark in built.entries)
+    return Built(built.node, records, analyzed=analyzed, definitions=built.definitions, variants=variants, entries=entries)  # type: ignore[arg-type]

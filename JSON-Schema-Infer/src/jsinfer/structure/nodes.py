@@ -90,6 +90,8 @@ class Built:
     slots: list[Slot] = field(default_factory=list)
     analyzed: dict[int, Analyzed] = field(default_factory=dict)  # by node id: every node the walk inferred from a view
     definitions: list[Definition] = field(default_factory=list)  # the recursive definitions found below, not yet in `$defs`
+    variants: list[View] = field(default_factory=list)  # of a finished node: the objects of each branch of its Path, when it has two or more
+    entries: tuple[Mark, Mark] | None = None  # of a finished node: the report entries its analysis recorded, as marks
 
     def record(self, node: SchemaNode, keyword: str, record: ProvenanceRecord, item: str | int | None = None) -> None:
         self.records[ConstraintId(node.nid, keyword, item)] = record
