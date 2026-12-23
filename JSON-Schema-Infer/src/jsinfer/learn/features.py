@@ -46,6 +46,22 @@ merge_or_split (the objects, with the candidate Variant of each)
     does); ``group_entropy``, of the group sizes; ``value_information``, the largest mutual information of a
     field's scalar value and the group. The last counts the objects whose value another object has too, and weighs
     it by their share of all objects: a value seen once, such as an identifier, predicts nothing.
+
+The Semantic_Type_Classifier has a featurizer of its own, ``semantic_features``, with its own version and its own
+entry ``semantic`` in ``feature_spec()``. It sees the strings of a scalar Path, each with its count, and the names
+of the field and of the field around it. When there are more than ``SEMANTIC_SAMPLE`` strings, counted with their
+repeats, that many are drawn without replacement from the strings in code-point order, so the vector depends on
+the multiset of the strings and the stream alone. Over the strings kept:
+
+semantic
+    ``char_<class>``, the share of the characters that are a lower-case ASCII letter, an upper-case one, an ASCII
+    digit, white space, ASCII punctuation, or any other character; ``has_<mark>``, the share of strings that hold
+    ``@ . : / - + # _``; mean, deviation, smallest and largest length in code points; ``distinct_ratio``, the
+    distinct strings over the strings; ``parse_integer``, ``parse_decimal`` and ``parse_date``, the share that is
+    a whole number, a number with a fraction, or ``YYYY-MM-DD`` in digits; ``format_<name>``, the share that
+    satisfies each of the ten Formats under the Validator, and ``format_hostname_dotted``, the share that
+    satisfies ``hostname`` and names a host; ``char_entropy``, of the characters; ``name_<i>`` and ``parent_<i>``
+    as above.
 """
 
 from __future__ import annotations
@@ -53,6 +69,8 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import string
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final, TypeAlias
@@ -61,10 +79,13 @@ import numpy as np
 
 from jsinfer.core.jsonvalue import JType
 from jsinfer.core.paths import KEY, Path, render
+from jsinfer.core.sampling import sample_indices
 from jsinfer.core.stats import Histogram, chao1, enum_statistics, view_stats
 from jsinfer.core.views import View, member_positions
 from jsinfer.corpus.normalize import normalize_name
-from jsinfer.learn.labels import JUDGMENT_CLASSES, JudgmentKind
+from jsinfer.io.validator import Validator
+from jsinfer.learn.labels import JUDGMENT_CLASSES, NO_SEMANTIC_TYPE, SEMANTIC_TYPES, JudgmentKind
+from jsinfer.values.formats import DOTTED_HOSTNAME, FORMATS, format_masks
 
 if TYPE_CHECKING:
     from jsinfer.decide.context import InferenceContext
@@ -383,3 +404,109 @@ def featurize(kind: JudgmentKind, view: View, candidates: Sequence[Candidate], c
     if len(values) != len(names):
         raise ValueError(f"{kind} gives the features {sorted(values)}, not those it is registered with")
     return np.array([values[name] for name in names], dtype=np.float64)
+
+
+# ---------------------------------------------------------------------------
+# The features of the Semantic_Type_Classifier
+# ---------------------------------------------------------------------------
+
+SEMANTIC: Final = "semantic"
+"""The name of the entry of ``semantic_features`` in ``feature_spec()``."""
+
+SEMANTIC_VERSION: Final = "1"
+"""Changes with any change to what a feature of the Semantic_Type_Classifier means, to the sample, or to its classes."""
+
+SEMANTIC_SAMPLE: Final = 1000  # part of the meaning of every feature, so no Resource_Parameter
+SEMANTIC_CLASSES: Final = (*SEMANTIC_TYPES, NO_SEMANTIC_TYPE)
+"""The semantic types a field can be labeled with: the ten Formats, the types mapped to a Pattern, and ``none``."""
+
+_CHARACTER_CLASSES: Final = ("lower", "upper", "digit", "space", "punctuation", "other")
+_MARKS: Final = {"at": "@", "dot": ".", "colon": ":", "slash": "/", "hyphen": "-", "plus": "+", "hash": "#", "underscore": "_"}
+_PUNCTUATION: Final = frozenset(string.punctuation)
+_DECIMAL: Final = re.compile(r"-?[0-9]+\.[0-9]+(?:[eE][-+]?[0-9]+)?")
+
+SEMANTIC_FEATURES: Final = (
+    *(f"char_{name}" for name in _CHARACTER_CLASSES), *(f"has_{name}" for name in _MARKS),
+    "length_mean", "length_std", "length_min", "length_max", "distinct_ratio", "parse_integer", "parse_decimal", "parse_date",
+    *(f"format_{name}" for name in FORMATS), "format_hostname_dotted", "char_entropy", *_buckets("name"), *_buckets("parent"),
+)  # fmt: skip
+register_featurizer(SEMANTIC, SEMANTIC_VERSION, SEMANTIC_FEATURES, SEMANTIC_CLASSES)
+
+
+def _character_class(char: str) -> str:
+    if "a" <= char <= "z":
+        return "lower"
+    if "A" <= char <= "Z":
+        return "upper"
+    if "0" <= char <= "9":
+        return "digit"
+    if char.isspace():
+        return "space"
+    return "punctuation" if char in _PUNCTUATION else "other"
+
+
+def semantic_sample(strings: Mapping[str, int], stream: Callable[[], np.random.Generator]) -> list[tuple[str, int]]:
+    """The strings the features are computed over, each with its count, in code-point order.
+
+    All of them when their counts sum to at most ``SEMANTIC_SAMPLE``, and ``stream`` is not called then; otherwise
+    that many, drawn without replacement from the stream it gives.
+    """
+    held = sorted((text, int(count)) for text, count in strings.items() if count > 0)
+    ends = np.cumsum([count for _, count in held], dtype=np.int64)
+    total = int(ends[-1]) if held else 0
+    if total <= SEMANTIC_SAMPLE:
+        return held
+    drawn, _ = sample_indices(total, SEMANTIC_SAMPLE, stream())
+    kept = np.bincount(np.searchsorted(ends, drawn, side="right"), minlength=len(held)).tolist()
+    return [(text, count) for (text, _), count in zip(held, kept, strict=True) if count]
+
+
+def semantic_features(
+    strings: Mapping[str, int], name: str | None, parent: str | None, validator: Validator, stream: Callable[[], np.random.Generator]
+) -> np.ndarray:
+    """The feature vector of the Semantic_Type_Classifier for the strings of a scalar Path: as many finite floats
+    as ``feature_spec()`` names for ``semantic``, in its order.
+
+    ``strings`` are the distinct strings with their counts, ``name`` the field and ``parent`` the field around it
+    (``None`` or empty where there is none), and ``stream`` gives the random stream of the Path, which is asked
+    for only when the strings are sampled. The Trainer and the Inferrer both call this, and nothing else computes
+    a feature of the classifier. Raises ``ValueError`` without a string.
+    """
+    sample = semantic_sample(strings, stream)
+    n = sum(count for _, count in sample)
+    if n == 0:
+        raise ValueError("the Semantic_Type_Classifier is asked about a Path with at least one string")
+    characters: Counter[str] = Counter()
+    lengths: Counter[int] = Counter()
+    marks, parses = dict.fromkeys(_MARKS, 0), {"integer": 0, "decimal": 0, "date": 0}
+    for text, count in sample:
+        lengths[len(text)] += count
+        for char, times in Counter(text).items():
+            characters[char] += times * count
+        for mark, char in _MARKS.items():
+            marks[mark] += count if char in text else 0
+        for kind, pattern in (("integer", _INTEGER), ("decimal", _DECIMAL), ("date", _DATE)):
+            parses[kind] += count if pattern.fullmatch(text) else 0
+    classes = dict.fromkeys(_CHARACTER_CLASSES, 0)
+    for char, times in characters.items():
+        classes[_character_class(char)] += times
+    written = sum(characters.values())
+    sizes = sorted(lengths)
+    mean, deviation = _moments((np.array(sizes, dtype=np.int64), np.array([lengths[size] for size in sizes], dtype=np.int64)))
+    masks = format_masks((text for text, _ in sample), validator)
+    satisfied = {bit: sum(count for text, count in sample if masks[text] & bit) for bit in (*(1 << place for place in range(len(FORMATS))), DOTTED_HOSTNAME)}
+    values: dict[str, float] = {
+        **{f"char_{kind}": _ratio(classes[kind], written) for kind in _CHARACTER_CLASSES},
+        **{f"has_{mark}": marks[mark] / n for mark in _MARKS},
+        "length_mean": mean, "length_std": deviation, "length_min": sizes[0], "length_max": sizes[-1],
+        "distinct_ratio": len(sample) / n,
+        **{f"parse_{kind}": found / n for kind, found in parses.items()},
+        **{f"format_{fmt}": satisfied[1 << place] / n for place, fmt in enumerate(FORMATS)},
+        "format_hostname_dotted": satisfied[DOTTED_HOSTNAME] / n,
+        "char_entropy": _entropy(characters.values()),
+    }  # fmt: skip
+    for prefix, held in (("name", name), ("parent", parent)):
+        values.update(dict.fromkeys(_buckets(prefix), 0))
+        for token in normalize_name(held or ""):
+            values[f"{prefix}_{name_bucket(token)}"] += 1
+    return np.array([values[feature] for feature in SEMANTIC_FEATURES], dtype=np.float64)

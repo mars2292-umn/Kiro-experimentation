@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 from typing import Any
 
+import joblib
 import numpy as np
 import pytest
 
@@ -14,7 +16,7 @@ from jsinfer.config.thresholds import ThresholdSpec
 from jsinfer.decide import context
 from jsinfer.decide.context import DISABLED, MISSING_MODEL, MISSING_THRESHOLD, Ctx, InferenceContext
 from jsinfer.decide.engine import DecisionEngine
-from jsinfer.learn.bundle import CORPUS_INDEX, SEMANTIC_CLASSIFIER, ModelBundle
+from jsinfer.learn.bundle import CORPUS_INDEX, SEMANTIC_CLASSIFIER, SEMANTIC_MAPPING, ModelBundle
 from jsinfer.mdl.scorer import MDLScorer
 from tests.conftest import write_bundle
 from tests.strategies import MDL_OFF
@@ -27,6 +29,12 @@ class Model:
 
     def predict_proba(self, features: Any) -> np.ndarray:
         return np.array([[0.5, 0.5]])
+
+
+def pickled(value: object) -> bytes:
+    buffer = io.BytesIO()
+    joblib.dump(value, buffer)
+    return buffer.getvalue()
 
 
 def off(*ids: str) -> RunConfiguration:
@@ -54,7 +62,7 @@ def test_make_ctx_without_arguments_uses_the_defaults_and_the_empty_bundle(make_
     assert isinstance(ctx.scorer, MDLScorer) and isinstance(ctx.engine, DecisionEngine) and ctx.engine.ctx is ctx
     assert ctx.scorer.validator is ctx.validator
     assert ctx.thresholds is not None and ctx.resources is not None and callable(ctx.in_effect)
-    assert ctx.enabled("decide.mdl") and ctx.enabled("values.bounds") and not ctx.enabled("values.semantic_type")
+    assert ctx.enabled("decide.mdl") and ctx.enabled("values.bounds") and not ctx.enabled("groups.bmf")
     assert ctx.rng("sample", "a").integers(1 << 30) == ctx.rng("sample", "a").integers(1 << 30)
     assert ctx.rng("sample", "a").integers(1 << 30) != ctx.rng("sample", "b").integers(1 << 30)
     assert ctx.report.build()["decisions"] == [] and ctx.report.build()["substitutions"] == []
@@ -94,7 +102,7 @@ def test_a_disabled_technique_is_not_in_effect(make_ctx, all_techniques) -> None
 
 
 def test_without_the_registry_change_an_unimplemented_technique_is_disabled(make_ctx) -> None:
-    assert make_ctx().in_effect("values.semantic_type", "string_constraint") == (False, DISABLED)
+    assert make_ctx().in_effect("groups.bmf", "field_groups") == (False, DISABLED)
 
 
 def test_a_closed_serving_gate_reads_as_disabled(make_ctx, all_techniques) -> None:
@@ -153,27 +161,51 @@ def test_a_weak_model_does_not_serve_while_weak_supervision_is_off(make_ctx, all
 
 
 def test_missing_model_for_each_accessor_of_the_empty_bundle(make_ctx, all_techniques, monkeypatch: pytest.MonkeyPatch) -> None:
-    rows = {
-        **context.ARTIFACTS,
-        "values.semantic_type": lambda bundle, config, kind: (SEMANTIC_CLASSIFIER, bundle.semantic_classifier()),
-    }
-    monkeypatch.setattr(context, "ARTIFACTS", rows)
     ctx = make_ctx()
     assert ctx.in_effect("decide.dm_record_map", "record_or_map") == (False, MISSING_MODEL)
     # At `suggestion` the Technique reads a Learned_Threshold, which is looked at first; at `string_constraint` it reads none.
     assert ctx.in_effect("corpus.name_suggest", "string_constraint") == (False, MISSING_MODEL)
     assert ctx.in_effect("corpus.name_suggest", "suggestion") == (False, MISSING_THRESHOLD)
-    assert ctx.in_effect("values.semantic_type", "string_constraint") == (False, MISSING_MODEL)
+    # The Semantic_Type_Classifier reads a Learned_Threshold too, which the empty bundle lacks.
+    assert ctx.in_effect("values.semantic_type", "string_constraint") == (False, MISSING_THRESHOLD)
     assert [(name, technique, reason) for name, technique, _, reason, _ in substitutions(ctx)] == [
         (CORPUS_INDEX, "corpus.name_suggest", "missing"),
         ("corpus.suggest_min_confidence", "corpus.name_suggest", "missing"),
         ("dm.record_or_map.synthetic", "decide.dm_record_map", "missing"),
-        (SEMANTIC_CLASSIFIER, "values.semantic_type", "missing"),
+        ("semantic.min_probability", "values.semantic_type", "missing"),
     ]
 
 
+def test_the_semantic_type_classifier_needs_its_model_and_its_mapping(make_ctx, tmp_path: Path) -> None:
+    """With the threshold there: the model is looked at first, then the mapping, and one substitution names what is not there."""
+    held, spec = {"semantic.min_probability": {"value": 0.5}}, context.feature_spec()
+    mapping, model = b'{"email": {"format": "email"}, "none": null}', pickled(["a model"])
+    files = {"models/semantic_type.joblib": model, "models/semantic_mapping.json": mapping}
+    names = {SEMANTIC_CLASSIFIER: "models/semantic_type.joblib", SEMANTIC_MAPPING: "models/semantic_mapping.json"}
+    other = {**spec, "entries": {**spec["entries"], "semantic": {**spec["entries"]["semantic"], "version": "0"}}}
+    cases = [
+        ({}, {}, spec, (SEMANTIC_CLASSIFIER, "missing")),
+        (files, {SEMANTIC_CLASSIFIER: names[SEMANTIC_CLASSIFIER]}, spec, (SEMANTIC_MAPPING, "missing")),
+        ({**files, "models/semantic_mapping.json": b'{"email": "email"}'}, names, spec, (SEMANTIC_MAPPING, "checksum")),
+        ({**files, "models/semantic_type.joblib": b"not a pickle"}, names, spec, (SEMANTIC_CLASSIFIER, "checksum")),
+        (files, names, other, (SEMANTIC_CLASSIFIER, "feature-spec")),
+        (files, names, spec, None),
+    ]
+    for number, (written, artifacts, written_spec, lacking) in enumerate(cases):
+        directory = write_bundle(tmp_path / f"bundle-{number}", thresholds=held, files=written, artifacts=artifacts, feature_spec=written_spec)
+        ctx = make_ctx(bundle=ModelBundle.open(directory, spec))
+        if lacking is None:
+            assert ctx.in_effect("values.semantic_type", "string_constraint") == (True, None) and substitutions(ctx) == []
+            assert ctx.bundle.semantic_classifier() == ["a model"] and ctx.bundle.semantic_mapping() == {"email": {"format": "email"}, "none": None}
+            continue
+        assert ctx.in_effect("values.semantic_type", "string_constraint") == (False, MISSING_MODEL)
+        # The Format detection and the Latent_Types are in effect, and resolve the Decision_Point without it.
+        assert substitutions(ctx) == [(*lacking[:1], "values.semantic_type", "string_constraint", lacking[1], "values.latent_type, values.format, values.pattern")]
+
+
 def test_the_five_decision_model_techniques_have_an_artifact_row() -> None:
-    assert sorted(context.ARTIFACTS) == sorted(["corpus.name_suggest", "corpus.nearest_schema", *(id for id in registry.TECHNIQUES if id.startswith("decide.dm_"))])
+    others = ["corpus.name_suggest", "corpus.nearest_schema", "values.semantic_type"]
+    assert sorted(context.ARTIFACTS) == sorted([*others, *(id for id in registry.TECHNIQUES if id.startswith("decide.dm_"))])
 
 
 def test_asking_about_a_kind_the_technique_does_not_serve_is_an_error(make_ctx) -> None:

@@ -868,7 +868,7 @@ flowchart LR
     g["groups<br>fpgrowth_slim, bmf"]:::planned
     s["structure<br>hybrid_record_map, shared_defs,<br>recursion, array_grammar"]:::planned
     r["rules<br>decision_trees, exclusion, keys, fd_ind"]:::planned
-    v["values<br>semantic_type, pattern"]:::planned
+    v["values<br>pattern"]:::planned
     o["robust<br>isolation_forest, lof,<br>mdl_exceptions, change_point"]:::planned
     w["decide<br>weak_supervision"]:::planned
     c["corpus<br>name_suggest, cf_suggest, nearest_schema"]:::planned
@@ -893,7 +893,7 @@ flowchart LR
         MB["ModelBundle"]
         MB --> m1["decision_model()"]
         MB --> m2["threshold()"]
-        MB --> m3["semantic_classifier()<br>corpus_index()"]
+        MB --> m3["semantic_classifier()<br>semantic_mapping()<br>corpus_index()"]
         missing["Missing(cause)"]
     end
     bundle --> MB
@@ -936,8 +936,12 @@ classDiagram
     TrainingManifest ..> Omission : omitted_artifacts
 ```
 
-No training stage writes the semantic classifier or the corpus index yet, so a
-bundle always answers `Missing` for those two.
+The Trainer writes the Semantic_Type_Classifier as two artifacts, its model
+(`models/semantic_type.joblib`) and the mapping of its classes to a Format or
+a Pattern (`models/semantic_mapping.json`). A bundle that lacks either, or
+whose `semantic` entry in `feature_spec.json` is not the running featurizer's,
+answers `Missing`, and the run goes on without the classifier. The bundles
+shipped with the package hold neither.
 
 ## 15. Certificates and subschema answers
 

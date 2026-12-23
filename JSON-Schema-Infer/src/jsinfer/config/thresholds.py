@@ -147,6 +147,10 @@ register(ThresholdSpec("lof.n_neighbors", "robust.lof", "document_outlier", OUTL
 SUGGESTION_F1: Final = "F1 of accepted suggestions versus the source schema's Constraints"
 register(ThresholdSpec("corpus.suggest_min_confidence", "corpus.name_suggest", "suggestion", SUGGESTION_F1, (0.0, 1.0), grid=quantiles_of("corpus.suggest_min_confidence")))
 
+# The Semantic_Type_Classifier (13.7): the least calibrated probability at which its prediction gives a candidate.
+SEMANTIC_F1: Final = "F1 of the emitted Format or Pattern versus the declared Format"
+register(ThresholdSpec("semantic.min_probability", "values.semantic_type", "string_constraint", SEMANTIC_F1, (0.0, 1.0), grid=quantiles_of("semantic.min_probability")))
+
 
 # The cut-offs of the Labeling_Functions (Requirement 23 criterion 1), `lf.<id>.<name>` for the function `<id>` of
 # `learn/labeling_functions.py`, each with the range of the statistic it is compared with. The Trainer fits them and

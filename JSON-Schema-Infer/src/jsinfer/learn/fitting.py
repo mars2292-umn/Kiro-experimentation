@@ -48,6 +48,14 @@ The objectives
     still holds on the second half. For a value, the candidates whose Confidence reaches it are selected, and the
     F1 compares them with those that hold, over all examples of the kind together.
 
+    *Semantic types.* An example is a field of a collection that was given a string. The calibrated
+    Semantic_Type_Classifier predicts its semantic type as a run would. For a value, the fields predicted with at
+    least that probability emit the Format or Pattern of the predicted type, unless it rejects a string of the
+    field, and the F1 compares what is emitted, over all examples together, with the Format or Pattern of the type
+    each field is labeled with. The Trainer hands in the examples, made with the classifier it trained
+    (``semantic_validation``). Where no field of the validation split is given what it declares at any value,
+    nothing is fitted and the reason is recorded.
+
 What does not depend on the value (the flattened objects, their signatures, the description lengths, the mined and
 judged rules) is kept in ``ValidationExamples.cache``.
 """
@@ -56,6 +64,7 @@ from __future__ import annotations
 
 import json
 import math
+from functools import partial
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Final
@@ -68,8 +77,8 @@ from jsinfer.config import registry, thresholds
 from jsinfer.config.resources import CHUNK_SIZE, EXCLUSION_MAX_CLIQUES, EXCLUSION_MAX_MEMBERS, IFOREST_N_ESTIMATORS, SYNTH_MAX_DEPTH, SYNTH_MAX_NODES, WORKERS
 from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration
 from jsinfer.config.thresholds import (
-    DEPENDENT_REQUIRED_F1, EXCLUSION_RULE_F1, LABELING_VOTES, LOF_NEIGHBORS_GRID, OUTLIER_FLAG_F1, SPLIT_HALF_F1, SUGGESTION_F1, TAGGED_UNION_F1, VARIANT_ARI,
-    ThresholdSpec,
+    DEPENDENT_REQUIRED_F1, EXCLUSION_RULE_F1, LABELING_VOTES, LOF_NEIGHBORS_GRID, OUTLIER_FLAG_F1, SEMANTIC_F1, SPLIT_HALF_F1, SUGGESTION_F1, TAGGED_UNION_F1,
+    VARIANT_ARI, ThresholdSpec,
 )  # fmt: skip
 from jsinfer.corpus.advisor import MIN_CONFIDENCE as SUGGEST_MIN_CONFIDENCE
 from jsinfer.corpus.advisor import CorpusAdvisor, failed_condition, field_of
@@ -95,10 +104,12 @@ from jsinfer.learn.bundle import TECHNIQUE_OFF, ModelBundle, Omission
 from jsinfer.learn.labeling_functions import ABSTAIN, function_of, functions_of, reader
 from jsinfer.learn.labels import JUDGMENT_CLASSES, JudgmentKind, SchemaGraph
 from jsinfer.learn.mutations import negatives
+from jsinfer.learn.semantic_model import field_strings
 from jsinfer.learn.trainer import KindExamples, build_examples, observed_values, oracle_configuration, schema_paths
 from jsinfer.robust.outliers import (
     IFOREST_SCORE, ISOLATION_FOREST, LOF, LOF_NEIGHBORS, LOF_SCORE, SAMPLE_LOF, canonical_order, document_features, isolation_forest_scores, lof_scores,
 )  # fmt: skip
+from jsinfer.values.semantic import MAPPING, MIN_PROBABILITY, SemanticTypeClassifier
 from jsinfer.structure.variants import (
     DBSCAN_EPS, DBSCAN_MIN_SAMPLES, HDBSCAN_MIN_CLUSTER_SIZE, KEYSET_JACCARD, TECHNIQUES, GroupingLengths, Signatures, jaccard_distances, object_signatures,
 )  # fmt: skip
@@ -760,6 +771,88 @@ def suggestion_f1(val: ValidationExamples, spec: ThresholdSpec, value: float, co
 
 
 register_objective(SUGGESTION_F1, suggestion_f1, _suggestion_examples)
+
+
+# ---------------------------------------------------------------------------
+# The Semantic_Type_Classifier
+# ---------------------------------------------------------------------------
+# An example is a field of a collection that was given a string. The classifier predicts its semantic type from
+# those strings and the field's names, as a run does at the field's Path. What would be emitted there, were the
+# classifier alone to decide, is the Format or Pattern of the predicted type when no string of the field is
+# rejected by it; what is declared is the Format or Pattern of the type the field is labeled with, its declared
+# Format where it has one. For a value of the threshold, the fields of at least that probability emit, and the F1
+# compares what they emit, over all examples together, with what is declared. Where no field declares anything
+# there is no example, and where no field emits what it declares at any value nothing can be fitted.
+
+NEVER_RIGHT: Final = "the classifier gives no validation-split field the Format or Pattern it declares"
+
+
+@dataclass(frozen=True, eq=False)
+class _Predicted:
+    """What a field declares and what the classifier would have it emit."""
+
+    pointer: str  # of the field's subschema
+    declared: tuple[str, str] | None  # the keyword and value of the labeled type; None for `none`
+    emitted: tuple[str, str] | None  # those of the predicted type; None when it maps to nothing or rejects a string
+    probability: float
+
+
+def _rejects_one(validator: Validator, constraint: tuple[str, str], strings: Iterable[str]) -> bool:
+    """Whether the Format or Pattern rejects one of the strings: the Value_Inferrer withholds it then (13.6)."""
+    keyword, value = constraint
+    check = validator.satisfies_format if keyword == "format" else validator.matches_pattern
+    try:
+        return any(not check(value, text) for text in strings)
+    except CompileError:
+        return True
+
+
+def semantic_validation(model: Any, collections: Sequence[GeneratedCollection], config: RunConfiguration, training_data: str) -> ValidationExamples:
+    """What ``semantic.min_probability`` is fitted on: what ``model``, the calibrated ``SemanticModel``, predicts
+    for the fields of the validation-split collections."""
+    validator = Validator()
+    classifier = SemanticTypeClassifier(model, MAPPING, validator, partial(rng, config.seed))
+    examples = []
+    for collection in collections:
+        if collection.split != VAL:
+            continue
+        for scalar in collection.fields:
+            strings = field_strings(scalar.values)
+            if not strings:
+                continue
+            predicted, probability = classifier.predict_strings(strings, scalar.name, scalar.parent, collection.schema_id, collection.k, scalar.pointer)
+            emitted = classifier.constraint(predicted)
+            if emitted is not None and _rejects_one(validator, emitted, strings):
+                emitted = None
+            examples.append(ValidationExample(collection, ROOT, _Predicted(scalar.pointer, classifier.constraint(scalar.label), emitted, probability)))
+    truths = [example.truth for example in examples]
+    unfit = None if any(truth.emitted is not None and truth.emitted == truth.declared for truth in truths) else Omission("", NEVER_RIGHT)
+    declared_any = any(truth.declared is not None for truth in truths)
+    statistics = {MIN_PROBABILITY: [truth.probability for truth in truths]}
+    return ValidationExamples(tuple(examples) if declared_any else (), config, training_data, statistics, unfit=unfit)
+
+
+def _semantic_examples(collections: Sequence[GeneratedCollection], config: RunConfiguration, training_data: str) -> ValidationExamples:
+    """Without a classifier there is nothing to predict with, and no example: the Trainer hands in the examples
+    of ``semantic_validation`` over the classifier it trained."""
+    return ValidationExamples((), config, training_data, {MIN_PROBABILITY: []})
+
+
+def semantic_f1(val: ValidationExamples, spec: ThresholdSpec, value: float, companions: Mapping[str, float]) -> float:
+    """The F1 of what the fields of at least the probability ``value`` emit against what the fields declare, over all examples together."""
+    declared = emitted = correct = 0
+    for example in val:
+        truth = example.truth
+        taken = truth.emitted if truth.probability >= value else None
+        declared, emitted = declared + (truth.declared is not None), emitted + (taken is not None)
+        correct += taken is not None and taken == truth.declared
+    if not correct:
+        return 0.0
+    recall, precision = correct / declared, correct / emitted
+    return 2 * precision * recall / (precision + recall)
+
+
+register_objective(SEMANTIC_F1, semantic_f1, _semantic_examples)
 
 
 # ---------------------------------------------------------------------------

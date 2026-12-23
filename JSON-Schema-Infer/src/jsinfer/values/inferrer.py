@@ -3,10 +3,12 @@
 ``ValueInferrer.infer_scalar`` runs, in this order:
 
 1. the ``type`` Baseline_Rule;
-2. the sources of string candidates (Latent_Types and Format detection
-   here, then the accepted ``format`` and ``pattern`` suggestions of the
-   Corpus_Advisor; the Semantic_Type_Classifier registers as a further
-   source in its own task);
+2. the sources of string candidates: Latent_Types, Format detection, the
+   Semantic_Type_Classifier (``semantic_source``: the Format or Pattern of
+   the semantic type it predicts, when the calibrated probability is at
+   least ``semantic.min_probability``; a prediction that gives no candidate
+   is listed in the report with its probability, 13.7), then the accepted
+   ``format`` and ``pattern`` suggestions of the Corpus_Advisor;
 3. withholding: a candidate Format or Pattern that rejects a non-flagged
    string under the Validator is left out, and recorded in the report;
 4. selection: the surviving candidate with the lowest description length is
@@ -71,6 +73,7 @@ import numpy as np
 
 from jsinfer.config.resources import PATTERNS_ATTEMPT_BUDGET
 from jsinfer.core.jsonvalue import JType, type_names
+from jsinfer.core.paths import Path, render
 from jsinfer.core.provenance import ProvenanceRecord, Support, laplace
 from jsinfer.core.report import ReportBuilder
 from jsinfer.core.schema_model import SchemaNode
@@ -80,7 +83,7 @@ from jsinfer.decide.engine import Candidate, DecisionEngine, DecisionPoint
 from jsinfer.io.validator import CompileError
 from jsinfer.decide.support import pattern_support
 from jsinfer.robust.outliers import EXCEPTION_KIND, EXCEPTIONS, WIDEN, exceptions_fallback, exceptions_offered, few, flag_rows
-from jsinfer.values import formats, induction, latent
+from jsinfer.values import formats, induction, latent, semantic
 from jsinfer.values.bounds import BoundDecision, decide_bounds
 from jsinfer.values.enums import EnumDecision, decide_enum
 from jsinfer.values.patterns import in_fragment
@@ -103,7 +106,8 @@ class StringCandidate:
     keyword: str  # "format" or "pattern"
     value: str
     details: Mapping[str, Any] = field(default_factory=dict)
-    confidence: float | None = None  # of a suggestion: the Confidence its record keeps
+    confidence: float | None = None  # of a suggestion or of a predicted semantic type: the Confidence its record keeps
+    suggested: bool = False  # by the Corpus_Advisor
 
     @property
     def label(self) -> str:
@@ -131,8 +135,31 @@ def format_source(strings: Strings, ctx: InferenceContext) -> list[StringCandida
     return [StringCandidate(formats.TECHNIQUE, "format", name) for name in formats.format_candidates(masks)]
 
 
+def semantic_source(path: Path) -> Source:
+    """The source of the Semantic_Type_Classifier at a Path (13.5, 13.7).
+
+    It offers the Format or Pattern that the classifier maps the predicted semantic type to, with the calibrated
+    probability as its Confidence, when that probability is at least ``semantic.min_probability``. A prediction
+    that maps to nothing, or whose probability is below the threshold, gives no candidate and is listed in the
+    report with its probability.
+    """
+
+    def offered(strings: Strings, ctx: InferenceContext) -> list[StringCandidate]:
+        classifier = semantic.classifier_of(ctx)
+        least = float(ctx.thresholds.read(semantic.MIN_PROBABILITY))
+        predicted, probability = classifier.predict_strings(strings, *semantic.names_of(path), render(path))
+        mapped = classifier.constraint(predicted)
+        if mapped is None or probability < least:
+            reason = semantic.NO_CONSTRAINT if mapped is None else semantic.BELOW_THRESHOLD
+            ctx.report.rejected(semantic.REPORT_KIND, path, predicted, reason, details={"technique": semantic.TECHNIQUE, "probability": probability, "threshold": least})
+            return []
+        return [StringCandidate(semantic.TECHNIQUE, *mapped, {"semantic_type": predicted, "probability": probability}, confidence=probability)]
+
+    return offered
+
+
 SOURCES: list[tuple[str, Source]] = [(latent.TECHNIQUE, latent_source), (formats.TECHNIQUE, format_source)]
-"""The sources of string candidates, each with its Technique, in the priority order of the Decision_Point."""
+"""The sources of string candidates that need no Path, each with its Technique, in the priority order of the Decision_Point."""
 
 KEY_SOURCES: list[tuple[str, Source]] = [(formats.TECHNIQUE, format_source)]
 """The sources of candidates for the keys of a Map Path."""
@@ -203,7 +230,8 @@ def suggestion_source(offers: Sequence[Offer]) -> list[tuple[str, Source]]:
     by_technique: dict[str, list[StringCandidate]] = {}
     for offer in offers:
         if offer.keyword in STRING_KEYWORDS:
-            by_technique.setdefault(offer.technique, []).append(StringCandidate(offer.technique, offer.keyword, offer.value, confidence=offer.confidence))
+            held = StringCandidate(offer.technique, offer.keyword, offer.value, confidence=offer.confidence, suggested=True)
+            by_technique.setdefault(offer.technique, []).append(held)
     return [(technique, lambda strings, ctx, held=held: list(held)) for technique, held in by_technique.items()]
 
 
@@ -289,7 +317,7 @@ def _select_string(
     decision = engine.resolve(DecisionPoint(KIND, view.path), offered, view)
     selected = next((c for c in [*survivors, *bearing] if c.label == decision.outcome), None)
     left_out(selected)
-    if any(c.confidence is not None for c in survivors):
+    if any(c.suggested for c in survivors):
         # A suggestion was an alternative here: what was not selected is listed as rejected (24.7).
         for c in [*survivors, *bearing]:
             if c is not selected:
@@ -388,7 +416,8 @@ class ValueInferrer:
         selected: StringCandidate | None = None
         shared: dict[str, Any] = {}
         if strings:
-            chosen, kept = _select_string(string_rows, strings, ctx, [*SOURCES, *suggestion_source(offers)] if offers else SOURCES, _string_node, exceptions=exceptions)
+            sources = [*SOURCES, (semantic.TECHNIQUE, semantic_source(view.path)), *suggestion_source(offers)]
+            chosen, kept = _select_string(string_rows, strings, ctx, sources, _string_node, exceptions=exceptions)
             if kept is not string_rows:
                 # The selected Format or Pattern set strings aside: what follows is decided without them.
                 flagged, string_rows, scalars = True, kept, scalars.refreshed()

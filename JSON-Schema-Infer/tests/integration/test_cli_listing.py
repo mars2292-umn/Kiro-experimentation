@@ -63,8 +63,9 @@ def test_list_thresholds_of_the_default_bundle_exits_zero(tmp_path: Path) -> Non
     result = run("list-thresholds", cwd=tmp_path, audit=True)
     names = [line.split("\t")[0] for line in result.stdout.splitlines()]
     assert result.returncode == 0 and names == [
-        "cooccur.min_confidence", "cooccur.min_support", "corpus.suggest_min_confidence", "dbscan.eps", "dbscan.min_samples", "exclusion.min_confidence", "hdbscan.min_cluster_size",
-        "iforest.score", "lof.n_neighbors", "lof.score", "lsh.keyset_jaccard", "tagged.branch_support",
+        "cooccur.min_confidence", "cooccur.min_support", "corpus.suggest_min_confidence", "dbscan.eps", "dbscan.min_samples", "exclusion.min_confidence", "fd.min_confidence",
+        "hdbscan.min_cluster_size", "iforest.score", "ind.min_confidence", "keys.min_confidence", "lof.n_neighbors", "lof.score", "lsh.keyset_jaccard",
+        "semantic.min_probability", "tagged.branch_support",
     ]  # fmt: skip
     assert all("bundle=" in line for line in result.stdout.splitlines())
     files = opened(result)

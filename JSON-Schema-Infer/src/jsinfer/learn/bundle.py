@@ -132,6 +132,13 @@ def _artifact_path_ok(path: Any) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def _is_mapped(to: Any) -> bool:
+    """Whether ``to`` is what a semantic type can be mapped to: nothing, a Format, or a Pattern."""
+    if to is None:
+        return True
+    return isinstance(to, dict) and len(to) == 1 and next(iter(to)) in ("format", "pattern") and isinstance(next(iter(to.values())), str)
+
+
 class ModelBundle:
     """An opened Model_Bundle. Build one with ``ModelBundle.open``."""
 
@@ -243,6 +250,23 @@ class ModelBundle:
         if ours is None or ours != theirs:
             return Missing(FEATURE_SPEC)
         return self._load(SEMANTIC_CLASSIFIER)
+
+    def semantic_mapping(self) -> Any:
+        """What the Semantic_Type_Classifier maps each semantic type to, or ``Missing``: by type, ``{"format": name}``,
+        ``{"pattern": source}``, or ``None`` for a type with no Constraint. A file of another shape is a missing
+        artifact with cause ``checksum``."""
+        if SEMANTIC_MAPPING not in self._loaded:
+            path = self._verified(SEMANTIC_MAPPING)
+            if isinstance(path, Missing):
+                return path
+            try:
+                held = json.loads(path.read_bytes())
+            except ValueError:
+                return Missing(CHECKSUM)
+            if not isinstance(held, dict) or not all(_is_mapped(to) for to in held.values()):
+                return Missing(CHECKSUM)
+            self._loaded[SEMANTIC_MAPPING] = held
+        return self._loaded[SEMANTIC_MAPPING]
 
     def label_model(self, kind: str) -> Any:
         """The label model of a Judgment_Call kind as the JSON value the Trainer wrote, or ``Missing``. No run reads it."""

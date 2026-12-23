@@ -44,7 +44,8 @@ def test_the_registry_holds_what_the_techniques_name() -> None:
     read_in_runs = {name: held for name, held in thresholds.THRESHOLDS.items() if not held.trainer_only}
     assert sorted(read_in_runs) == [
         "cooccur.min_confidence", "cooccur.min_support", "corpus.suggest_min_confidence", "dbscan.eps", "dbscan.min_samples", "exclusion.min_confidence", "fd.min_confidence",
-        "hdbscan.min_cluster_size", "iforest.score", "ind.min_confidence", "keys.min_confidence", "lof.n_neighbors", "lof.score", "lsh.keyset_jaccard", "tagged.branch_support",
+        "hdbscan.min_cluster_size", "iforest.score", "ind.min_confidence", "keys.min_confidence", "lof.n_neighbors", "lof.score", "lsh.keyset_jaccard",
+        "semantic.min_probability", "tagged.branch_support",
     ]  # fmt: skip
     named = sorted(name for spec in registry.TECHNIQUES.values() for name in spec.thresholds)
     assert named == sorted(read_in_runs)
@@ -55,6 +56,7 @@ def test_the_registry_holds_what_the_techniques_name() -> None:
             "exclusion_rule", "F1 of emitted Exclusion_Rules against the source schema") if name.startswith("exclusion.") else (
             "document_outlier", "F1 of flagging the corrupt documents") if name.startswith(("iforest.", "lof.")) else (
             "suggestion", "F1 of accepted suggestions versus the source schema's Constraints") if name.startswith("corpus.") else (
+            "string_constraint", "F1 of the emitted Format or Pattern versus the declared Format") if name.startswith("semantic.") else (
             "variant_grouping", "adjusted Rand index of the grouping against the ground-truth branches")  # fmt: skip
         assert name in registry.TECHNIQUES[held.technique].thresholds and (held.decision_point, held.objective) == (kind, objective)
     assert thresholds.spec("dbscan.eps").problem(0) == "invalid" and thresholds.spec("dbscan.eps").problem(0.3) is None
@@ -168,6 +170,6 @@ def test_list_thresholds_of_the_real_registry_on_an_empty_bundle(empty_bundle: P
         ("hdbscan.min_cluster_size", "variants.hdbscan", None, "missing"), ("iforest.score", "robust.isolation_forest", None, "missing"),
         ("ind.min_confidence", "rules.fd_ind", None, "missing"), ("keys.min_confidence", "rules.keys", None, "missing"),
         ("lof.n_neighbors", "robust.lof", None, "missing"), ("lof.score", "robust.lof", None, "missing"),
-        ("lsh.keyset_jaccard", "variants.minhash_lsh", None, "missing"),
+        ("lsh.keyset_jaccard", "variants.minhash_lsh", None, "missing"), ("semantic.min_probability", "values.semantic_type", None, "missing"),
         ("tagged.branch_support", "rules.decision_trees", None, "missing"),
     ]  # fmt: skip

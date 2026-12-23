@@ -22,8 +22,9 @@ from tests.conftest import TINY_TRAINING
 SPLIT = SchemaSplit.load(TINY_TRAINING.parent / "corpus" / "split.json")
 NAME_SUGGEST = "corpus.name_suggest"
 EMAILS = [{"email": f"user{i}@host{i % 3}.example", "n": i} for i in range(12)]
-# The Value_Inferrer's own Format detection is off, so that a Format on `email` can only be the suggested one.
-OWN_FORMATS_OFF = {"techniques.values.format": False, "techniques.values.latent_type": False}
+# The Value_Inferrer's own Format detection is off, and so is the Semantic_Type_Classifier the tiny bundle holds, so that a
+# Format on `email` can only be the suggested one.
+OWN_FORMATS_OFF = {"techniques.values.format": False, "techniques.values.latent_type": False, "techniques.values.semantic_type": False}
 
 
 @pytest.fixture(scope="module")

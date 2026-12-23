@@ -62,6 +62,18 @@ class Model:
         return np.array([self.probabilities])
 
 
+class Classifier:
+    """A stub of the model of the Semantic_Type_Classifier: one semantic type at one probability, whatever the strings.
+    A Model_Bundle can hold it: it is pickled by reference to this module."""
+
+    def __init__(self, semantic_type: str, probability: float) -> None:
+        self.classes = (semantic_type, "none", "rest")
+        self.probabilities = (probability, (1 - probability) / 2, (1 - probability) / 2)
+
+    def predict_proba(self, features: Any) -> np.ndarray:
+        return np.array([self.probabilities])
+
+
 def artifact(kind: str) -> str:
     return f"dm.{kind}.synthetic"
 

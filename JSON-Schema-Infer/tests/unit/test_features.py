@@ -292,8 +292,11 @@ def test_each_path_has_a_sample_of_its_own(make_ctx) -> None:
 
 def test_the_specification_has_an_entry_per_kind() -> None:
     spec = feature_spec()
-    assert spec["version"] == FEATURE_VERSION and sorted(spec["entries"]) == sorted(JUDGMENT_CLASSES)
+    # One entry for each Judgment_Call kind, and the one of the Semantic_Type_Classifier, which has a version of its own.
+    assert spec["version"] == FEATURE_VERSION and sorted(spec["entries"]) == sorted([*JUDGMENT_CLASSES, "semantic"])
     for kind, entry in spec["entries"].items():
+        if kind == "semantic":
+            continue
         assert entry["version"] == FEATURE_VERSION and entry["classes"] == list(JUDGMENT_CLASSES[kind])
         assert entry["dimension"] == len(entry["features"]) == len(set(entry["features"])) and tuple(entry["features"][-len(COMMON) :]) == COMMON
     assert json.loads(canonical_dumps(spec)) == spec
@@ -302,10 +305,12 @@ def test_the_specification_has_an_entry_per_kind() -> None:
 def test_another_featurizer_registers_its_own_entry(monkeypatch) -> None:
     before = feature_spec()
     monkeypatch.setattr(features, "_ENTRIES", dict(features._ENTRIES))
-    register_featurizer("semantic", "7", ["a", "b"], ["none", "email"])
+    register_featurizer("another", "7", ["a", "b"], ["none", "email"])
     spec = feature_spec()
-    assert spec["entries"].pop("semantic") == {"version": "7", "dimension": 2, "features": ["a", "b"], "classes": ["none", "email"]}
+    assert spec["entries"].pop("another") == {"version": "7", "dimension": 2, "features": ["a", "b"], "classes": ["none", "email"]}
     assert spec == before
+    with pytest.raises(ValueError, match="registered already"):
+        register_featurizer("another", "8", ["a"], ["none"])
     with pytest.raises(ValueError, match="registered already"):
         register_featurizer("semantic", "8", ["a"], ["none"])
     with pytest.raises(ValueError, match="names a feature twice"):

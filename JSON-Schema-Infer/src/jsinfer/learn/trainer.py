@@ -61,6 +61,16 @@ The Corpus_Index (24.1)
     Corpus_Advisor off, the index is omitted. ``corpus.suggest_min_confidence`` is fitted with the other
     Learned_Thresholds, on what that index suggests for the fields of the validation-split collections.
 
+The Semantic_Type_Classifier (21.4 to 21.6, 21.9)
+    Its stage makes a row of every field of the generated collections that was given a string
+    (``learn.semantic_model.semantic_rows``), with the label the Synthetic_Generator recorded for the field, and
+    fits the classifier to the rows of the training split. The calibration stage fits its sigmoids on the rows of
+    the validation split and measures it there, and hands the model (``semantic_type``) and the mapping of its
+    classes (``semantic_mapping``) to the bundle writer. Both are omitted, with one reason, when the Technique is
+    off, when a split has no such field, or when the training split has one semantic type alone.
+    ``semantic.min_probability`` is fitted with the other Learned_Thresholds, on what the calibrated classifier
+    predicts for the fields of the validation-split collections.
+
 Weak supervision (Requirement 23)
     ``[weak_supervision] enabled`` is how the weak supervision Technique is enabled in a training configuration.
     The stage of the Labeling_Function thresholds fits each ``lf.<id>.<name>`` on the validation-split examples of
@@ -88,9 +98,9 @@ from __future__ import annotations
 import os
 import tempfile
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path as FilePath
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Protocol, TypeVar
 
 import numpy as np
 
@@ -105,7 +115,8 @@ from jsinfer.core.workers import run_chunks, stopwatch
 from jsinfer.decide.engine import Candidate, Decision, DecisionEngine, DecisionPoint
 from jsinfer.io.ingest import Ingestor
 from jsinfer.learn.bundle import (
-    CORPUS_INDEX, CORPUS_PATHS, SEMANTIC_CLASSIFIER, TECHNIQUE_OFF, BundleId, Omission, TrainingManifest, decision_model_artifact, write_bundle,
+    CORPUS_INDEX, CORPUS_PATHS, SEMANTIC_CLASSIFIER, SEMANTIC_MAPPING, TECHNIQUE_OFF, BundleId, Omission, TrainingManifest, decision_model_artifact,
+    write_bundle,
 )  # fmt: skip
 from jsinfer.corpus.index import CorpusIndex, IndexedSchema, index_bytes, indexed_schema, paths_bytes
 from jsinfer.io.load import SchemaLoadError, load_schema
@@ -123,7 +134,9 @@ if TYPE_CHECKING:
     from jsinfer.decide.context import InferenceContext
     from jsinfer.learn.decision_models import DecisionModel
     from jsinfer.learn.fitting import ThresholdRecord
+    from jsinfer.learn.semantic_model import SemanticRows
     from jsinfer.learn.synth import GeneratedCollection
+    from jsinfer.values.semantic import SemanticModel
 
 Labels = Mapping[tuple[Path, JudgmentKind], Label]
 
@@ -137,6 +150,8 @@ TRAINING_SPLITS: Final = (TRAIN, VAL)
 
 WEAK_SUPERVISION_TECHNIQUE: Final = "decide.weak_supervision"
 ADVISOR_TECHNIQUES: Final = ("corpus.name_suggest", "corpus.cf_suggest", "corpus.nearest_schema")
+SEMANTIC_TECHNIQUE: Final = "values.semantic_type"
+SEMANTIC_ARTIFACTS: Final = (SEMANTIC_CLASSIFIER, SEMANTIC_MAPPING)  # written together or not at all
 """The Techniques of the Corpus_Advisor: the Corpus_Index is built while one of them is on."""
 CROSS_PATH_TECHNIQUES: Final = ("structure.shared_defs", "structure.recursion")
 """Off in every run the Trainer makes: their Judgment_Calls cross Paths and carry no planted label, and a merge
@@ -884,6 +899,7 @@ class TrainingState:
     weak: dict[JudgmentKind, WeakLabels] = field(default_factory=dict)  # for each kind with a recorded Judgment_Call
     models: dict[JudgmentKind, DecisionModel] = field(default_factory=dict)  # trained, not calibrated
     weak_models: dict[JudgmentKind, DecisionModel] = field(default_factory=dict)  # the weakly supervised ones, likewise
+    semantic: tuple[SemanticModel, SemanticRows] | None = None  # the Semantic_Type_Classifier, not calibrated, and the rows of both splits
     labeling: list[dict[str, Any]] = field(default_factory=list)  # the statistics of the Labeling_Functions
     artifacts: dict[str, Any] = field(default_factory=dict)  # what the Model_Bundle is to hold, by name
     thresholds: dict[str, ThresholdRecord] = field(default_factory=dict)
@@ -904,6 +920,15 @@ class TrainingState:
         self.omissions += [Omission(artifact, TECHNIQUE_OFF) for artifact in artifacts]
 
 
+class _Tagged(Protocol):
+    """Examples that say the schema and the split of each."""
+
+    schema_ids: tuple[str, ...]
+    splits: tuple[str, ...]
+
+
+Tagged = TypeVar("Tagged", bound=_Tagged)
+
 Stage = Callable[[TrainingState], None]
 STAGES: dict[str, Stage] = {}
 """The stages of a training run by name, in the order they are taken."""
@@ -921,8 +946,9 @@ def stage(name: str) -> Callable[[Stage], Stage]:
     return register
 
 
-def handed_to_a_fit(examples: KindExamples, wanted: str, split: SchemaSplit) -> KindExamples:
-    """The examples, once each is known to be of the split ``wanted``, by its tag and by the Schema_Split (21.3)."""
+def handed_to_a_fit(examples: Tagged, wanted: str, split: SchemaSplit) -> Tagged:
+    """The examples, once each is known to be of the split ``wanted``, by its tag and by the Schema_Split (21.3).
+    They are those of a Judgment_Call kind, or the rows of the Semantic_Type_Classifier."""
     for schema_id, tag in zip(examples.schema_ids, examples.splits, strict=True):
         if tag != wanted or split.split_of(schema_id) != wanted:
             raise ValueError(f"an example of schema {schema_id!r}, tagged {tag!r}, is handed to a fit on the split {wanted!r}")
@@ -1058,7 +1084,21 @@ def _train_models(state: TrainingState) -> None:
 
 @stage(TRAIN_SEMANTIC)
 def _train_semantic(state: TrainingState) -> None:
-    state.without(("values.semantic_type",), (SEMANTIC_CLASSIFIER,))
+    from jsinfer.learn.semantic_model import semantic_rows, train_semantic_model  # noqa: PLC0415 - as above
+
+    cfg = state.cfg
+    assert state.data is not None and state.split is not None
+    if not cfg.techniques[SEMANTIC_TECHNIQUE]:
+        state.omissions += [Omission(name, TECHNIQUE_OFF) for name in SEMANTIC_ARTIFACTS]
+        return
+    # The fields of the generated collections, labeled by `semantic_label` when they were written (21.6).
+    rows = semantic_rows(state.data.collections, cfg.seed, cfg.workers)
+    handed_to_a_fit(rows.part(TRAIN), TRAIN, state.split)
+    found = train_semantic_model(rows, cfg.seed)
+    if isinstance(found, Omission):
+        state.omissions += [replace(found, artifact=name) for name in SEMANTIC_ARTIFACTS]
+    else:
+        state.semantic = (found, rows)
 
 
 @stage(CALIBRATE)
@@ -1076,11 +1116,20 @@ def _calibrate(state: TrainingState) -> None:
         name = decision_model_artifact(kind, trained_with)
         state.artifacts[name] = found
         state.metrics[name] = asdict(validation_metrics(model, found, val, int(state.cfg.resources[resources.ECE_BINS])))
+    if state.semantic is not None:
+        from jsinfer.learn.semantic_model import calibrate_semantic, semantic_metrics  # noqa: PLC0415 - as above
+        from jsinfer.values.semantic import MAPPING  # noqa: PLC0415
+
+        plain, rows = state.semantic
+        held = handed_to_a_fit(rows.part(VAL), VAL, state.split)  # type: ignore[arg-type]
+        calibrated = calibrate_semantic(plain, held)
+        state.artifacts[SEMANTIC_CLASSIFIER], state.artifacts[SEMANTIC_MAPPING] = calibrated, dict(MAPPING)
+        state.metrics[SEMANTIC_CLASSIFIER] = asdict(semantic_metrics(plain, calibrated, held, int(state.cfg.resources[resources.ECE_BINS])))
 
 
 @stage(FIT_THRESHOLDS)
 def _fit_thresholds(state: TrainingState) -> None:
-    from jsinfer.learn.fitting import fit_thresholds, suggestion_validation  # noqa: PLC0415 - as above
+    from jsinfer.learn.fitting import fit_thresholds, semantic_validation, suggestion_validation  # noqa: PLC0415 - as above
 
     cfg, split = state.cfg, state.split
     assert split is not None and state.data is not None
@@ -1092,6 +1141,9 @@ def _fit_thresholds(state: TrainingState) -> None:
     data = training_data_id(split, state.chosen, cfg.generator, cfg.seed, cfg.resources)
     names = [name for name in thresholds.THRESHOLDS if not name.startswith(LABELING_PREFIX)]
     built = {}
+    if SEMANTIC_CLASSIFIER in state.artifacts and cfg.techniques[SEMANTIC_TECHNIQUE]:
+        # What the calibrated classifier predicts for the fields of the validation-split collections.
+        built[thresholds.SEMANTIC_F1] = semantic_validation(state.artifacts[SEMANTIC_CLASSIFIER], val, config, data)
     with tempfile.TemporaryDirectory(prefix="jsinfer-train-") as held:
         if state.indexed is not None and cfg.techniques["corpus.name_suggest"]:
             # The suggestions the validation-split fields would get from the index of the training split.

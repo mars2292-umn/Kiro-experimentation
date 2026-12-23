@@ -158,7 +158,7 @@ _ENTRIES: tuple[TechniqueSpec, ...] = (
     # Values
     technique("values.latent_type", "must", implemented=True),
     technique("values.format", "must", implemented=True),
-    technique("values.semantic_type", "could"),
+    technique("values.semantic_type", "could", implemented=True, thresholds=("semantic.min_probability",)),
     technique("values.pattern", "should", implemented=True, sample_param="sample.patterns"),
     technique("values.enum_estimation", "must", implemented=True),
     technique("values.bounds", "must", implemented=True),

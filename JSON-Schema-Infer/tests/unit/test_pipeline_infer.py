@@ -162,10 +162,7 @@ def test_without_their_techniques_outliers_and_versions_fall_back_at_the_root(em
     assert result.versions == () and result.combined is None and result.diffs == () and result.schema is not None
 
 
-@pytest.mark.parametrize(("technique", "stage"), [
-    ("robust.change_point", "Version_Detector"),
-    ("rules.keys", "Structure_Analyzer"), ("rules.fd_ind", "Structure_Analyzer"),
-])  # fmt: skip
+@pytest.mark.parametrize(("technique", "stage"), [("robust.change_point", "Version_Detector")])
 def test_an_implemented_technique_without_its_step_fails_the_run(monkeypatch: pytest.MonkeyPatch, empty_bundle: Path, technique: str, stage: str) -> None:
     implement(monkeypatch, technique)
     with pytest.raises(InferenceError, match=technique) as caught:

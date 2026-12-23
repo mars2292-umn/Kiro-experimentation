@@ -42,7 +42,7 @@ from jsinfer.core.report import ReportBuilder
 from jsinfer.core.views import FlagSet
 from jsinfer.io.validator import Validator
 from jsinfer.corpus.advisor import CorpusAdvisor, nearest_artifact
-from jsinfer.learn.bundle import CORPUS_INDEX, ModelBundle, decision_model_artifact, record_substitution
+from jsinfer.learn.bundle import CORPUS_INDEX, SEMANTIC_CLASSIFIER, SEMANTIC_MAPPING, ModelBundle, decision_model_artifact, record_substitution
 from jsinfer.learn.features import feature_spec
 
 if TYPE_CHECKING:
@@ -84,12 +84,22 @@ def _corpus_index(bundle: ModelBundle, config: Any, kind: str) -> tuple[str, Any
     return CORPUS_INDEX, bundle.corpus_index()
 
 
+def _semantic_classifier(bundle: ModelBundle, config: Any, kind: str) -> tuple[str, Any]:
+    """The Semantic_Type_Classifier: its model, and the mapping of its classes when the model is there."""
+    model = bundle.semantic_classifier()
+    if hasattr(model, "cause"):
+        return SEMANTIC_CLASSIFIER, model
+    mapping = bundle.semantic_mapping()
+    return (SEMANTIC_MAPPING, mapping) if hasattr(mapping, "cause") else (SEMANTIC_CLASSIFIER, model)
+
+
 ARTIFACTS: dict[str, Artifact] = {
     "decide.dm_record_map": _decision_model,
     "decide.dm_closed_record": _decision_model,
     "decide.dm_tuple_list": _decision_model,
     "decide.dm_closed_enum": _decision_model,
     "decide.dm_merge_split": _decision_model,
+    "values.semantic_type": _semantic_classifier,
     "corpus.name_suggest": _corpus_index,
     "corpus.nearest_schema": lambda bundle, config, kind: nearest_artifact(bundle),
 }
@@ -207,7 +217,9 @@ def make_context(
 
     ``models`` is for tests: Decision_Models by artifact name
     (``dm.<kind>.synthetic``, ``dm.<kind>.weak``) that stand in for the
-    bundle's. ``engine_factory`` builds the engine (default: the
+    bundle's, and likewise the model and the mapping of the
+    Semantic_Type_Classifier (``semantic_type``, ``semantic_mapping``).
+    ``engine_factory`` builds the engine (default: the
     ``DecisionEngine``). ``in_effect`` is given where the question was
     answered already: in the worker processes of a run.
     """
@@ -232,7 +244,7 @@ def make_context(
 
 
 class _WithModels:
-    """A Model_Bundle whose Decision_Models are the given objects. Everything else is the bundle's."""
+    """A Model_Bundle whose Decision_Models, and whose Semantic_Type_Classifier, are the given objects. Everything else is the bundle's."""
 
     def __init__(self, bundle: ModelBundle, models: dict[str, Any]) -> None:
         self._bundle = bundle
@@ -241,6 +253,12 @@ class _WithModels:
     def decision_model(self, kind: str, trained_with: str = "synthetic") -> Any:
         name = decision_model_artifact(kind, trained_with)
         return self._models[name] if name in self._models else self._bundle.decision_model(kind, trained_with)
+
+    def semantic_classifier(self) -> Any:
+        return self._models[SEMANTIC_CLASSIFIER] if SEMANTIC_CLASSIFIER in self._models else self._bundle.semantic_classifier()
+
+    def semantic_mapping(self) -> Any:
+        return self._models[SEMANTIC_MAPPING] if SEMANTIC_MAPPING in self._models else self._bundle.semantic_mapping()
 
     def __getattr__(self, name: str) -> Any:
         if name.startswith("_"):  # not the bundle's: unpickling asks before `_bundle` is set

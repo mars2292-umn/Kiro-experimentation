@@ -441,6 +441,8 @@ def test_generated_collections_have_what_the_objectives_need() -> None:
     assert off == {name: Omission(name, TECHNIQUE_OFF) for name in labeling}
     # The suggestions are judged against a Corpus_Index, which the Trainer hands over: without one there is no example.
     assert found.pop("corpus.suggest_min_confidence") == Omission("corpus.suggest_min_confidence", NO_EXAMPLE)
+    # So is what the Semantic_Type_Classifier predicts: without a classifier there is no example either.
+    assert found.pop("semantic.min_probability") == Omission("semantic.min_probability", NO_EXAMPLE)
     # No schema declares a key, a reference or a dependency: what the halves of these collections show is fitted, or there is no candidate.
     for name in ("keys.min_confidence", "ind.min_confidence", "fd.min_confidence"):
         halves = found.pop(name)

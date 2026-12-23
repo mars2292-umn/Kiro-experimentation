@@ -18,10 +18,11 @@ from jsinfer.io.validator import Validator
 from jsinfer.kernel.certify import certify
 from jsinfer.learn.bundle import Missing, ModelBundle, TrainingManifest
 from jsinfer.learn.decision_models import ONE_ANSWER, DecisionModel
-from jsinfer.learn.features import feature_spec
+from jsinfer.learn.features import SEMANTIC_CLASSES, feature_spec, semantic_features
 from jsinfer.learn.fitting import NO_EXAMPLE
 from jsinfer.learn.labels import JUDGMENT_CLASSES
-from jsinfer.learn.trainer import TrainingConfig
+from jsinfer.learn.trainer import Trainer, TrainingConfig
+from jsinfer.values.semantic import MAPPING, MIN_PROBABILITY, SemanticModel
 from tests.conftest import TINY_TRAINING, write_bundle
 from tests.integration.test_pipeline import DOCUMENTS
 
@@ -82,16 +83,49 @@ def test_each_threshold_has_its_whole_record_or_a_reason(bundle: ModelBundle, ma
 
 
 def test_the_other_artifacts_are_there_and_whole_or_omitted_with_a_reason(bundle: ModelBundle, manifest: TrainingManifest) -> None:
-    # The Corpus_Index is built from the training split (50). The Semantic_Type_Classifier is omitted until its stage is more than a placeholder (57).
+    # The Corpus_Index is built from the training split (50), and the Semantic_Type_Classifier is trained on the fields of the
+    # generated collections (57): `test_the_classifier_is_trained_calibrated_and_the_same_in_a_second_run` looks at it.
     # The label models and the weakly supervised Decision_Models are omitted here because this configuration does not
     # enable weak supervision; `test_train_weak.py` trains with it.
     omitted = omissions(manifest)
-    for name in ("corpus.index", "semantic_type", *(f"label_model.{kind}" for kind in JUDGMENT_CLASSES)):
+    for name in ("corpus.index", "semantic_type", "semantic_mapping", *(f"label_model.{kind}" for kind in JUDGMENT_CLASSES)):
         assert (name in manifest.artifacts) != (name in omitted), name
         assert name not in omitted or omitted[name]["reason"]
     for name in manifest.artifacts:
         assert not isinstance(bundle._verified(name), Missing), name
     assert not omitted.keys() & (manifest.artifacts.keys() | set(bundle.threshold_names()))
+
+
+def test_the_classifier_is_trained_calibrated_and_the_same_in_a_second_run(bundle: ModelBundle, manifest: TrainingManifest, tmp_path: Path) -> None:
+    """Task 57.2: the tiny run produces the classifier, and a second run with the same seed gives the same classes and probabilities."""
+    model, mapping = bundle.semantic_classifier(), bundle.semantic_mapping()
+    assert isinstance(model, SemanticModel) and model.sigmoids is not None and len(model.sigmoids) == len(model.classes)
+    assert {"email", "none"} <= set(model.classes) <= set(SEMANTIC_CLASSES) and mapping == MAPPING and list(mapping) == sorted(MAPPING)
+    assert bundle.feature_spec["entries"]["semantic"] == feature_spec()["entries"]["semantic"]
+    metrics = manifest.metrics["semantic_type"]
+    assert metrics.keys() == {"n_val", "acc", "macro_f1", "ece_before", "ece_after"} and metrics["n_val"] >= 1 and metrics["acc"] > 0.5  # noqa: PLR2004
+    assert not {"semantic_type", "semantic_mapping", MIN_PROBABILITY} & omissions(manifest).keys()
+    record = bundle.threshold_record(MIN_PROBABILITY)
+    assert isinstance(record, dict) and 0 <= record["value"] <= 1 and record["objective_value"] > 0
+
+    again = tmp_path / Trainer().run(TrainingConfig.load(TINY_TRAINING), tmp_path)
+    other = ModelBundle.open(again, feature_spec())
+    second, written = other.semantic_classifier(), TrainingManifest.from_json(json.loads((again / "manifest.json").read_bytes()))
+    validator = Validator()
+    probes = np.array([
+        semantic_features(dict.fromkeys(strings, 1), name, parent, validator, lambda: None)  # type: ignore[arg-type, return-value]
+        for strings, name, parent in (
+            (["ann@example.com", "bob@example.org"], "email", "contact"), (["USD", "EUR", "SEK"], "currency", "price"), (["hello there", "x"], "note", None),
+            (["2024-01-02", "2023-12-31"], "created", None), (["1.2.3", "0.10.0-rc.1"], "version", "package"), (["#fff", "#a0b1c2"], "color", "theme"),
+        )
+    ])  # fmt: skip
+    assert second.classes == model.classes and second.sigmoids == model.sigmoids
+    assert second.predict_proba(probes).tobytes() == model.predict_proba(probes).tobytes() and np.allclose(model.predict_proba(probes).sum(axis=1), 1)
+    assert other.semantic_mapping() == mapping and other.threshold_record(MIN_PROBABILITY) == record
+    assert {name: written.artifacts[name]["sha256"] for name in ("semantic_type", "semantic_mapping")} == {
+        name: manifest.artifacts[name]["sha256"] for name in ("semantic_type", "semantic_mapping")
+    }
+    assert written.metrics["semantic_type"] == metrics
 
 
 # --- its manifest ------------------------------------------------------------------------------

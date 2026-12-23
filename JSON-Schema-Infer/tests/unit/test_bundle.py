@@ -13,6 +13,8 @@ from jsinfer.config import registry
 from jsinfer.config.run_config import DEFAULT_BUNDLE, ConfigError
 from jsinfer.core.report import ReportBuilder
 from jsinfer.learn.bundle import Missing, ModelBundle, decision_model_artifact, record_substitution
+from jsinfer.learn.features import feature_spec
+from jsinfer.learn.labels import JUDGMENT_CLASSES
 from tests.conftest import write_bundle
 
 KIND, OTHER_KIND = registry.decision_point_kinds()[:2]
@@ -160,6 +162,41 @@ def test_an_entry_of_an_unknown_name_leaves_the_decision_models_loadable(trained
     # The `semantic` entry belongs to the classifier and is compared only by its accessor.
     assert bundle.semantic_classifier() == Missing("feature-spec")
     assert ModelBundle.open(trained, SPEC).semantic_classifier() == Missing("feature-spec")  # entry absent
+
+
+def test_a_classifier_of_another_featurizer_version_is_missing_while_the_decision_models_load(tmp_path: Path) -> None:
+    """Task 57.1: the entry `semantic` of the running featurizer is compared by the classifier's accessor alone."""
+    running = feature_spec()
+    kind = next(iter(JUDGMENT_CLASSES))
+    older = {**running, "entries": {**running["entries"], "semantic": {**running["entries"]["semantic"], "version": "0"}}}
+    files = {"models/dm.joblib": pickled({"model": "synthetic"}), "models/semantic_type.joblib": pickled(["classifier"])}
+    artifacts = {decision_model_artifact(kind, "synthetic"): "models/dm.joblib", "semantic_type": "models/semantic_type.joblib"}
+    for number, (written, expected) in enumerate([(older, Missing("feature-spec")), (running, ["classifier"])]):
+        bundle = ModelBundle.open(write_bundle(tmp_path / f"b{number}", feature_spec=written, files=files, artifacts=artifacts), running)
+        assert bundle.semantic_classifier() == expected and bundle.decision_model(kind) == {"model": "synthetic"}
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        (b'{"email": {"format": "email"}, "currency": {"pattern": "^(?:[A-Z]{3})$(?!\\n)"}, "none": null}', None),
+        (b'{"email": "email"}', Missing("checksum")),
+        (b'{"email": {"format": "email", "pattern": "a"}}', Missing("checksum")),
+        (b'{"email": {"minLength": "1"}}', Missing("checksum")),
+        (b'{"email": {"format": 3}}', Missing("checksum")),
+        (b'["email"]', Missing("checksum")),
+        (b"not JSON", Missing("checksum")),
+    ],
+    ids=["a mapping", "no Constraint", "two keywords", "another keyword", "no string", "no object", "no JSON"],
+)
+def test_the_mapping_of_the_classifier_is_read_whole_or_is_missing(tmp_path: Path, content: bytes, expected: Missing | None) -> None:
+    listed = write_bundle(tmp_path / "b", files={"models/semantic_mapping.json": content}, artifacts={"semantic_mapping": "models/semantic_mapping.json"})
+    bundle = ModelBundle.open(listed)
+    assert bundle.semantic_mapping() == (json.loads(content) if expected is None else expected)
+    assert expected is not None or bundle.semantic_mapping() is bundle.semantic_mapping()  # read once
+    (listed / "models" / "semantic_mapping.json").write_bytes(content + b" ")
+    assert ModelBundle.open(listed).semantic_mapping() == Missing("checksum")  # other bytes than the manifest's digest is of
+    assert ModelBundle.open(write_bundle(tmp_path / "none")).semantic_mapping() == Missing("missing")
 
 
 def test_a_bundle_that_cannot_be_found_raises_config_error_naming_it(tmp_path: Path) -> None:

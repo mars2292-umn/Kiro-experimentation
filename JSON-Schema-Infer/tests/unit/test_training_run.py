@@ -253,12 +253,13 @@ def manifest_of(directory: Path) -> TrainingManifest:
 
 
 def test_what_is_disabled_is_omitted_and_the_run_goes_on(here: Path) -> None:
-    identifier = Trainer().run(small(**{"techniques.corpus.name_suggest": False, "techniques.corpus.nearest_schema": False}), here / "out")
+    others = ("corpus.name_suggest", "corpus.nearest_schema", "rules.keys", "rules.fd_ind", "values.semantic_type")
+    identifier = Trainer().run(small(**{f"techniques.{name}": False for name in others}), here / "out")
     read = ModelBundle.open(here / "out" / identifier, feature_spec())
     assert read.artifact_names() == [] and read.threshold_names() == []
     omitted = {one["artifact"]: one for one in manifest_of(read.directory).omitted_artifacts}
     models = {f"dm.{kind}.{trained}" for kind in JUDGMENT_CLASSES for trained in ("synthetic", "weak")}
-    assert omitted.keys() == {"corpus.index", "semantic_type", *models, *(f"label_model.{kind}" for kind in JUDGMENT_CLASSES), *THRESHOLDS}
+    assert omitted.keys() == {"corpus.index", "semantic_type", "semantic_mapping", *models, *(f"label_model.{kind}" for kind in JUDGMENT_CLASSES), *THRESHOLDS}
     assert {(one["reason"], one["class_counts"]) for one in omitted.values()} == {(TECHNIQUE_OFF, None)}
 
 

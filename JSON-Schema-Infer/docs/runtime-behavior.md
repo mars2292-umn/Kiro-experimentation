@@ -565,8 +565,8 @@ flowchart TB
     e["Fit the labeling thresholds<br>planned"]:::planned
     f["Weak supervision<br>planned"]:::planned
     g["Train the Decision_Models<br>training split"]
-    h["Train the Semantic_Type_Classifier<br>planned"]:::planned
-    i["Calibrate the Decision_Models<br>validation split"]
+    h["Train the Semantic_Type_Classifier<br>training split"]
+    i["Calibrate the Decision_Models and the classifier<br>validation split"]
     j["Fit the Learned_Thresholds<br>validation split"]
     k["Write the metrics and the manifest"]
     l["Write the Model_Bundle<br>temporary directory, then rename"]
