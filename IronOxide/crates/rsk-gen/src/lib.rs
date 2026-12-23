@@ -295,6 +295,12 @@ pub(crate) mod tests {
         let out = outputs(&demo(), "rsk-system").unwrap();
         assert!(out.system_source.contains("pub const NS: usize = 11;"));
         assert!(out.link_x.contains("*libdemo_part0-*:*(.text .text.* .rodata .rodata.*)"));
+        // The audit of 2026-12-20: the proof core's own objects are placed
+        // with the Kernel's, before the catch-all `.text` of SHARED.
+        let kernel_text = out.link_x.find("  .kernel.text :").expect("the Kernel's text");
+        let logic = out.link_x.find("*librsk_logic-*:*(.text .text.* .rodata .rodata.*)").expect("the proof core's line");
+        let shared = out.link_x.find("  .text : ALIGN(4)").expect("the catch-all");
+        assert!(kernel_text < logic && logic < shared);
         assert!(out.task_model_json.contains("\"schema\": \"rsk-task-model/1\""));
     }
 
@@ -353,7 +359,10 @@ pub(crate) mod tests {
         let mut d = demo();
         d.partitions[1].overrun = Response::RecordAndContinue;
         let errs = generate(&d).unwrap_err();
-        assert!(errs.iter().any(|e| e.item.to_string() == "partition part1.overrun" && e.message.contains("R18.5")), "{errs:?}");
+        // The audit of 2026-12-20: the diagnostic's rule is R18.5 (it was
+        // R18.6, the criterion that accepts, with R18.5 in the message only).
+        assert!(errs.iter().any(|e| e.rule == "R18.5" && e.item.to_string() == "partition part1.overrun"), "{errs:?}");
+        assert!(!errs.iter().any(|e| e.rule == "R18.6"), "{errs:?}");
         // With two Partitions of the highest level, both may.
         let mut d = demo();
         d.partitions[1].level = Level::A;
@@ -898,6 +907,99 @@ pub(crate) mod tests {
         d.partitions[1].tasks.push(TaskDecl { state: vec![state("c")], ..periodic("a_b", 40, 1, &[]) });
         d.partitions[1].tasks.push(TaskDecl { state: vec![state("c")], ..periodic("a", 40, 3, &[]) });
         generate(&d).expect("accepted");
+    }
+
+    /// The audit of 2026-12-20 (a low item of the Generator): the further
+    /// name clashes of the generated code, each one name twice by the
+    /// emission (`emit.rs`, `roles.rs`) and refused by no rule: two Tasks with
+    /// one Context type, a role's type against its module's own names, two
+    /// roles or two labels that differ only in case, two Endpoint and role
+    /// joins of a Partition, and a gate's Context field against another.
+    #[test]
+    fn r21_3_context_role_and_validator_names_that_would_be_one_are_refused() {
+        use crate::decl::{EndpointDecl, ProtocolDecl, RoleDecl};
+        let has = |d: &Declaration, part: &str| {
+            let errs = generate(d).unwrap_err();
+            assert!(errs.iter().any(|e| e.rule == "R21.3" && e.message.contains(part)), "no `{part}`: {errs:?}");
+        };
+        let state = |name: &str| StateDecl { name: name.into(), ty: "u32".into(), init: "0".into() };
+        let ping_pong = |name: &str, text: &str| ProtocolDecl { name: name.into(), text: text.into() };
+        let text = "rec L { choice at ctl { Req(u32): ctl -> sink; Rep(u32): sink -> ctl; continue L; } or { Stop(): ctl -> sink; end; } }";
+        let role = |role: &str, partition: &str, task: &str, after: &[&str]| RoleDecl { role: role.into(), partition: partition.into(), task: task.into(), validate: vec![], ops: 2, after: after.iter().map(|x| x.to_string()).collect() };
+        let governed = |name: &str, protocol: &str, roles: Vec<RoleDecl>| EndpointDecl { name: name.into(), ty: String::new(), protocol: Some(protocol.into()), roles, capacity: 1, payload: 8 };
+        let plain = |name: &str, roles: Vec<RoleDecl>| EndpointDecl { name: name.into(), ty: "u32".into(), protocol: None, roles, capacity: 1, payload: 4 };
+
+        // Two Tasks of one Partition with one Context type: `a_b` and `aB`.
+        let mut d = demo();
+        d.partitions[1].tasks.push(periodic("a_b", 40, 1, &[]));
+        d.partitions[1].tasks.push(periodic("aB", 40, 3, &[]));
+        has(&d, "one Context type in the generated code (`AB`");
+        // In two Partitions they are two crates' types.
+        let mut d = demo();
+        d.partitions[1].tasks.push(periodic("a_b", 40, 1, &[]));
+        d.partitions[0].tasks.push(periodic("aB", 40, 3, &[]));
+        generate(&d).expect("accepted");
+
+        // A role whose type is one of its module's own names.
+        for (name, ty) in [("state", "State"), ("s0", "S0"), ("recvS12", "RecvS12"), ("arrival", "Arrival")] {
+            let mut d = demo();
+            d.protocols.push(ping_pong("P", &text.replace("sink", name)));
+            d.endpoints.push(governed("ping", "P", vec![RoleDecl { validate: vec![(Some("Rep".into()), "crate::ok".into())], ..role("ctl", "part0", "control", &[]) }, role(name, "part1", "log", &[])]));
+            has(&d, &format!("would have the type `{ty}`"));
+        }
+        // `sink`, `s` and `recvS` are no such names.
+        for name in ["sink", "s", "recvS"] {
+            let mut d = demo();
+            d.protocols.push(ping_pong("P", &text.replace("sink", name)));
+            d.endpoints.push(governed("ping", "P", vec![RoleDecl { validate: vec![(Some("Rep".into()), "crate::ok".into())], ..role("ctl", "part0", "control", &[]) }, role(name, "part1", "log", &[])]));
+            generate(&d).expect("accepted");
+        }
+
+        // Two roles of an Endpoint that differ only in case.
+        let mut d = demo();
+        d.protocols.push(ping_pong("P", &text.replace("sink", "Ctl")));
+        d.endpoints.push(governed("ping", "P", vec![RoleDecl { validate: vec![(Some("Rep".into()), "crate::ok".into())], ..role("ctl", "part0", "control", &[]) }, role("Ctl", "part1", "log", &[])]));
+        has(&d, "roles `ctl` and `Ctl` of Endpoint `ping` differ only in case");
+
+        // Two labels of a Protocol that differ only in case.
+        let mut d = demo();
+        d.protocols.push(ping_pong("P", &text.replace("Stop()", "REQ()")));
+        d.endpoints.push(governed("ping", "P", vec![RoleDecl { validate: vec![(Some("Rep".into()), "crate::ok".into())], ..role("ctl", "part0", "control", &[]) }, role("sink", "part1", "log", &[])]));
+        has(&d, "labels `Req` and `REQ` of Protocol `P` (Endpoint `ping`) differ only in case");
+
+        // Two role modules of one Partition: `a` + `b_c` and `a_b` + `c`.
+        let two = |r1: &str, e2: &str, r2: &str| {
+            let mut d = demo();
+            d.protocols.push(ping_pong("P1", &text.replace("sink", r1)));
+            d.protocols.push(ping_pong("P2", &text.replace("sink", r2)));
+            d.endpoints.push(governed("a", "P1", vec![RoleDecl { validate: vec![(Some("Rep".into()), "crate::ok".into())], ..role("ctl", "part0", "control", &[]) }, role(r1, "part1", "log", &[])]));
+            d.endpoints.push(governed(e2, "P2", vec![RoleDecl { validate: vec![(Some("Rep".into()), "crate::ok".into())], ..role("ctl", "part0", "sensor", &[]) }, role(r2, "part1", "log", &[])]));
+            d
+        };
+        has(&two("b_c", "a_b", "c"), "have one module of `rsk_roles` in the generated code of Partition `part1` (`a_b_c`");
+        generate(&two("b_c", "a_b", "d")).expect("accepted");
+
+        // Two validator types of one Partition, by the same joins.
+        let validated = |r1: &str, e2: &str, r2: &str| {
+            let mut d = demo();
+            d.endpoints.push(plain("a", vec![RoleDecl { validate: vec![(None, "crate::ok".into())], ..role(r1, "part0", "control", &[]) }, role("src", "part1", "log", &[])]));
+            d.endpoints.push(plain(e2, vec![RoleDecl { validate: vec![(None, "crate::ok".into())], ..role(r2, "part0", "sensor", &[]) }, role("src", "part1", "log", &[])]));
+            d
+        };
+        has(&validated("b_c", "a_b", "c"), "have one type of `rsk_validate` in the generated code of Partition `part0` (`a_b_c`");
+        generate(&validated("b_c", "a_b", "d")).expect("accepted");
+
+        // A gate's Context field against a state of the Task.
+        let gated = |field: &str| {
+            let mut d = demo();
+            d.protocols.push(ping_pong("PingPong", text));
+            d.partitions[1].tasks[0].state.push(state(field));
+            d.endpoints.push(governed("ping", "PingPong", vec![RoleDecl { validate: vec![(Some("Rep".into()), "crate::ok".into())], ..role("ctl", "part0", "control", &[]) }, role("sink", "part1", "log", &[])]));
+            d.endpoints.push(governed("relay", "PingPong", vec![role("ctl", "part1", "log", &["ping"]), RoleDecl { validate: vec![(Some("Req".into()), "crate::ok".into())], ..role("sink", "part0", "control", &[]) }]));
+            d
+        };
+        has(&gated("ping_gate"), "named `ping_gate`, the name of the Context field of the gate of Endpoint `ping`");
+        generate(&gated("relay_gate")).expect("accepted");
     }
 
     /// The audit of 2026-12-05 (finding 50): the Init_Arena is not

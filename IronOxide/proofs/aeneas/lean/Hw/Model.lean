@@ -66,11 +66,16 @@ def ISPR : Nat := 0xE000E200
 def ICPR : Nat := 0xE000E280
 def INTENSET : Nat := 0x40008304
 def INTENCLR : Nat := 0x40008308
+def CFSRA : Nat := 0xE000ED28
 
 /-- A word write (HW-05; nRF52840 PS 6.30): the NVIC's set registers set
 the written bits of their word and its clear registers clear them, for the
 enabled and for the pending lines; TIMER0's INTENSET and INTENCLR do the
-same for its interrupt enable; any other register keeps the value. -/
+same for its interrupt enable; the Configurable Fault Status Register
+loses the written bits and keeps the others (write one to clear, Armv7-M
+B3.2.15; until the audit of 2026-12-20 it kept the value written, as a
+plain register, which is the opposite of what the hardware does with the
+write of `stacking_fault_discard`); any other register keeps the value. -/
 def RegFile.write (s : RegFile) (a v : U32) : RegFile :=
   match word a.val ISER with
   | some w => { s with enabled := Function.update s.enabled w (s.enabled w ||| v) }
@@ -86,6 +91,7 @@ def RegFile.write (s : RegFile) (a v : U32) : RegFile :=
   | none =>
   if a.val = INTENSET then { s with inten := s.inten ||| v }
   else if a.val = INTENCLR then { s with inten := s.inten &&& ~~~v }
+  else if a.val = CFSRA then { s with mem := Function.update s.mem a.val (s.mem a.val &&& ~~~v) }
   else { s with mem := Function.update s.mem a.val v }
 
 /-- The register model as the drivers' register file. -/
@@ -298,10 +304,12 @@ theorem nvic_set_priority_spec {s s' : RegFile} {n : U16} {p : U8}
 /-! ## The plain registers -/
 
 /-- A write to a register that is none of the NVIC's set and clear
-registers and neither of TIMER0's interrupt-enable registers keeps the
-value written and changes nothing else. -/
+registers, neither of TIMER0's interrupt-enable registers and not the
+Configurable Fault Status Register keeps the value written and changes
+nothing else. -/
 theorem write_plain (s : RegFile) (a v : U32)
-    (h : (a.val < 0xE000E100 ∨ 0xE000E2C0 ≤ a.val) ∧ a.val ≠ 0x40008304 ∧ a.val ≠ 0x40008308) :
+    (h : (a.val < 0xE000E100 ∨ 0xE000E2C0 ≤ a.val) ∧ a.val ≠ 0x40008304 ∧ a.val ≠ 0x40008308 ∧
+      a.val ≠ 0xE000ED28) :
     s.write a v = { s with mem := Function.update s.mem a.val v } := by
   unfold RegFile.write
   have h1 : word a.val ISER = none := word_miss _ _ (by unfold ISER; omega)
@@ -310,7 +318,8 @@ theorem write_plain (s : RegFile) (a v : U32)
   have h4 : word a.val ICPR = none := word_miss _ _ (by unfold ICPR; omega)
   have h5 : ¬ a.val = INTENSET := by unfold INTENSET; omega
   have h6 : ¬ a.val = INTENCLR := by unfold INTENCLR; omega
-  simp only [h1, h2, h3, h4, h5, h6, if_false]
+  have h7 : ¬ a.val = CFSRA := by unfold CFSRA; omega
+  simp only [h1, h2, h3, h4, h5, h6, h7, if_false]
 
 theorem a_ccr : addr.CCR.val = 0xE000ED14 := by unfold addr.CCR; rfl
 

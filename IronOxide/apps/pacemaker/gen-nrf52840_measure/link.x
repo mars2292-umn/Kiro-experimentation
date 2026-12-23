@@ -52,6 +52,7 @@ SECTIONS
   {
     KEEP(*(.rsk.version));
     *librsk_kernel-*:*(.text .text.* .rodata .rodata.*)
+    *librsk_logic-*:*(.text .text.* .rodata .rodata.*)
     *librsk_entry-*:*(.text .text.* .rodata .rodata.*)
     *librsk_system-*:*(.text .text.* .rodata .rodata.*)
     . = ALIGN(4);

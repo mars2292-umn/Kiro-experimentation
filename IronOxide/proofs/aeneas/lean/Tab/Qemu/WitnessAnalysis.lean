@@ -14,14 +14,16 @@ for the QEMU demo (`p1-demo`):
 - `tasksQ`, `sitesQ`, `windowsQ`, `paramsQ`: what `prepare` hands to the
   analysis for this configuration with the placeholder timing data of the
   Analyzer's report test (`placeholders::make`,
-  `crates/rsk-analyzer/tests/report.rs`), copied by hand from a print in
-  that test. The Priorities, Partitions, Budgets, kinds,
+  `crates/rsk-analyzer/tests/report.rs`), written here by hand. Since the
+  audit of 2026-12-20 the test `crates/rsk-analyzer/tests/lean_copy.rs`
+  renders them, and `boundsQ`, from `prepare`'s result and fails when this
+  file holds another text. The Priorities, Partitions, Budgets, kinds,
   periods, deadlines and Ceilings are those of the generated `CONFIG`
   (`tasks_config`, `windows_config`, `ceil_config`); the sites' WCETs, the
   endpoint costs and the timing parameters are not in it.
   Since 2026-12-20 the parameters are the charged ones (`charged_Q`:
   every entry's parameter with Δ_entry and the floating-point pair,
-  `Sched/Charged.lean`); the bounds changed with them (Task 0: 249,220
+  `Sched/Charged.lean`); the bounds changed with them (Task 0: 249,820
   ticks, 250,000 before).
 - `witness_analysis`: **the compiled analysis returns on them, and its
   seven verdicts are these response bounds, all schedulable**. Evaluated by
@@ -52,17 +54,25 @@ def tasksQ : alloc.vec.Vec TaskIn := mkv [
   ⟨3#u8, 2#u32, 20000#u64, true, true, false, 1500#u64⟩,
   ⟨1#u8, 2#u32, 12500#u64, true, true, false, 0#u64⟩] (by decide)
 
-/-- An Endpoint operation of a Task. -/
-def opQ (t : Usize) : Site := ⟨t, 255#u8, 300#u64, true⟩
-
-def sitesL : List Site :=
-  [⟨0#usize, 7#u8, 25600#u64, false⟩, ⟨0#usize, 7#u8, 25600#u64, false⟩]
-    ++ List.replicate 8 (opQ 0#usize)
-    ++ [⟨2#usize, 7#u8, 213100#u64, false⟩, ⟨2#usize, 7#u8, 213100#u64, false⟩]
-    ++ List.replicate 8 (opQ 3#usize)
-    ++ [⟨5#usize, 3#u8, 20600#u64, false⟩]
-    ++ List.replicate 6 (opQ 5#usize)
-    ++ [⟨6#usize, 3#u8, 13100#u64, false⟩]
+/-- The Critical_Section sites, Task after Task; a site of Ceiling 255 is
+an Endpoint operation. Written out one by one since the audit of
+2026-12-20, so that `crates/rsk-analyzer/tests/lean_copy.rs` can compare
+the list with the Analyzer's. -/
+def sitesL : List Site := [
+  ⟨0#usize, 7#u8, 25600#u64, false⟩, ⟨0#usize, 7#u8, 25600#u64, false⟩,
+  ⟨0#usize, 255#u8, 300#u64, true⟩, ⟨0#usize, 255#u8, 300#u64, true⟩,
+  ⟨0#usize, 255#u8, 300#u64, true⟩, ⟨0#usize, 255#u8, 300#u64, true⟩,
+  ⟨0#usize, 255#u8, 300#u64, true⟩, ⟨0#usize, 255#u8, 300#u64, true⟩,
+  ⟨0#usize, 255#u8, 300#u64, true⟩, ⟨0#usize, 255#u8, 300#u64, true⟩,
+  ⟨2#usize, 7#u8, 213100#u64, false⟩, ⟨2#usize, 7#u8, 213100#u64, false⟩,
+  ⟨3#usize, 255#u8, 300#u64, true⟩, ⟨3#usize, 255#u8, 300#u64, true⟩,
+  ⟨3#usize, 255#u8, 300#u64, true⟩, ⟨3#usize, 255#u8, 300#u64, true⟩,
+  ⟨3#usize, 255#u8, 300#u64, true⟩, ⟨3#usize, 255#u8, 300#u64, true⟩,
+  ⟨3#usize, 255#u8, 300#u64, true⟩, ⟨3#usize, 255#u8, 300#u64, true⟩,
+  ⟨5#usize, 3#u8, 20600#u64, false⟩, ⟨5#usize, 255#u8, 300#u64, true⟩,
+  ⟨5#usize, 255#u8, 300#u64, true⟩, ⟨5#usize, 255#u8, 300#u64, true⟩,
+  ⟨5#usize, 255#u8, 300#u64, true⟩, ⟨5#usize, 255#u8, 300#u64, true⟩,
+  ⟨5#usize, 255#u8, 300#u64, true⟩, ⟨6#usize, 3#u8, 13100#u64, false⟩]
 
 def sitesQ : alloc.vec.Vec Site := mkv sitesL (by decide)
 
@@ -118,7 +128,7 @@ theorem witness_analysis : ∃ ds vs tss quiet,
     obtain ⟨ds, vs, tss, quiet⟩ := r
     exact ⟨ds, vs, tss, quiet, rsk_analyzer.analyse_all_eq hr, hv⟩
 
-/-- The verdict of Task 0: a response bound of 249,220 ticks, its
+/-- The verdict of Task 0: a response bound of 249,820 ticks, its
 deadline. -/
 theorem verdict0 {vs : alloc.vec.Vec Verdict}
     (h : vs.val.map (fun v => (v.r.val, v.schedulable)) = boundsQ) :
@@ -164,7 +174,7 @@ theorem ceil_config {g} (hg : CONFIG = ok g) (r : Nat) :
 
 theorem hlenQ : tasksQ.val.length = (7#usize : Usize).val := by decide
 theorem hsokQ : ∀ s ∈ sitesQ.val, s.task.val < tasksQ.val.length := by
-  simp [sitesQ, sitesL, tasksQ, mkv, opQ, List.replicate]
+  simp [sitesQ, sitesL, tasksQ, mkv]
 theorem hwlQ : windowsQ.val.length = tasksQ.val.length := by decide
 theorem hbudQ : ∀ t ∈ tasksQ.val, 0 < t.budget.val := by simp [tasksQ, mkv]
 theorem hDTQ : ∀ w ∈ windowsQ.val, w.deadline.val ≤ w.period.val := by simp [windowsQ, mkv]

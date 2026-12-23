@@ -182,6 +182,20 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
                 }
             }
         }
+        // The audit of 2026-12-20 (a low item of the Generator): two Tasks
+        // of a Partition whose names give one Context type (`rsk_ctx`: the
+        // name with its underscores dropped and the letter after each
+        // upper-cased, `emit::ctx_name`) were accepted and failed as a
+        // duplicate definition in the generated code.
+        let mut contexts: BTreeMap<String, &str> = BTreeMap::new();
+        for t in &p.tasks {
+            let ctx = crate::emit::ctx_name(&t.name);
+            if let Some(first) = contexts.insert(ctx.clone(), t.name.as_str()) {
+                if first != t.name {
+                    d.push(Diagnostic::new("R21.3", ItemRef::Task(p.name.clone(), t.name.clone()), format!("Tasks `{first}` and `{}` of Partition `{}` have one Context type in the generated code (`{ctx}`: the name without its underscores, the letter after each upper-cased); rename one", t.name, p.name)));
+                }
+            }
+        }
         if p.stack % 8 != 0 {
             d.push(Diagnostic::new("R15.7", ItemRef::PartitionField(p.name.clone(), "stack".into()), "the stack size must be a multiple of 8 bytes (HW-06: 8-byte stack alignment)"));
         }
@@ -201,7 +215,7 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
         }
         if p.overrun == Response::RecordAndContinue && p.level.code() != highest_level {
             d.push(Diagnostic::new(
-                "R18.6",
+                "R18.5",
                 ItemRef::PartitionField(p.name.clone(), "overrun".into()),
                 "RECORD_AND_CONTINUE is permitted only for Partitions at the highest Criticality_Level of the Application (R18.5)",
             ));
@@ -568,6 +582,25 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
         if e.roles.len() < 2 || e.roles.len() > MAX_ROLES {
             d.push(Diagnostic::new("R38.1", eref(), format!("Endpoint `{}` declares {} roles; two to {MAX_ROLES} roles, each bound to a Task (task 21.7)", e.name, e.roles.len())));
         }
+        // The audit of 2026-12-20 (a low item of the Generator): the names
+        // a role's generated module derives. Two roles that differ only in
+        // case are one `PEER_NAME` constant there, and the role's type (the
+        // name with its first letter upper-cased, `roles::type_name`) is
+        // declared beside the module's own types.
+        let mut upper_roles: BTreeMap<String, &str> = BTreeMap::new();
+        for r in &e.roles {
+            if let Some(first) = upper_roles.insert(r.role.to_uppercase(), r.role.as_str()) {
+                if first != r.role {
+                    d.push(Diagnostic::new("R21.3", eref(), format!("roles `{first}` and `{}` of Endpoint `{}` differ only in case; a role's generated module has one constant `PEER_{}` per role", r.role, e.name, r.role.to_uppercase())));
+                }
+            }
+            if e.protocol.is_some() {
+                let ty = crate::roles::type_name(&r.role);
+                if role_type_taken(&ty) {
+                    d.push(Diagnostic::new("R21.3", eref(), format!("role `{}` of Endpoint `{}` would have the type `{ty}` in its generated module, which is a name of the module's own (State, Arrival, Tag, Raw, NotSent, NotReceived, PhantomData, S<n>, RecvS<n>); rename the role", r.role, e.name)));
+                }
+            }
+        }
         let mut role_names = BTreeSet::new();
         let mut bound_tasks = BTreeSet::new();
         for r in &e.roles {
@@ -607,7 +640,20 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
                     Some(p) => {
                         let roles: Vec<&str> = e.roles.iter().map(|r| r.role.as_str()).collect();
                         match rsk_protocol::check_protocol(&p.text, &roles, e.capacity) {
-                            Ok(_) => {}
+                            Ok(checked) => {
+                                // The audit of 2026-12-20: two labels that
+                                // differ only in case are one `LABEL_NAME`
+                                // constant and one `send_name` function of
+                                // a role's generated module.
+                                let mut upper_labels: BTreeMap<String, &str> = BTreeMap::new();
+                                for l in &checked.labels {
+                                    if let Some(first) = upper_labels.insert(l.to_uppercase(), l.as_str()) {
+                                        if first != l {
+                                            d.push(Diagnostic::new("R21.3", eref(), format!("labels `{first}` and `{l}` of Protocol `{pname}` (Endpoint `{}`) differ only in case; a role's generated module has one constant `LABEL_{}` and one function `send_{}` per label", e.name, l.to_uppercase(), l.to_lowercase())));
+                                        }
+                                    }
+                                }
+                            }
                             Err(err) => d.push(Diagnostic::new(
                                 if err.rule == "R41.1" { "R41.1" } else { "R22.7" },
                                 eref(),
@@ -924,6 +970,56 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
             d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}`: the deadline must be at least one tick after conversion, and within the tick counter's range", c.name)));
         }
     }
+    // The audit of 2026-12-20 (a low item of the Generator): the names a
+    // Partition's generated code joins from an Endpoint and a role, and a
+    // Task's gate fields. `rsk_roles` has one module `<endpoint>_<role>` per
+    // role of a Protocol-governed Endpoint that a Task of the Partition
+    // plays, and `rsk_validate` one type of that name per role of a plain
+    // Endpoint with a validation function: `a` + `b_c` and `a_b` + `c` were
+    // one name. A Task's Context has one field `<endpoint>_gate` per
+    // Endpoint gating one of its roles, beside its other fields.
+    for p in &decl.partitions {
+        let mut modules: BTreeMap<String, (&str, &str)> = BTreeMap::new();
+        let mut validators: BTreeMap<String, (&str, &str)> = BTreeMap::new();
+        for e in &decl.endpoints {
+            let mut own = BTreeSet::new();
+            for r in e.roles.iter().filter(|r| r.partition == p.name) {
+                // A role declared twice has its own rule (R38.1).
+                if !own.insert(r.role.as_str()) {
+                    continue;
+                }
+                let (set, what) = if e.protocol.is_some() {
+                    (&mut modules, "module of `rsk_roles`")
+                } else if r.validate.iter().any(|(l, _)| l.is_none()) {
+                    (&mut validators, "type of `rsk_validate`")
+                } else {
+                    continue;
+                };
+                let join = format!("{}_{}", e.name, r.role);
+                if let Some((first_e, first_r)) = set.insert(join.clone(), (e.name.as_str(), r.role.as_str())) {
+                    if first_e != e.name {
+                        d.push(Diagnostic::new("R21.3", ItemRef::Endpoint(e.name.clone()), format!("role `{}` of Endpoint `{}` and role `{first_r}` of Endpoint `{first_e}` have one {what} in the generated code of Partition `{}` (`{join}`: the Endpoint's name and the role's, joined); rename one", r.role, e.name, p.name)));
+                    }
+                }
+            }
+        }
+        for t in &p.tasks {
+            let mine = |e: &&crate::decl::EndpointDecl| e.roles.iter().any(|r| r.partition == p.name && r.task == t.name);
+            let mut gates: BTreeSet<&str> = BTreeSet::new();
+            for e in decl.endpoints.iter().filter(|e| e.protocol.is_some()).filter(mine) {
+                for r in e.roles.iter().filter(|r| r.partition == p.name && r.task == t.name) {
+                    gates.extend(r.after.iter().map(|g| g.as_str()));
+                }
+            }
+            for g in gates {
+                let field = format!("{g}_gate");
+                let taken = t.resources.iter().any(|x| x == &field) || t.raises.iter().any(|x| x == &field) || t.state.iter().any(|s| s.name == field) || decl.endpoints.iter().filter(mine).any(|e| e.name == field);
+                if taken {
+                    d.push(Diagnostic::new("R21.3", ItemRef::Task(p.name.clone(), t.name.clone()), format!("Task `{}` has a Resource, Release_Signal, state or Endpoint named `{field}`, the name of the Context field of the gate of Endpoint `{g}` (`after = {g}`); the Context has one field per item", t.name)));
+                }
+            }
+        }
+    }
     // Protocols (task 21.1): unique names; one bound to no Endpoint is a
     // declaration error, like a Resource with no accessor (R22.5).
     let mut protocol_names = BTreeSet::new();
@@ -994,4 +1090,13 @@ fn received_messages(checked: &rsk_protocol::Checked, ri: usize, roles: &[&str],
             }
         }
     }
+}
+
+/// Whether `ty`, the type a role's generated module would declare for the
+/// role (`roles::type_name`), is a name the module declares or imports
+/// itself (`roles::module`): its fixed types, and the state markers `S<n>`
+/// and the receive results `RecvS<n>` of any number.
+fn role_type_taken(ty: &str) -> bool {
+    let numbered = |prefix: &str| ty.strip_prefix(prefix).map_or(false, |n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    matches!(ty, "State" | "Arrival" | "Tag" | "Raw" | "NotSent" | "NotReceived" | "PhantomData") || numbered("S") || numbered("RecvS")
 }

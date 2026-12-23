@@ -7220,11 +7220,37 @@ expect = ["drivers.rs", "postcondition not satisfied"]
 
 [[mutation]]
 id = "driver-stacking-discard-cfsr-whole"
-kills = "drivers::stacking_fault_discard (CFSR written with its MemManage byte alone)"
+kills = "drivers::stacking_fault_discard (CFSR written with its MemManage byte alone: the bits of that byte cleared and no other)"
 file = "crates/rsk-kernel/src/arch/cm4/drivers.rs"
 find = "        r.write(addr::CFSR, cfsr & 0xFF);"
 replace = "        r.write(addr::CFSR, cfsr);"
 expect = ["drivers.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "driver-cfsr-write-keeps-the-value"
+kills = "write_step, drivers::stacking_fault_discard (CFSR clears the bits written: with a register that keeps the value, the discard would leave the MemManage byte alone)"
+file = "crates/rsk-kernel/src/arch/cm4/drivers.rs"
+find = "        RegState { mem: s.mem.insert(a, s.mem[a] & !v), ..s }"
+replace = "        RegState { mem: s.mem.insert(a, v), ..s }"
+expect = ["drivers.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "lean-cfsr-write-keeps-the-value"
+kills = "w_cfsr (a write to CFSR clears the bits written and keeps the others)"
+file = "proofs/aeneas/lean/Hw/Model.lean"
+find = "  else if a.val = CFSRA then { s with mem := Function.update s.mem a.val (s.mem a.val &&& ~~~v) }"
+replace = "  else if a.val = CFSRA then { s with mem := Function.update s.mem a.val v }"
+expect = ["Hw/Shcsr.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stacking-discard-keeps-the-byte-alone"
+kills = "stacking_fault_discard_spec (CFSR loses the set bits of its MemManage byte and keeps the BusFault and UsageFault status)"
+file = "proofs/aeneas/lean/Hw/Shcsr.lean"
+find = "          3758157096 (s.mem 3758157096 &&& ~~~(s.mem 3758157096 &&& 255#u32))) }"
+replace = "          3758157096 (s.mem 3758157096 &&& 255#u32)) }"
+expect = ["Hw/Shcsr.lean"]
+prover = "lean"
 
 [[mutation]]
 id = "lean-sysok-enables-drop-usagefault"

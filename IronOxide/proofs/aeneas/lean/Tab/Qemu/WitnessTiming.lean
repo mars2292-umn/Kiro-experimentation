@@ -21,7 +21,7 @@ left, to one system and one execution.
   every state of the hardware and of the Kernel's static.
 - The analysis is the compiled Analyzer's answer for that system
   (`witness_analysis`): Task 0 is schedulable with a response bound of
-  249,220 ticks.
+  249,820 ticks.
 - `Met`: what each theorem concludes, at each of the four states where the
   Job is pending or in progress (after the Release, the dispatch, the lock
   and the unlock): there is a state of the run with that Kernel state in
@@ -135,7 +135,7 @@ variable {tb : TbJ} {k : KW} {hwr : HWJ} {b0 : BW} {hw0 : HWJ}
 
 /-- What the theorems conclude of Task 0 at a state: some state of the run
 with that Kernel state, and in the invariant of its phase, has work of
-Task 0 left, less than 249,220 ticks after its Release. -/
+Task 0 left, less than 249,820 ticks after its Release. -/
 def Met (I : KSt 7#usize 3#usize 3#usize 6#usize 23#usize 32#usize → Prop) (kk : KW) : Prop :=
   ∃ x : KSt 7#usize 3#usize 3#usize 6#usize 23#usize 32#usize, x.k = kk ∧ I x ∧
     0 < x.pend 0 + x.run 0 ∧ ∃ a, x.jl 0 = some a ∧ x.now < a + 249820

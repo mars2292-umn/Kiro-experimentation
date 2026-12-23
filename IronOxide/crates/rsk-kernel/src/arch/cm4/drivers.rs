@@ -94,6 +94,13 @@ pub open spec fn write_step(s: RegState, a: u32, v: u32) -> RegState {
         RegState { inten: s.inten | v, ..s }
     } else if a == addr::NRF_TIMER0 + timer0::INTENCLR {
         RegState { inten: s.inten & !v, ..s }
+    } else if a == addr::CFSR {
+        // Audit of 2026-12-20 (low): the Configurable Fault Status
+        // Register is write-one-to-clear (Armv7-M B3.2.15). It was a
+        // plain register here, so `stacking_fault_discard` was stated to
+        // leave the MemManage byte alone in it, the opposite of the
+        // hardware's answer to that write.
+        RegState { mem: s.mem.insert(a, s.mem[a] & !v), ..s }
     } else {
         RegState { mem: s.mem.insert(a, v), ..s }
     }
@@ -451,14 +458,16 @@ pub fn svc_clear_pending<R: Regs>(r: &mut R)
 /// Discards the stacking fault of an exception entry the entered handler
 /// has already answered (CFSR.MSTKERR, bit 4): the pending MemManage
 /// (SHCSR bit 13) and the MemManage status byte are cleared, in that
-/// order; nothing is written when the bit is clear. The use is
+/// order (the byte is written back and CFSR clears the bits written,
+/// `write_step`; the BusFault and UsageFault status are kept); nothing is
+/// written when the bit is clear. The use is
 /// `unsafe_module::hw::stacking_fault_discard`'s (audit finding 9,
 /// 2026-11-13). A register driver since 2026-12-02, as `svc_clear_pending`.
 #[inline(always)]
 pub fn stacking_fault_discard<R: Regs>(r: &mut R)
     ensures final(r).st() == (if old(r).st().mem[addr::CFSR] & (1u32 << 4) != 0 {
             with_mem(with_mem(old(r).st(), addr::SHCSR, old(r).st().mem[addr::SHCSR] & !(1u32 << 13)),
-                addr::CFSR, old(r).st().mem[addr::CFSR] & 0xFF)
+                addr::CFSR, old(r).st().mem[addr::CFSR] & !(old(r).st().mem[addr::CFSR] & 0xFF))
         } else {
             old(r).st()
         }),

@@ -120,6 +120,16 @@ pub struct Prepared {
     /// The Task list `terms::analyse_all` ran on, as it was given it: what
     /// `image_v::priorities_agree` compares with the binary.
     pub task_in: Vec<terms::TaskIn>,
+    /// The rest of what `terms::analyse_all` ran on (audit of 2026-12-20, a
+    /// low item of the Lean tree): the Critical_Section sites, each Task's
+    /// period and deadline, the Kernel_Timing_Parameters as charged, and
+    /// whether a Task uses the FPU. Nothing of the report reads them; the
+    /// test `tests/lean_copy.rs` compares them with the copies the Lean
+    /// tree evaluates the analysis on.
+    pub sites: Vec<terms::Site>,
+    pub windows: Vec<terms::Window>,
+    pub params: terms::Params,
+    pub any_fpu: bool,
     /// The results the report states: over-utilization (R29.9), each
     /// Task's response and verdict, each chain's bound and verdict (R41.4)
     /// and PASS or FAIL (R29.5), from `front_v::judge` (verified).
@@ -563,6 +573,10 @@ pub fn prepare(
     Ok(Prepared {
         tasks,
         task_in: task_in.clone(),
+        sites: resolved.sites.clone(),
+        windows: windows.clone(),
+        params,
+        any_fpu,
         judgement,
         verdicts,
         terms: own_terms,

@@ -1102,6 +1102,12 @@ pub fn link_x(g: &Generated, system_crate: &str) -> String {
     // R6.7: the Kernel's version symbols, which nothing reads at run time.
     let _ = writeln!(s, "    KEEP(*(.rsk.version));");
     let _ = writeln!(s, "    *librsk_kernel-*:*(.text .text.* .rodata .rodata.*)");
+    // The audit of 2026-12-20 (a low item of the Generator): the proof core,
+    // which the Kernel crate re-exports. Its generic code is instantiated in
+    // the crates above; a function of it that is not generic and not inlined
+    // is an object of its own archive, and without this line it fell through
+    // to `.text` in SHARED, where every Partition may fetch it.
+    let _ = writeln!(s, "    *librsk_logic-*:*(.text .text.* .rodata .rodata.*)");
     let _ = writeln!(s, "    *librsk_entry-*:*(.text .text.* .rodata .rodata.*)");
     let _ = writeln!(s, "    *lib{}-*:*(.text .text.* .rodata .rodata.*)", archive(system_crate));
     let _ = writeln!(s, "    . = ALIGN(4);");

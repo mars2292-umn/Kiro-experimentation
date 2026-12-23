@@ -31,9 +31,21 @@ namespace Hw
 open rsk_kernel rsk_kernel.arch.cm4 rsk_kernel.arch.cm4.drivers
 
 theorem a_cfsr : addr.CFSR.val = 3758157096 := by unfold addr.CFSR; rfl
+/-- A write to CFSR clears the bits written and keeps the others (write
+one to clear). -/
 theorem w_cfsr (s : RegFile) (v : U32) :
-    s.write addr.CFSR v = { s with mem := (Function.update s.mem 3758157096 v) } := by
-  rw [write_plain s _ v (by rw [a_cfsr]; omega), a_cfsr]
+    s.write addr.CFSR v =
+      { s with mem := (Function.update s.mem 3758157096 (s.mem 3758157096 &&& ~~~v)) } := by
+  unfold RegFile.write
+  have h1 : word addr.CFSR.val ISER = none := word_miss _ _ (by rw [a_cfsr]; unfold ISER; omega)
+  have h2 : word addr.CFSR.val ICER = none := word_miss _ _ (by rw [a_cfsr]; unfold ICER; omega)
+  have h3 : word addr.CFSR.val ISPR = none := word_miss _ _ (by rw [a_cfsr]; unfold ISPR; omega)
+  have h4 : word addr.CFSR.val ICPR = none := word_miss _ _ (by rw [a_cfsr]; unfold ICPR; omega)
+  have h5 : ¬ addr.CFSR.val = INTENSET := by rw [a_cfsr]; unfold INTENSET; omega
+  have h6 : ¬ addr.CFSR.val = INTENCLR := by rw [a_cfsr]; unfold INTENCLR; omega
+  have h7 : addr.CFSR.val = CFSRA := by rw [a_cfsr]; rfl
+  simp only [h1, h2, h3, h4, h5, h6, h7, if_false, if_true]
+  rfl
 
 theorem shl_1_15 : (1#u32 <<< 15#i32 : Result U32) = ok 32768#u32 := by
   rfl
@@ -63,13 +75,17 @@ theorem svc_clear_pending_spec (s : RegFile) :
     exact absurd hb h0
 
 /-- `stacking_fault_discard`: when CFSR.MSTKERR is set, SHCSR without bit
-13 and CFSR's MemManage byte alone; else nothing. -/
+13 and CFSR without the bits of its MemManage byte that were set (the
+driver writes that byte back, and the register clears the bits written:
+the BusFault and UsageFault status are kept); else nothing. Until the
+audit of 2026-12-20 the statement was that CFSR kept its MemManage byte
+alone, the plain register's reading of the same write. -/
 theorem stacking_fault_discard_spec (s : RegFile) :
     drivers.stacking_fault_discard model s = ok
       (if s.mem 3758157096 &&& 16#u32 != 0#u32
        then { s with mem := (Function.update
           (Function.update s.mem 3758157092 (s.mem 3758157092 &&& ~~~8192#u32))
-          3758157096 (s.mem 3758157096 &&& 255#u32)) }
+          3758157096 (s.mem 3758157096 &&& ~~~(s.mem 3758157096 &&& 255#u32))) }
        else s) := by
   unfold drivers.stacking_fault_discard
   by_cases hb : (s.mem 3758157096 &&& 16#u32 != 0#u32) = true

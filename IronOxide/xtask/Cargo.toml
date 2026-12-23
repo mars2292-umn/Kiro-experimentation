@@ -13,11 +13,13 @@ rsk-hil = { path = "../crates/rsk-hil" }
 rsk-gen = { workspace = true, features = ["syntax"] }
 rsk-model = { path = "../crates/rsk-model" }
 rsk-link = { path = "../crates/rsk-link" }
+# The tables the Config_Checker expects of a Task_Model, compared with the
+# copy the Lean tree holds (checks/lean_tables.rs); and, in one test, read
+# against the Generator's (tests/generator_to_checker.rs). Neither of the
+# two tools depends on the other.
+rsk-confcheck = { path = "../crates/rsk-confcheck" }
 proc-macro2.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
-# The Generator's tables read by the Config_Checker in one test
-# (tests/generator_to_checker.rs); neither tool depends on the other.
-rsk-confcheck = { path = "../crates/rsk-confcheck" }
