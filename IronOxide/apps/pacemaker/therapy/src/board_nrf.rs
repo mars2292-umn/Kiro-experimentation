@@ -21,14 +21,19 @@ use pm_hw::{HwFault, Reg};
 #[allow(unused_imports)]
 use rsk::creusot_std::model::View;
 
-const GPIOTE: u32 = 0x4000_6000;
+// GPIOTE, TIMER3 and the offsets marked public are also the system
+// crate's, for the safe state's sequence (`pm_hw::make_safe`; audit of
+// 2026-12-22, finding H2).
+pub const GPIOTE: u32 = 0x4000_6000;
 const TIMER1: u32 = 0x4000_9000;
 const TIMER2: u32 = 0x4000_A000;
-const TIMER3: u32 = 0x4001_A000;
+pub const TIMER3: u32 = 0x4001_A000;
 const P0: u32 = 0x5000_0000;
 const P1: u32 = 0x5000_0300;
 
 const T_START: u32 = 0x000;
+/// TASKS_STOP (nRF52840 PS 6.30): written 1, the timer stops counting.
+pub const T_STOP: u32 = 0x004;
 const T_CAPTURE: u32 = 0x040;
 const T_EVENT: u32 = 0x140;
 const T_INTENSET: u32 = 0x304;
@@ -36,8 +41,10 @@ const T_MODE: u32 = 0x504;
 const T_BITMODE: u32 = 0x508;
 const T_PRESCALER: u32 = 0x510;
 const T_CC: u32 = 0x540;
-const G_SET: u32 = 0x030;
-const G_CLR: u32 = 0x060;
+/// TASKS_SET[0] and TASKS_CLR[0] of GPIOTE (nRF52840 PS 6.9), a word a
+/// channel; eight channels.
+pub const G_SET: u32 = 0x030;
+pub const G_CLR: u32 = 0x060;
 const G_CONFIG: u32 = 0x510;
 const P_OUTCLR: u32 = 0x50C;
 const P_IN: u32 = 0x510;
@@ -112,7 +119,7 @@ const fn counter(c: Chamber) -> u32 {
 
 /// The Chamber's two GPIOTE channels: the pace pin's and its copy's.
 #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(result.0@ <= 3 && result.1@ <= 5))]
-const fn pace_channels(c: Chamber) -> (u32, u32) {
+pub const fn pace_channels(c: Chamber) -> (u32, u32) {
     match c {
         Chamber::A => (2, 4),
         Chamber::V => (3, 5),

@@ -59,6 +59,42 @@ pub const SENSE_ROUNDS: usize = 3;
 /// a register access does that, and it reaches the compare at once.
 pub const STORM_SKIP: u32 = 16;
 
+/// How long the safe state waits for a pulse that has begun to end by its
+/// own end compare, in µs: above the widest pulse (1.9 ms, Table 19-1)
+/// behind the lead of a forced one ([`LEAD`]).
+pub const PULSE_END: u32 = 4_000;
+
+/// The pace outputs as the safe state reaches them (audit of 2026-12-22,
+/// finding H2; PM23.5, PM28.4). No Job runs in the safe state, while the
+/// therapy timer, its compares and the channels from them to the pins go
+/// on: a start compare left behind the counter comes round after 53.7
+/// minutes and sets its pin, and nothing clears it but an end compare that
+/// may be a long way off. So the Application's safe state begins with
+/// [`make_safe`], which needs these four steps of the board.
+pub trait Outputs {
+    /// No start compare reaches a pace pin any more: the channels from the
+    /// start compares to the pins' set tasks are disabled.
+    fn starts_off(&mut self);
+    /// At least `micros` µs pass.
+    fn wait(&mut self, micros: u32);
+    /// Every pace pin, and its copy, low by software.
+    fn pins_low(&mut self);
+    /// Every channel disabled and the therapy timer stopped.
+    fn timer_off(&mut self);
+}
+
+/// The pace outputs made safe: no pulse begins from the first step on; a
+/// pulse that had begun ends at its own end compare, whole, during the
+/// wait; then both pins are low whatever has happened (an end compare that
+/// was not in force), and nothing of the timer reaches them again.
+#[inline(always)]
+pub fn make_safe<O: Outputs>(o: &mut O) {
+    o.starts_off();
+    o.wait(PULSE_END);
+    o.pins_low();
+    o.timer_off();
+}
+
 /// A register by its role. The Board maps each to a register address.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
@@ -198,7 +234,12 @@ pub trait Hw {
     fn to_come(self, i: creusot_std::prelude::Int) -> bool;
 
     /// Init: pins, channels, timers started, the clock offset measured.
-    #[cfg_attr(creusot, creusot_std::macros::ensures((^self).to_come(0) == (*self).to_come(0) && (^self).to_come(1) == (*self).to_come(1)))]
+    /// Nothing of an incarnation before is kept: each start compare is put
+    /// behind the counter, each pin low and each event flag clear, so no
+    /// report of either Chamber is to come when the call returns (audit of
+    /// 2026-12-22, finding H1; until then the contract said the reports to
+    /// come were kept, which the hardware did not do).
+    #[cfg_attr(creusot, creusot_std::macros::ensures(!(^self).to_come(0) && !(^self).to_come(1)))]
     fn configure(&mut self) -> Result<(), HwFault>;
     /// The present, in therapy microseconds.
     #[cfg_attr(creusot, creusot_std::macros::ensures((^self).to_come(0) == (*self).to_come(0) && (^self).to_come(1) == (*self).to_come(1)))]
@@ -414,13 +455,11 @@ impl<B: Board> Hw for Driver<B> {
         ]
     }
 
-    #[cfg_attr(creusot, creusot_std::macros::ensures(flags_kept((*self).state, (^self).state)))]
+    #[cfg_attr(creusot, creusot_std::macros::ensures(!report_to_come((^self).state, 0) && !report_to_come((^self).state, 1)))]
     #[inline(always)]
     fn configure(&mut self) -> Result<(), HwFault> {
         let configured = self.board.configure();
         let _ = self.present();
-        #[cfg(creusot)]
-        let was = creusot_std::macros::snapshot!(self.state);
         // The Partition may be starting again with the timer as the
         // incarnation before left it (PM23.2, PM28.4): a Pace armed, a
         // pulse high, or a pulse ended whose report its `pace` Job never
@@ -429,10 +468,13 @@ impl<B: Board> Hw for Driver<B> {
         // that no Pace of that incarnation fires or is reported in this one
         // (reported, it would carry this incarnation's zeroed instant, and
         // the step would pace again at once: found on the rig, task 17.1).
+        // The driver's own flags go with them (audit of 2026-12-22, finding
+        // H1): a flag left set would stand for a report that the cleared
+        // hardware never makes, and its Chamber would wait for it for good.
         let mut k = 0;
         #[cfg_attr(creusot, creusot_std::macros::variant(2 - k@))]
         #[cfg_attr(creusot, creusot_std::macros::invariant(k@ <= 2))]
-        #[cfg_attr(creusot, creusot_std::macros::invariant(flags_kept(*was, self.state)))]
+        #[cfg_attr(creusot, creusot_std::macros::invariant(forall<j: creusot_std::prelude::Int> 0 <= j && j < k@ ==> !report_to_come(self.state, j)))]
         while k < 2 {
             let c = if k == 0 { Chamber::A } else { Chamber::V };
             let far = self.present().minus(FAR);
@@ -440,6 +482,9 @@ impl<B: Board> Hw for Driver<B> {
             self.board.write(Reg::PaceClear(c), 1);
             self.board.write(Reg::StartEvent(c), 0);
             self.board.write(Reg::EndEvent(c), 0);
+            self.state.armed[k] = false;
+            self.state.forced[k] = false;
+            self.state.owed[k] = 0;
             k += 1;
         }
         configured

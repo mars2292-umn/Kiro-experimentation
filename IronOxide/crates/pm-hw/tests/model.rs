@@ -497,6 +497,41 @@ fn a_restart_leaves_nothing_of_the_incarnation_before() {
     }
 }
 
+/// `configure` with the driver's own flags set (audit of 2026-12-22,
+/// finding H1): a Job of `pace` that ran on the zeroed state before
+/// `control`'s first Job left a Pace armed and its flag set; `configure`
+/// then cleared the timer and kept the flag, which stood for a report the
+/// hardware would never make, and the Chamber was not armed again. The
+/// flags now go with the hardware: nothing is to come after `configure`,
+/// whatever the state held, and the next arming is delivered and reported.
+#[test]
+fn configure_leaves_no_report_to_come() {
+    for (case, wait) in [("armed, not yet fired", 500u64), ("the pulse high", 1_100), ("the pulse ended, not reported", 1_500)] {
+        let mut d = driver(13, QUIET);
+        d.board.advance(100);
+        let v = present(&d).plus(1_000);
+        assert!(matches!(d.arm(Chamber::V, v, 400), Armed::Ok { .. }));
+        assert_eq!(d.live(), [false, true]);
+        d.board.advance(wait);
+        // The state is kept, flags and all, and marked further.
+        d.state.forced[0] = true;
+        d.state.owed[0] = 1;
+        d.configure().unwrap();
+        assert_eq!(d.live(), [false, false], "{case}: a report is still to come");
+        assert_eq!((d.state.armed, d.state.forced, d.state.owed), ([false; 2], [false; 2], [0; 2]), "{case}");
+        assert!(!d.board.pin[0] && !d.board.pin[1], "{case}");
+        assert_eq!((d.fired().fired, d.owed().fired), ([false, false], [false, false]), "{case}");
+        // Both Chambers arm and report as on a first start.
+        let start = present(&d).plus(10_000);
+        assert_eq!(d.arm(Chamber::A, start, 400), Armed::Ok { at: start, moved: false }, "{case}");
+        assert_eq!(d.arm(Chamber::V, start.plus(1_000), 400), Armed::Ok { at: start.plus(1_000), moved: false }, "{case}");
+        d.board.advance(12_000);
+        let f = d.fired();
+        assert_eq!((f.fired, f.at), ([true, true], [start, start.plus(1_000)]), "{case}");
+        assert_eq!(d.live(), [false, false], "{case}");
+    }
+}
+
 /// A withdrawn Pace's end compare still comes past: it raises the timer's
 /// interrupt and nothing is reported. A disarmed start comes round after
 /// 2^32 - 2^30 µs unless the Chamber is refreshed.

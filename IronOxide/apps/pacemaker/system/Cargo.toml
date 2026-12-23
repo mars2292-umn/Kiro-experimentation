@@ -56,3 +56,5 @@ pacemaker-therapy = { path = "../therapy" }
 pacemaker-comms = { path = "../comms", optional = true }
 pacemaker-diag = { path = "../diag", optional = true }
 pm-core.workspace = true
+# The safe state's sequence for the pace outputs (`pm_hw::make_safe`).
+pm-hw.workspace = true

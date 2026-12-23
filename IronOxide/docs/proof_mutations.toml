@@ -3586,10 +3586,10 @@ prover = "creusot"
 
 [[mutation]]
 id = "pm-therapy-pace-accounted-below-the-trip-level"
-kills = "`on_pace`'s contract (below the trip level a Job changes nothing): with the check left out, a pulse that ended after the level fell is accounted and arms the next"
+kills = "`on_pace`'s contract (below the trip level a Job changes nothing): with the check left out, a pulse that ended after the level fell is accounted and arms the next. The find text moved with the code on 2026-12-23, when the test of `started` joined the line (same mutation: the trip level's test is dropped)"
 file = "apps/pacemaker/therapy/src/lib.rs"
-find = "        if self.link.tripped != 0 {\n            return;\n        }\n"
-replace = "        if false {\n            return;\n        }\n"
+find = "        if !self.started || self.link.tripped != 0 {\n            return;\n        }\n"
+replace = "        if !self.started {\n            return;\n        }\n"
 expect = ["proof failed", "vc_on_pace"]
 package = "pacemaker-therapy-nrf52840-proof"
 prover = "creusot"
@@ -10729,4 +10729,39 @@ find = "if at.is_before(due) && !at.plus(e).is_before(due) {"
 replace = "if at.is_before(due) {"
 expect = ["proof failed", "vc_switched"]
 package = "pm-core-proof"
+prover = "creusot"
+
+# 2026-12-23 (audit of 2026-12-22, finding H1: a restart of `therapy` with a
+# Pace due before `control`'s first Job gave one more pulse at once and then
+# no pacing). The three parts of the fix, each stated: a Job of `pace` before
+# the start changes nothing; `configure` leaves no report to come; `init`
+# begins from the Power-On Reset State.
+[[mutation]]
+id = "pm-therapy-pace-accounted-before-the-start"
+kills = "`on_pace`'s contract (a Job before `control`'s first one changes nothing): with the test of `started` left out, the report of a pulse the incarnation before armed is accounted on the zeroed state and the next Pace armed from instant 0"
+file = "apps/pacemaker/therapy/src/lib.rs"
+find = "        if !self.started || self.link.tripped != 0 {\n            return;\n        }\n"
+replace = "        if self.link.tripped != 0 {\n            return;\n        }\n"
+expect = ["proof failed", "vc_on_pace"]
+package = "pacemaker-therapy-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-hw-configure-keeps-a-flag"
+kills = "`configure`'s contract (no report of either Chamber is to come when it returns): with the driver's `armed` flag kept, as it was until 2026-12-23, a flag stands for a report the cleared timer never makes"
+file = "crates/pm-hw/src/lib.rs"
+find = "            self.state.armed[k] = false;\n            self.state.forced[k] = false;\n            self.state.owed[k] = 0;\n"
+replace = "            self.state.forced[k] = false;\n            self.state.owed[k] = 0;\n"
+expect = ["proof failed", "vc_configure"]
+package = "pm-hw-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-therapy-init-keeps-the-state"
+kills = "`init`'s contract (`reports_inv` after `control`'s first Job whatever the Resource held): `configure` leaves no report to come, so a state kept with a Chamber unconfirmed would wait for one for good; without the Power-On Reset State written first, the contract is not proven"
+file = "apps/pacemaker/therapy/src/lib.rs"
+find = "        *state = State::POWER_ON_RESET;\n        let mut hw = Driver::resume(board::Board { words: board }, *driver);\n"
+replace = "        let mut hw = Driver::resume(board::Board { words: board }, *driver);\n"
+expect = ["proof failed", "vc_init"]
+package = "pacemaker-therapy-proof"
 prover = "creusot"

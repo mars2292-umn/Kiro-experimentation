@@ -2,10 +2,18 @@
 //! from the App_Declaration (`pacemaker_decl`, `rsk::app!`) through the
 //! `rsk_system!` manifest; this crate adds the safe state.
 //!
-//! On the board the safe state idles with the watchdog fed: the Kernel has
-//! stopped every Task, and the pace pins are low because nothing arms a
-//! compare any more and a pulse in progress ends at its own end compare
-//! (PM23.5, PM27.4; shown on the rig in stage E3).
+//! On the board the safe state first makes the pace outputs safe and then
+//! idles with the watchdog fed (PM23.5, PM27.4, PM28.4). The Kernel has
+//! stopped every Task, but the therapy timer, its compares and the PPI
+//! channels from them to the pace pins are hardware and go on: until
+//! 2026-12-23 this crate did nothing about them, on the argument that
+//! nothing arms a compare any more, and a start compare left behind the
+//! counter set its pin when the counter came round to it, 53.7 minutes
+//! later, for minutes (audit of 2026-12-22, finding H2; the rig had
+//! watched the pins for 10.8 s). Now the channels from the start compares
+//! to the pins are disabled first, a pulse in progress ends at its own end
+//! compare, both pins are then driven low, and every channel and the timer
+//! are stopped (`pm_hw::make_safe`, `PaceOutputs` below).
 //!
 //! On QEMU the safe state at the end of the operating duration is the
 //! report of the run (task 7.3): the event ring against the sequence the
@@ -21,9 +29,84 @@ pacemaker_decl::rsk_system!();
 /// `trace-ram`): no Health_Monitor event is the Application's own.
 pub const TRACE_EXPECT: (u32, u8, u32) = (0, 0xFF, 0);
 
-/// The system safe state on the board (R14.4): quiet, watchdog fed, forever.
+/// The pace outputs as the safe state reaches them, at the Kernel's level
+/// (`pm_hw::Outputs`): the registers of the PPI, of GPIOTE and of TIMER3
+/// that `therapy`'s board layer and the declared channels use.
+#[cfg(feature = "nrf52840")]
+struct PaceOutputs;
+
+#[cfg(feature = "nrf52840")]
+mod outputs {
+    use super::hw;
+    use pacemaker_therapy::board::{pace_channels, GPIOTE, G_CLR, G_SET, TIMER3, T_STOP};
+    use pm_core::Chamber;
+
+    /// Whether a declared channel sets a GPIOTE pin: its task or its fork
+    /// is one of the eight TASKS_SET registers.
+    const fn sets_a_pin(channel: &[u32; 3]) -> bool {
+        (channel[1] >= GPIOTE + G_SET && channel[1] < GPIOTE + G_SET + 32) || (channel[2] >= GPIOTE + G_SET && channel[2] < GPIOTE + G_SET + 32)
+    }
+
+    /// The channels from a start compare to a pace pin and its copy:
+    /// channels 2 and 3 of the declaration (`pace_a_start`, `pace_v_start`;
+    /// a channel's number is its place in the table, `ppi::ppi_boot`).
+    pub const STARTS: u32 = (1 << 2) | (1 << 3);
+
+    // The declaration's six channels are the ones this sequence was written
+    // for: exactly channels 2 and 3 set a pin, and the pins they set are the
+    // pace pins and their copies.
+    const _: () = {
+        let t = &super::RSK_PPI;
+        assert!(t.len() == 6);
+        assert!(!sets_a_pin(&t[0]) && !sets_a_pin(&t[1]) && sets_a_pin(&t[2]) && sets_a_pin(&t[3]) && !sets_a_pin(&t[4]) && !sets_a_pin(&t[5]));
+        let (a, a_copy) = pace_channels(Chamber::A);
+        let (v, v_copy) = pace_channels(Chamber::V);
+        assert!(t[2][1] == GPIOTE + G_SET + 4 * a && t[2][2] == GPIOTE + G_SET + 4 * a_copy);
+        assert!(t[3][1] == GPIOTE + G_SET + 4 * v && t[3][2] == GPIOTE + G_SET + 4 * v_copy);
+    };
+
+    /// CPU cycles in a microsecond (64 on the nRF52840).
+    const CYCLES_PER_MICRO: u32 = (pacemaker_therapy::rsk_target::TICK_HZ / 1_000_000) as u32 * hw::CYCLES_PER_TICK;
+
+    /// The polls of the cycle counter the wait makes at most
+    /// (`hw::safe_state_wait`): enough for the wait to end by the counter
+    /// (a poll is three cycles or more, so 2^17 polls are above the 256,000
+    /// cycles of `pm_hw::PULSE_END`), and, where the counter does not
+    /// advance, a wait of 2^17 polls: no shorter than that, and 33 ms at
+    /// most (`hw::SAFE_STATE_POLL_CYCLES_MAX`), inside the watchdog's reload.
+    const WAIT_POLLS: u32 = 1 << 17;
+    const _: () = assert!(pm_hw::PULSE_END as u64 * (CYCLES_PER_MICRO as u64) <= 3 * WAIT_POLLS as u64);
+
+    impl pm_hw::Outputs for super::PaceOutputs {
+        fn starts_off(&mut self) {
+            hw::mmio_write(hw::addr::NRF_PPI_CHENCLR, STARTS);
+        }
+
+        fn wait(&mut self, micros: u32) {
+            hw::safe_state_wait::<WAIT_POLLS>(micros.saturating_mul(CYCLES_PER_MICRO));
+        }
+
+        fn pins_low(&mut self) {
+            let (a, a_copy) = pace_channels(Chamber::A);
+            let (v, v_copy) = pace_channels(Chamber::V);
+            hw::mmio_write(GPIOTE + G_CLR + 4 * a, 1);
+            hw::mmio_write(GPIOTE + G_CLR + 4 * a_copy, 1);
+            hw::mmio_write(GPIOTE + G_CLR + 4 * v, 1);
+            hw::mmio_write(GPIOTE + G_CLR + 4 * v_copy, 1);
+        }
+
+        fn timer_off(&mut self) {
+            hw::ppi_disable_all();
+            hw::mmio_write(TIMER3 + T_STOP, 1);
+        }
+    }
+}
+
+/// The system safe state on the board (R14.4): the pace outputs made safe
+/// (PM23.5, PM28.4), then quiet, watchdog fed, forever.
 #[cfg(feature = "nrf52840")]
 pub fn safe_state() -> ! {
+    pm_hw::make_safe(&mut PaceOutputs);
     loop {
         hw::safe_state_idle()
     }

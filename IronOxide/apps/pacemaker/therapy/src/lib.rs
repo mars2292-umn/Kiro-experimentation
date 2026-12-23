@@ -20,13 +20,21 @@ pacemaker_decl::rsk_partition_therapy!();
 pub mod board_nrf;
 #[cfg(feature = "nrf52840")]
 pub use board_nrf as board;
-#[cfg(not(feature = "nrf52840"))]
+#[cfg(all(not(feature = "nrf52840"), not(test)))]
 pub mod board_qemu;
-#[cfg(not(feature = "nrf52840"))]
+#[cfg(all(not(feature = "nrf52840"), not(test)))]
 pub use board_qemu as board;
+// This crate's unit tests run over a model of the nRF52840-DK's timer and
+// pins, which outlive a restart of the Partition (audit of 2026-12-22).
+#[cfg(all(not(feature = "nrf52840"), test))]
+pub mod board_model;
+#[cfg(all(not(feature = "nrf52840"), test))]
+pub use board_model as board;
 pub mod sets;
 #[cfg(test)]
 mod forced_tests;
+#[cfg(all(not(feature = "nrf52840"), test))]
+mod restart_tests;
 #[cfg(feature = "sweep")]
 mod sweep;
 
@@ -720,8 +728,8 @@ pub fn paces_ok<H: Hw>(st: State, hw: H, g0: bool, g1: bool) -> bool {
 }
 
 /// The state before `control`'s first Job: the Power-On Reset State, its
-/// own set in force and no change of State waiting. A Job of `pace` keeps
-/// it (a Paced report changes the State only where a change waits), and
+/// own set in force and no change of State waiting. A Job of `pace` or of
+/// a sense Task before that Job changes nothing (`on_pace`, `on_sense`), and
 /// `init` reads it: the set then in force, `Params::POWER_ON_RESET`, paces
 /// the ventricle, so `pair_inv` of it is `pair_inv` of any set.
 #[cfg(creusot)]
@@ -802,25 +810,37 @@ pub fn tripped_off(t: Timing) -> bool {
 impl Timing {
     /// `pace`: the Paces whose pulses have ended, the earlier first.
     ///
-    /// Contract: below the trip level the Job changes nothing.
+    /// Contract: below the trip level the Job changes nothing, and neither
+    /// does a Job before `control`'s first one.
     #[cfg_attr(creusot, rsk::creusot_std::macros::ensures((*self).link.tripped@ != 0 ==> ^self == *self))]
+    // The audit of 2026-12-22, finding H1.
+    #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(!(*self).started ==> ^self == *self))]
     #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(kept_p8(*self) ==> kept_p8(^self)))]
     // The audit's finding 44 (2026-12-04, night): every Job keeps `reports_inv`.
     #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(reports_inv(*self) ==> reports_inv(^self)))]
     // "Pacing goes on" (2026-12-11): every Job keeps `paces_inv`.
     #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(paces_inv(*self) ==> paces_inv(^self)))]
     fn on_pace(&mut self) {
-        // Below the trip level nothing is accounted: the state is the
-        // Power-On Reset State with nothing pending (`on_control`).
-        if self.link.tripped != 0 {
+        // Before `control`'s first Job nothing is read and nothing is
+        // accounted (audit of 2026-12-22, finding H1). The Partition has
+        // restarted and the timer still holds the Pace the incarnation
+        // before armed: its pulse is the hardware's, start and end, and
+        // its end releases this Task on the zeroed state. Until this date
+        // the Job took that report at the zeroed instant 0 and armed the
+        // next Pace in the past, a second pulse at once; `control`'s first
+        // Job then cleared the hardware and left the driver's flag for a
+        // report that never came, and nothing paced again. Now the report
+        // stays in the timer until `init`'s `configure` clears it.
+        //
+        // Below the trip level nothing is accounted either: the state is
+        // the Power-On Reset State with nothing pending (`on_control`).
+        if !self.started || self.link.tripped != 0 {
             return;
         }
         #[cfg(creusot)]
         let pre = rsk::creusot_std::macros::snapshot!(reports_inv(*self));
         #[cfg(creusot)]
         let going = rsk::creusot_std::macros::snapshot!(paces_inv(*self));
-        #[cfg(creusot)]
-        let fresh = rsk::creusot_std::macros::snapshot!(!self.started);
         let Timing { state, driver, board, ring, written, drained, marks, counts, .. } = self;
         let mut hw = Driver::resume(board::Board { words: board }, *driver);
         #[cfg(creusot)]
@@ -831,7 +851,7 @@ impl Timing {
         #[cfg(creusot)]
         rsk::creusot_std::macros::proof_assert!(*pre ==> reports_ok(*state, hw, fired.fired@[0], fired.fired@[1]));
         #[cfg(creusot)]
-        rsk::creusot_std::macros::proof_assert!(*going ==> paces_ok(*state, hw, fired.fired@[0], fired.fired@[1]) && (*fresh ==> before_start(*state)));
+        rsk::creusot_std::macros::proof_assert!(*going ==> paces_ok(*state, hw, fired.fired@[0], fired.fired@[1]));
         let ventricle_first = fired.fired[0] && fired.fired[1] && fired.at[1].is_before(fired.at[0]);
         // The two reports in their order, one after the other (a loop over
         // an array of the two until 2026-12-04; unrolled so that what is
@@ -843,14 +863,14 @@ impl Timing {
         #[cfg(creusot)]
         rsk::creusot_std::macros::proof_assert!(*pre ==> if ventricle_first { reports_ok(*state, hw, fired.fired@[0], false) } else { reports_ok(*state, hw, false, fired.fired@[1]) });
         #[cfg(creusot)]
-        rsk::creusot_std::macros::proof_assert!(*going ==> (if ventricle_first { paces_ok(*state, hw, fired.fired@[0], false) } else { paces_ok(*state, hw, false, fired.fired@[1]) }) && (*fresh ==> before_start(*state)));
+        rsk::creusot_std::macros::proof_assert!(*going ==> (if ventricle_first { paces_ok(*state, hw, fired.fired@[0], false) } else { paces_ok(*state, hw, false, fired.fired@[1]) }));
         if fired.fired[second.index()] {
             event(state, ring, written, drained, marks, counts, &mut hw, Event::Paced { chamber: second, at: fired.at[second.index()] });
         }
         #[cfg(creusot)]
         rsk::creusot_std::macros::proof_assert!(*pre ==> reports_ok(*state, hw, false, false));
         #[cfg(creusot)]
-        rsk::creusot_std::macros::proof_assert!(*going ==> paces_ok(*state, hw, false, false) && (*fresh ==> before_start(*state)));
+        rsk::creusot_std::macros::proof_assert!(*going ==> paces_ok(*state, hw, false, false));
         *driver = hw.state;
     }
 
@@ -891,6 +911,14 @@ impl Timing {
     /// `control`'s first Job: the board, one service of each sense line
     /// (which arms its counter for the first edge), and the build's
     /// parameter set, programmed as a set from the DCM would be.
+    ///
+    /// The therapy begins at the Power-On Reset State with nothing to come
+    /// from the hardware layer, whatever the Resource held (audit of
+    /// 2026-12-22, finding H1): the state is set to it here and `configure`
+    /// clears the timer and the driver's flags together. A Partition's
+    /// statics are zero at a start and no Job changes them before this one,
+    /// so the state written is the state found; the function no longer
+    /// depends on that.
     #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(kept_p8(*self) ==> kept_p8(^self)))]
     // The audit's finding 44 (2026-12-04, night): every Job keeps `reports_inv`.
     #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(reports_inv(*self) ==> reports_inv(^self)))]
@@ -905,11 +933,13 @@ impl Timing {
         #[cfg(creusot)]
         let going = rsk::creusot_std::macros::snapshot!(paces_inv(*self) && !self.started);
         let Timing { state, driver, board, hw_fault, started, .. } = self;
+        *state = State::POWER_ON_RESET;
         let mut hw = Driver::resume(board::Board { words: board }, *driver);
         #[cfg(creusot)]
         {
-            rsk::creusot_std::macros::proof_assert!(*going ==> before_start(*state) && pm_core::params_of(*state) == pm_core::Params::POWER_ON_RESET);
             rsk::creusot_std::macros::proof_assert!(pm_core::lemma_por(); pm_core::Params::POWER_ON_RESET.mode.paces == pm_core::Chambers::V);
+            rsk::creusot_std::macros::proof_assert!(before_start(*state) && pm_core::params_of(*state) == pm_core::Params::POWER_ON_RESET);
+            rsk::creusot_std::macros::proof_assert!(!state.chamber@[0].pending.armed && !state.chamber@[1].pending.armed && !state.chamber@[0].unconfirmed && !state.chamber@[1].unconfirmed);
             rsk::creusot_std::macros::proof_assert!(*going ==> pm_core::pair_inv(pm_core::Params::POWER_ON_RESET, *state));
             rsk::creusot_std::macros::proof_assert!(*going ==> (state.chamber@[0].pending.armed ==> state.chamber@[1].pending.armed));
             rsk::creusot_std::macros::proof_assert!(*going ==> paces_ok(*state, hw, false, false));
