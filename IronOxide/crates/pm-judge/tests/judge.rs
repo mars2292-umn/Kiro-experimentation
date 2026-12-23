@@ -224,6 +224,27 @@ fn a_dual_chamber_mode_is_refused_not_passed() {
     assert!(judge(&decode(&capture(1_000, &[])), &p, false).is_err());
 }
 
+/// Audit of 2026-12-20: the Mode alone does not decide what is judged. A
+/// set of VVI or AAI with hysteresis or Rate Smoothing has escape
+/// intervals that are not the LRL interval; it is refused, where it was
+/// judged against the LRL interval. The same Modes without them, and a
+/// Mode that does not use hysteresis with the word set, are judged.
+#[test]
+fn a_set_with_hysteresis_or_rate_smoothing_is_refused_not_judged_by_the_lrl() {
+    let e = decode(&capture(1_000, &[]));
+    for mode in [VVI, AAI] {
+        assert!(judge(&e, &params(mode, &[]), false).is_ok());
+        let h = params(mode, &[(word::HRL, 50)]);
+        assert!(judge(&e, &h, false).unwrap_err().contains("hysteresis"));
+        for w in [word::RATE_SMOOTHING_UP, word::RATE_SMOOTHING_DOWN] {
+            let s = params(mode, &[(w, 3)]);
+            assert!(judge(&e, &s, false).unwrap_err().contains("Rate Smoothing"));
+        }
+    }
+    // VOO does not use hysteresis (Table 19-3): the word changes nothing.
+    assert!(judge(&e, &params(VOO, &[(word::HRL, 50)]), false).is_ok());
+}
+
 /// The recorded capture: the Heart_Simulator playing `fixed` on board B,
 /// the PG silent (20 s at 1 MHz, 2026-11-22; `fixtures/heart_fixed.edges`).
 ///

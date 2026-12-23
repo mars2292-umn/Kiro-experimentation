@@ -16,6 +16,9 @@
 //! Stage E1: the single-chamber Modes (Off, AOO, VOO, AAI, VVI). A Mode
 //! that paces both Chambers, tracks or triggers is refused, not passed:
 //! its AV delays are measured and reported, and judged from stage E2.
+//! A set of those Modes whose escape interval is not the LRL interval
+//! throughout (hysteresis on in a Mode that uses it, or Rate Smoothing
+//! on) is refused too.
 #![forbid(unsafe_code)]
 
 use heart_sim_part::heart::Scenario;
@@ -250,6 +253,19 @@ struct Start {
 pub fn judge(d: &Decoded, p: &Params, tight_width: bool) -> Result<Report, String> {
     if !pm_core::delivered_in_e1(p.mode) {
         return Err(format!("the judge of stage E1 does not judge {:?}: a Mode that paces both Chambers, tracks, triggers or adapts its rate", p.mode));
+    }
+    // Audit of 2026-12-20 (low): the Mode alone does not make the escape
+    // interval the LRL interval. With hysteresis the interval after a
+    // Sense is the HRL interval (PM16.1), and with Rate Smoothing it
+    // follows the cycle before (PM16.3); until 2026-12-22 a set of AAI or
+    // VVI with either was judged against the LRL interval, so a PG that
+    // did as programmed failed and one that ignored the parameter passed.
+    // Such a set is refused, as a Mode of a later stage is.
+    if p.hrl != 0 && p.mode.uses_hysteresis() {
+        return Err(format!("the judge of stage E1 does not judge hysteresis: the set has a Hysteresis Rate Limit interval of {} µs in {:?}", p.hrl, p.mode));
+    }
+    if p.rate_smoothing_up != 0 || p.rate_smoothing_down != 0 {
+        return Err(format!("the judge of stage E1 does not judge Rate Smoothing: the set has {} % up and {} % down", p.rate_smoothing_up, p.rate_smoothing_down));
     }
     let escape = p.lrl as f64;
     let width_tolerance = if tight_width { WIDTH_TOLERANCE_TIGHT_US } else { WIDTH_TOLERANCE_US };

@@ -1431,7 +1431,10 @@ fn waiting(st: &State) -> bool {
 /// State is resolved, and the event is applied under the parameters now in
 /// force, which it returns. Nothing stays pending from the Mode before: the
 /// event starts the new Mode's cycle, and what the new Mode paces and the
-/// event did not arm is armed as a tick arms it.
+/// event did not arm is armed as a tick arms it. One case is not the
+/// tick's: a ventricular event that brings a Mode of the atrium alone
+/// leaves the atrial Pace one escape interval after the atrium's last
+/// event, where that is still to come (PM9.1, PM9.3).
 ///
 /// Contract: Property P4 as on `resolve`; Property P8 kept; and, of
 /// Property P2, a ventricular Pace is pending after it in a Mode that
@@ -1488,7 +1491,30 @@ fn switched(st: &mut State, chamber: Chamber, at: Micros, paced: bool, again: bo
     st.chamber[Chamber::V.index()].pending = Pending::NONE;
     st.atrial_since_ventricular = false;
     match chamber {
-        Chamber::V => ventricular_event(&np, st, at, paced, false, again),
+        Chamber::V => {
+            ventricular_event(&np, st, at, paced, false, again);
+            // PM9.1, PM9.3 (audit of 2026-12-20, low; 2026-12-22): the
+            // Mode before was timed by the ventricle and the one now in
+            // force is timed by the atrium alone (DDD to AAI). The event
+            // that starts its interval is the atrium's last, not this
+            // ventricular one: until this date the tick below made the
+            // atrial Pace pending one escape interval from now, and the
+            // atrial interval across the change was that and the AV delay
+            // just ended. Where the atrium's last event is less than one
+            // escape interval old, the Pace is one escape interval after
+            // it. Otherwise (no atrial event, or one that old: the Mode
+            // before did not pace the atrium) the tick's rule stands.
+            if !ventricular_based(&np) && np.mode.paces(Chamber::A) {
+                let a = st.chamber[Chamber::A.index()];
+                if a.seen && !a.pending.armed {
+                    let e = escape(&np, st, at);
+                    let due = a.last.plus(e);
+                    if at.is_before(due) && !at.plus(e).is_before(due) {
+                        st.chamber[Chamber::A.index()].pending = Pending::at(due);
+                    }
+                }
+            }
+        }
         Chamber::A => {
             let starts_av = (paced && np.mode.paces(Chamber::A)) || (!paced && np.mode.tracks());
             atrial_event(&np, st, at, paced, starts_av, again);

@@ -3208,8 +3208,8 @@ prover = "creusot"
 id = "pm-step-p1-pace-at-the-event-of-a-change"
 kills = "Property P1 across a change of State (2026-11-29: after the event that puts a change in force, the ventricular Pace pending is no earlier than the event plus the new set's URL interval): with the Pace put at the event itself the contract of switched fails"
 file = "crates/pm-core/src/step.rs"
-find = "        Chamber::V => ventricular_event(&np, st, at, paced, false, again),\n"
-replace = "        Chamber::V => {\n            ventricular_event(&np, st, at, paced, false, again);\n            if np.mode.paces(Chamber::V) {\n                st.chamber[Chamber::V.index()].pending = Pending::at(at);\n            }\n        }\n"
+find = "            ventricular_event(&np, st, at, paced, false, again);\n            // PM9.1, PM9.3 (audit"
+replace = "            ventricular_event(&np, st, at, paced, false, again);\n            if np.mode.paces(Chamber::V) {\n                st.chamber[Chamber::V.index()].pending = Pending::at(at);\n            }\n            // PM9.1, PM9.3 (audit"
 expect = ["proof failed", "vc_switched"]
 package = "pm-core-proof"
 prover = "creusot"
@@ -10715,3 +10715,18 @@ find = "                      let b8 ← thumb.both (a = 63581#u32) b7\n"
 replace = "                      let b8 ← thumb.both (a = 63581#u32) (i3 = 15#u32)\n"
 expect = ["Tools/LinkThumb"]
 prover = "lean"
+
+# 2026-12-22 (audit of 2026-12-20, low: a change from a Mode timed by the
+# ventricle to a Mode of the atrium alone): the atrial Pace made pending
+# from the atrium's last event stays within Property P2's bound of the
+# change, by the test that it is no later than one escape interval from
+# the event that brought the change.
+[[mutation]]
+id = "pm-step-switch-atrial-pace-unbounded"
+kills = "Property P2 of a change of State (p2_fresh on switched): the atrial Pace a ventricular event leaves pending in a Mode of the atrium alone is no later than the event plus the longest escape interval; made pending one interval after the atrium's last event with no test against the event's instant, it is rejected"
+file = "crates/pm-core/src/step.rs"
+find = "if at.is_before(due) && !at.plus(e).is_before(due) {"
+replace = "if at.is_before(due) {"
+expect = ["proof failed", "vc_switched"]
+package = "pm-core-proof"
+prover = "creusot"

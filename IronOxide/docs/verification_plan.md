@@ -4043,3 +4043,12 @@ The audit of 2026-12-20 (`docs/audit_2026-12-20.md`, H6 and H5).
 ### The Profile_Lint follows `include!` and `#[path]` (2026-12-21)
 
 The audit of 2026-12-20, H9, its second half. The lint read the `.rs` files under the directories it is given, so code a crate brings in from elsewhere was not linted. It now scans each file's tokens (`follow.rs`; inside macro bodies too) and lints, in the naming file's scope, every file brought in by `include!("..")` or `#[path = ".."] mod m;`, the modules such a file declares, and what those bring in in turn. A use it cannot resolve is a finding (R3.2). Declarations under a `cfg` no Flight_Build satisfies are not followed. Three tests; the repository has no such use and the lint's result on it is unchanged (97 files, no violation). No mutant was registered: the lint is not proven code.
+
+
+### The pacemaker's low items of the audit (2026-12-22)
+
+The audit of 2026-12-20, its three low items of the PACEMAKER experiment. Two closed: a change from a Mode timed by the ventricle to a Mode of the atrium alone no longer makes one atrial interval of the escape interval and the AV delay (`switched`, finding B57; host tests `crates/pm-core/tests/mode_switch.rs`, mutant `pm-step-switch-atrial-pace-unbounded`), and `pm-judge` refuses a set with hysteresis or Rate Smoothing instead of judging it against the LRL interval (finding B58). One left for the user: a set of AAI or VVI with Rate Smoothing on and the URL below the LRL is accepted and its smoothing does nothing; closing it is a limit of Table 19-5.
+
+- **Run:** the host tests of `pm-core` and `pm-judge`; the App_Prover on `pm-core-proof` with the four solvers and with each pair alone (212 files each); the new mutant and `pm-step-p1-pace-at-the-event-of-a-change`, whose text was moved to the changed lines (both killed); the Application on QEMU (`PM-OK`); `cargo xtask check`.
+- **Not done, not run.** The rig (the pacemaker's flight binaries change, so its records are stale), the other members of the App_Prover, Kani, the full verify, the rest of the mutation register beyond its text check.
+- **Still open from the same audit:** no instance of the joint runs `JR`, `JRB` or `JRC` in which a Job executes (see the audit's Lean group).
