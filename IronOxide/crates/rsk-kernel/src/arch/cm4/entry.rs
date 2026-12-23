@@ -5399,8 +5399,16 @@ pub fn irq_entry_core<K: KernelOps, A: KernelArch, T: Tables>(
                 // on such a line would re-enter at the Kernel level without
                 // end. Not reachable with a generated table: the Generator
                 // binds `Binding::Kernel` to the time base's vector alone
-                // (rsk-gen `emit.rs`). No clause of `tables_wf` states it,
-                // so the branch is dead by that construction, not by proof.
+                // (rsk-gen `emit.rs`). No clause of `tables_wf` states it
+                // (that predicate is what the boot check `vectors_ok`
+                // establishes, so a clause would be a check added to the
+                // boot). It is proven of the generated tables instead, in
+                // Lean, for each of the fourteen table translations:
+                // `binding_kernel_timer` and `tables_kernel_timer`
+                // (`Tab/<Configuration>/`), and `P18.irq_kernel_calls`
+                // (`Sched/KernelVector.lean`): with such tables this
+                // function takes the branch above. For a configuration
+                // with no translation it is the Generator's construction.
                 proof {
                     lemma_kernel_entry(k, &k0, *state, s0, 0);
                     lemma_pends_same(k, tables, hp, hw.hw());

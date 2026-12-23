@@ -174,4 +174,29 @@ theorem tables_dvt {ti : _root_.rsk_kernel.arch.cm4.entry.Tables (_root_.rsk_ker
     ∀ u, u < NT.val → P18.DV ti tables (vectorOf u) :=
   P18.dvt_of_facts (tables_facts ha hs tables) (by rw [nt_eq]; scalar_tac)
 
+/-- **A vector the tables bind to the Kernel is the time base's**
+(2026-12-22, the premise `hK` of `P18.irq_kernel_calls`): of the Kernel's
+adapter over this configuration's generated tables, from
+`binding_kernel_timer`. So `irq_entry_core`'s branch for another
+Kernel-bound vector is not taken with these tables. -/
+theorem tables_kernel_timer {ti : _root_.rsk_kernel.arch.cm4.entry.Tables (_root_.rsk_kernel.arch.cm4.SysTables S)}
+    {sti : _root_.rsk_kernel.arch.SystemTables S} (ha : P18.IsSysTables ti sti) (hs : IsSys sti)
+    (htv : sti.TIMER_VECTOR = Sys.Insts.Rsk_kernelArchSystemTables.TIMER_VECTOR)
+    (tables : _root_.rsk_kernel.arch.cm4.SysTables S) (n : U16)
+    (h : ti.binding tables n = ok _root_.rsk_kernel.arch.cm4.entry.Binding.Kernel) :
+    ti.timer_vector tables = ok n := by
+  have eb : ti.binding tables n = Sys.Insts.Rsk_kernelArchSystemTables.binding n := by
+    rw [ha.binding, ← hs.binding]
+    rfl
+  rw [eb] at h
+  have hk := binding_kernel_timer n
+  rw [h] at hk
+  simp only [WP.spec_ok] at hk
+  have hv := hk trivial
+  rw [ha.timer_vector]
+  unfold _root_.rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.timer_vector
+  rw [htv, timer_vector_eq]
+  congr 1
+  scalar_tac
+
 end hil_stimulus_system

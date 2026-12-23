@@ -155,7 +155,13 @@ pub const PRS_DMA: u64 = 1u64 << 29;
 /// events of `svc_lock`, `svc_unlock` and `job_return` are pushed there
 /// with PR-07, the Resource rule they concern; an API misuse raised as a
 /// fault is of an Endpoint or a signal call, which no restriction with a
-/// run-time category names.)
+/// run-time category names.) Looked at again on 2026-12-22: PR-07 is
+/// the rule of the lock operations on Resources and lists no run-time
+/// category itself, so R3.9 asks for it on neither path; the lock path
+/// records it under R14.6 as the restriction concerned, and the faults
+/// raised here (a signal the Task may not raise, an Endpoint operation
+/// outside the Task's role, a rejection report not permitted) concern no
+/// Resource. PR-07 on them would name the wrong rule.
 pub fn fault_prs(kind: u8) -> u64 {
     if kind == EV_PANIC {
         PRS_PANIC
@@ -1930,8 +1936,12 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
     /// housekeeping instants therefore count from the counter's start, and
     /// the start comes later by the time of the boot checks: a first
     /// Release whose offset is below that time is due at once and late by
-    /// the difference. R9.1 counts offsets from the instant of PR-34; the
-    /// difference is the boot's duration, which nothing here bounds.
+    /// the difference. R9.1 as amended on 2026-12-22 says the same:
+    /// instant 0 is the start of the time base, and a Release whose
+    /// nominal instant precedes this call is made effective once Releases
+    /// are enabled, its nominal instant and deadline unchanged (until then
+    /// the requirement counted offsets from the instant of PR-34). The
+    /// boot's duration is bounded by nothing here.
     pub fn start(&mut self, cfg: &Config<NT, NR, NP>)
         requires old(self).inv(cfg), !old(self).started,
         ensures final(self).deadline_kept(old(self), cfg), final(self).inv(cfg), final(self).history_extends(old(self)), final(self).started,

@@ -2,7 +2,7 @@
 
 **rsk: a Ravenscar-Style Concurrency Profile for Rust**
 
-Status: Draft 0.3 (requirements phase; every requirement refined; R6.6 amended 2026-10-22, see Requirement 6). Spec: `rsk-ravenscar-profile`. Research facts checked October 2026.
+Status: Draft 0.3 (requirements phase; every requirement refined; R6.6 amended 2026-10-22, see Requirement 6; R9.1 amended 2026-12-22, see Requirement 9). Spec: `rsk-ravenscar-profile`. Research facts checked October 2026.
 
 ## Introduction
 
@@ -106,7 +106,7 @@ Values marked "proposal" are initial values for review; changing one requires up
 - **Eligible**: Said of a released Job whose Priority is strictly greater than the System_Ceiling and than the Priority of every Job that has started and not ended (R7.1).
 - **Release**: The event that makes a Job ready to execute. A Release becomes due at its nominal release instant (periodic) or at its accepted event instant or deferred instant (sporadic); it is pending from then until its Job starts (R9.7), effective once the start conditions of R7.1–R7.3 apply to its Job (R9.2), and deferred while it waits for an MIT to elapse (R10.2).
 - **Release_Point**: The single point in a Task's cycle at which the Task waits for its next Release.
-- **Periodic_Task**: A Task released at its nominal release instants O + k·T in Kernel time-base ticks (offset O, period T), counted from instant 0, the instant at which the Kernel enables Releases after Init and the checks of Requirement 12 (R9.1).
+- **Periodic_Task**: A Task released at its nominal release instants O + k·T in Kernel time-base ticks (offset O, period T), counted from instant 0, the instant at which the Kernel starts the time base during the boot (R9.1, as amended 2026-12-22); the Kernel enables Releases after Init and the checks of Requirement 12.
 - **Sporadic_Task**: A Task released by one Release_Source with a declared MIT.
 - **FPU-using Task**: A Task declared to execute floating-point instructions (PR-27, PR-31).
 - **Absolute deadline**: The instant by which a Job must complete, as R9.6 defines for periodic and sporadic Jobs.
@@ -384,7 +384,7 @@ Classification as defined in R4.1; Jorvik Profile_Variant markers (Same, Relaxed
 
 #### Acceptance Criteria
 
-1. THE Kernel SHALL release Job k (k = 0, 1, 2, …) of each Periodic_Task at the nominal release instant O + k·T of the Kernel time base, within the bound of R9.2, except where R9.8 discards the Release or a Health_Monitor response applied to the Task's Partition suppresses it (R14.5); O and T are the Task's offset and period in Kernel time-base ticks as recorded in Generated_Config (R21.2), and instant 0 is the instant at which the Kernel enables Releases after completing Init and the checks of Requirement 12 (PR-34).
+1. THE Kernel SHALL release Job k (k = 0, 1, 2, …) of each Periodic_Task at the nominal release instant O + k·T of the Kernel time base, within the bound of R9.2, except where R9.8 discards the Release, a Health_Monitor response applied to the Task's Partition suppresses it (R14.5), or its nominal instant precedes the instant at which the Kernel enables Releases after completing Init and the checks of Requirement 12 (PR-34), in which case the Kernel SHALL make the Release effective when it enables Releases, with its nominal instant and absolute deadline unchanged; O and T are the Task's offset and period in Kernel time-base ticks as recorded in Generated_Config (R21.2), and instant 0 is the instant at which the Kernel starts the time base during the boot, before the checks of Requirement 12. (Amended 2026-12-22, audit of 2026-12-20: until then instant 0 was the instant at which the Kernel enables Releases; the Kernel has always counted from the start of the time base and does not rebase it, so the offsets, the end of the operating duration (R9.9) and the counts of R10.4 run from that start, and the enabling follows it by the duration of the boot checks, which no requirement bounds.)
 2. WHEN the Kernel time base reaches the nominal instant of a periodic Release other than a Release excepted in R9.1, THE Kernel SHALL make that Release effective no earlier than that instant and no later than J_rel after it, whatever the System_Ceiling and the executing Job at that instant, and including when the instants of several timed events of R9.4 coincide, where a Release is effective once its Job is one of the released Jobs to which the start conditions of R7.1–R7.3 apply.
 3. THE Kernel SHALL compute the nominal release instant of each Job of a Periodic_Task from the Task's offset and period only, so that the nominal instant of Job k equals O + k·T regardless of the completion and effective release instants of earlier Jobs, Releases discarded under R9.8, Overruns, deadline misses, and Health_Monitor responses applied to the Task's Partition.
 4. THE Kernel SHALL serve all periodic Releases, Budget timers, deadline timers, and MIT-deferral timers (R10.2) from timer hardware that Generated_Config assigns to the Kernel (PR-29), using a timer queue whose capacity, fixed in Generated_Config, equals the number of declared timed events: one release event per Periodic_Task, one Budget event and one deadline event per Task, and one deferral event per Sporadic_Task whose MIT policy is deferral (PR-14, R23.4).

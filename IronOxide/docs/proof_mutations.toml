@@ -7184,6 +7184,15 @@ expect = ["Hw/Shcsr.lean"]
 prover = "lean"
 
 [[mutation]]
+id = "lean-kernel-bound-vector-any-number"
+kills = "tables_kernel_timer (a vector the generated tables bind to the Kernel is the timer vector, not another number)"
+file = "proofs/aeneas/lean/Tab/Qemu/Join.lean"
+find = "    ti.timer_vector tables = ok n := by"
+replace = "    ti.timer_vector tables = ok 0#u16 := by"
+expect = ["Tab/Qemu/Join.lean"]
+prover = "lean"
+
+[[mutation]]
 id = "lean-agree-exists-priority-constant"
 kills = "agree_exists (the model in agreement takes each line's priority from the register file)"
 file = "proofs/aeneas/lean/Sched/RestHw.lean"
