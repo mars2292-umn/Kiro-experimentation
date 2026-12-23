@@ -54,7 +54,7 @@ from jsinfer.structure.analyzer import StructureAnalyzer
 from jsinfer.values.inferrer import ValueInferrer
 from jsinfer.values.patterns import in_fragment
 from tests.conftest import write_bundle, write_corpus_bundle
-from tests.strategies import corpus_index_contents, keyed_documents, scalar_documents, schema_object_pointers, value_technique_states, values_for_suggestions
+from tests.strategies import CORPUS_SIBLINGS, corpus_index_contents, keyed_documents, scalar_documents, schema_object_pointers, value_technique_states, values_for_suggestions
 
 VALIDATOR = Validator()
 BOUNDS = ("minimum", "maximum", "minLength", "maxLength")
@@ -181,25 +181,29 @@ def test_an_accepted_suggestion_accepts_every_value(
     # A field the index defines, under one of its contexts or under none.
     parent, name = data.draw(st.sampled_from(sorted({(held, named) for schema in schemas for held, named in schema.counts.definitions}, key=repr)))
     keys = ("_".join(name),) if parent is None or data.draw(st.booleans()) else ("_".join(parent), "_".join(name))
-    held = values
-    for key in reversed(keys):
+    # Beside it, in every object that holds it, some fields the index may have sibling counts for.
+    siblings = data.draw(st.lists(st.sampled_from([key for key in CORPUS_SIBLINGS if key != keys[-1]]), max_size=3, unique=True))
+    held = [{keys[-1]: value, **dict.fromkeys(siblings, 0)} for value in values]
+    for key in reversed(keys[:-1]):
         held = [{key: value} for value in held]
     if not values:
         return
     bundle = ModelBundle.open(write_corpus_bundle(directory / f"bundle-{next(_bundles)}", schemas, 0.0))
-    ctx = make_context(RunConfiguration.resolve({**state, "techniques.corpus.name_suggest": True, "corpus.exclude_ids": list(excluded)}), bundle)
+    on = {"techniques.corpus.name_suggest": True, "techniques.corpus.cf_suggest": True}
+    ctx = make_context(RunConfiguration.resolve({**state, **on, "corpus.exclude_ids": list(excluded)}), bundle)
     view = root_view(build_store(held, 3), FlagSet())
     for key in keys:
         view = view.child_key(key)
-    offers = ctx.advisor.lookup(view.path)
+    offers = ctx.advisor.suggest(view, ctx)  # by the name and by the siblings, each Constraint once
     found = ValueInferrer().infer_scalar(view, ctx)
     document = node_to_document(found.node)
     assert set(found.records) == set(document)
 
     whole = VALIDATOR.compile(document)
     assert all(VALIDATOR.is_valid(whole, value) for value in values), (document, values)
-    suggested = [keyword for keyword, record in found.records.items() if record.technique == "corpus.name_suggest"]
+    suggested = [keyword for keyword, record in found.records.items() if record.technique in ("corpus.name_suggest", "corpus.cf_suggest")]
     event(f"{len(offers) and 'some'} suggested, {len(suggested)} emitted")
+    event(f"{sum(1 for keyword in suggested if found.records[keyword].technique == 'corpus.cf_suggest') and 'some'} emitted from the siblings")
     for keyword in suggested:
         assert any((offer.keyword, offer.value) == (keyword, document[keyword]) for offer in offers)  # no other Constraint has the record
         alone = VALIDATOR.compile({keyword: document[keyword]})

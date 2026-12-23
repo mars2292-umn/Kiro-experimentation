@@ -1,12 +1,26 @@
-"""The Corpus_Advisor (Requirement 24): Constraints the Schema_Corpus suggests for a field, by its name.
+"""The Corpus_Advisor (Requirement 24): Constraints the Schema_Corpus suggests for a field, by its name and by
+the fields beside it.
 
 Suggesting
-    ``CorpusAdvisor.suggest`` works at a Path that ends in an object-key step. The key is normalized with
-    ``normalize_name``, as the Trainer normalized the names it indexed; the parent-key context is the nearest
-    object-key step before it. The suggestions are those of ``CorpusIndex.lookup`` without the schemas of
-    ``corpus.exclude_ids``, ranked. Nothing is suggested while ``corpus.name_suggest`` is not in effect at the
-    ``suggestion`` Decision_Point: disabled, the Model_Bundle without a Corpus_Index, or no valid
-    ``corpus.suggest_min_confidence``.
+    ``CorpusAdvisor.suggest`` works at a Path that ends in an object-key step. Two Techniques suggest there, each
+    while it is in effect at the ``suggestion`` Decision_Point: enabled, the Model_Bundle with the part of the
+    Corpus_Index it reads, and a valid ``corpus.suggest_min_confidence``. Neither uses the schemas of
+    ``corpus.exclude_ids``.
+
+    ``corpus.name_suggest`` (24.3) normalizes the key with ``normalize_name``, as the Trainer normalized the names
+    it indexed; the parent-key context is the nearest object-key step before it. Its suggestions are those of
+    ``CorpusIndex.lookup``.
+
+    ``corpus.cf_suggest`` (24.4) takes the *siblings* of the field: the other members of the non-flagged objects
+    that hold a value of the view, which are objects at the Path's parent object Path. Their keys are normalized,
+    and the suggestions are those of ``CorpusIndex.cf_scores`` for the distinct names, the score as the Confidence.
+    The field's own name takes no part, so a field no schema defines can be given a suggestion; a sibling whose
+    key normalizes to the field's name is a sibling like any other. It needs the sibling tables of the
+    Corpus_Index: an index written before them is missing for this Technique alone.
+
+    A Constraint both suggest is kept once, with the higher Confidence; at equal Confidence it is the suggestion of
+    the Technique that comes first in the order of the ``suggestion`` Decision_Point. The suggestions that are
+    left come ranked by descending Confidence.
 
 Accepting (24.5, 24.6)
     A suggestion is accepted when all five conditions hold. They are checked in this order, and the first that
@@ -53,7 +67,9 @@ The nearest known schema (Requirement 25)
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+import hashlib
+import weakref
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Final
 
@@ -62,11 +78,11 @@ import numpy as np
 from jsinfer.config import resources
 from jsinfer.core.determinism import canonical_bytes
 from jsinfer.core.jsonvalue import JType, canonical_value
-from jsinfer.core.paths import KEY, Path, render
+from jsinfer.core.paths import KEY, MAPVAL_STEP, Path, render
 from jsinfer.core.provenance import ProvenanceRecord, Support
 from jsinfer.core.report import NEAREST_KIND
 from jsinfer.core.schema_model import SchemaNode
-from jsinfer.corpus.index import CorpusIndex, Suggestion, rank_key
+from jsinfer.corpus.index import CorpusIndex, Suggestion, constraint_text, rank_key
 from jsinfer.corpus.normalize import normalize_name, normalized_path_set
 from jsinfer.io.validator import CompileError
 
@@ -77,6 +93,7 @@ if TYPE_CHECKING:
     from jsinfer.io.validator import Validator
 
 NAME_SUGGEST: Final = "corpus.name_suggest"
+CF_SUGGEST: Final = "corpus.cf_suggest"
 KIND: Final = "suggestion"
 MIN_CONFIDENCE: Final = "corpus.suggest_min_confidence"
 
@@ -141,6 +158,70 @@ def field_of(path: Path) -> tuple[tuple[str, ...], tuple[str, ...] | None] | Non
     return normalize_name(path[-1].key), None if before is None else normalize_name(before.key)
 
 
+class MemberKeys:
+    """How many members of each key some objects have, found once per set of objects.
+
+    The fields that every object of a Path holds have one set of parents, so the members are read once for them
+    all. What is kept is held by the column, and goes when its store does.
+    """
+
+    def __init__(self) -> None:
+        self._held: weakref.WeakKeyDictionary[Any, dict[bytes, dict[int, int]]] = weakref.WeakKeyDictionary()
+
+    def counts(self, column: Any, parents: np.ndarray) -> dict[int, int]:
+        """By key id, the members of the objects at the rows ``parents`` of the parent column; ``column`` holds the members."""
+        by_set = self._held.setdefault(column, {})
+        key = hashlib.blake2b(np.ascontiguousarray(parents, dtype=np.int64).tobytes(), digest_size=16).digest()
+        if key not in by_set:
+            # The members of one object are consecutive rows: `parent` never decreases.
+            first, after = np.searchsorted(column.parent, parents, side="left"), np.searchsorted(column.parent, parents, side="right")
+            sizes = after - first
+            members = np.repeat(first - (np.cumsum(sizes) - sizes), sizes) + np.arange(int(sizes.sum()), dtype=np.int64)
+            keys, counts = np.unique(column.key[members], return_counts=True)
+            by_set[key] = dict(zip(keys.tolist(), counts.tolist(), strict=True))
+        return by_set[key]
+
+
+def sibling_keys(view: View, members: MemberKeys | None = None) -> list[str]:
+    """The keys of the siblings of the values of a view, in order: of the other members of the objects that hold them.
+
+    A part whose values are no members of objects has none. ``members`` keeps what is read of the objects.
+    """
+    members = MemberKeys() if members is None else members
+    found: set[int] = set()
+    for part in view.parts:
+        if not part.column or part.column[-1] != MAPVAL_STEP or not len(part.rows):
+            continue
+        column = view.store.column(part.column)
+        every = members.counts(column, np.unique(column.parent[part.rows]))
+        keys, counts = np.unique(column.key[part.rows], return_counts=True)
+        own = dict(zip(keys.tolist(), counts.tolist(), strict=True))
+        # A key with more members than the view has values of it is the key of a member that is no value of the view.
+        found.update(key for key, count in every.items() if count > own.get(key, 0))
+    return [view.store.keys[key] for key in sorted(found) if key >= 0]  # key ids are in the order of the keys
+
+
+def merged(offers: Sequence[Offer], order: Sequence[str]) -> list[Offer]:
+    """The offers with each Constraint once, ranked: of two that suggest one Constraint the higher Confidence is
+    kept, and at equal Confidence the one whose Technique comes first in ``order``."""
+    kept: dict[tuple[str, str], Offer] = {}
+    for offer in sorted(offers, key=lambda offer: (-offer.confidence, order.index(offer.technique))):
+        kept.setdefault((offer.keyword, constraint_text(offer.keyword, offer.value) or offer.label), offer)
+    return sorted(kept.values(), key=lambda offer: rank_key(offer.suggestion))
+
+
+def suggestion_artifact(bundle: Any, technique: str) -> tuple[str, Any]:
+    """What a suggestion Technique needs of a Model_Bundle: the name of the artifact and the opened Corpus_Index,
+    or the bundle's ``Missing``. For the collaborative-filtering Technique an index without the sibling tables is
+    missing."""
+    from jsinfer.learn.bundle import CORPUS_INDEX, MISSING, Missing  # noqa: PLC0415 - the bundle opens the index of this package
+
+    index = bundle.corpus_index()
+    if technique == CF_SUGGEST and isinstance(index, CorpusIndex) and not index.has_siblings():
+        return CORPUS_INDEX, Missing(MISSING)
+    return CORPUS_INDEX, index
+
+
 def rejected_values(suggestion: Suggestion, view: View, validator: Validator) -> int:
     """How many of the values of the view the Validator rejects against the Constraint, formats asserted.
 
@@ -201,6 +282,13 @@ class CorpusAdvisor:
     def __init__(self, index: Any, exclude: Collection[str] = ()) -> None:
         self.index = index if isinstance(index, CorpusIndex) else None  # None: the Model_Bundle has none
         self.exclude = frozenset(exclude)
+        self._members = MemberKeys()
+
+    def __getstate__(self) -> dict[str, Any]:
+        return {"index": self.index, "exclude": self.exclude}
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        self.__init__(state["index"], state["exclude"])  # type: ignore[misc]
 
     # --- suggesting ------------------------------------------------------------------------------
 
@@ -211,11 +299,32 @@ class CorpusAdvisor:
             return []
         return [Offer(NAME_SUGGEST, suggestion) for suggestion in self.index.lookup(field[0], field[1], self.exclude)]
 
+    def beside(self, keys: Iterable[str]) -> list[Offer]:
+        """The collaborative-filtering suggestions of a field whose siblings have the keys, ranked, whatever the
+        state of the Technique."""
+        if self.index is None:
+            return []
+        return [Offer(CF_SUGGEST, suggestion) for suggestion in self.index.cf_scores({normalize_name(key) for key in keys}, self.exclude)]
+
+    def offers(self, path: Path, siblings: Iterable[str], techniques: Collection[str], order: Sequence[str]) -> list[Offer]:
+        """The suggestions of the Techniques named at a Path whose field has siblings of those keys, each Constraint
+        once, ranked; none at a Path that ends in no object-key step."""
+        if self.index is None or field_of(path) is None:
+            return []
+        found = self.lookup(path) if NAME_SUGGEST in techniques else []
+        if CF_SUGGEST in techniques:
+            found += self.beside(siblings)
+        return merged(found, order)
+
     def suggest(self, view: View, ctx: InferenceContext) -> list[Offer]:
         """The suggestions at the Path of the view, by descending Confidence; none while no suggestion Technique is in effect."""
-        if self.index is None or field_of(view.path) is None or not ctx.in_effect(NAME_SUGGEST, KIND)[0]:  # type: ignore[misc]
+        if self.index is None or field_of(view.path) is None:
             return []
-        return sorted(self.lookup(view.path), key=lambda offer: rank_key(offer.suggestion))
+        order = ctx.registry.decision_point(KIND).serving
+        techniques = [technique for technique in order if ctx.in_effect(technique, KIND)[0]]  # type: ignore[misc]
+        if not techniques:
+            return []
+        return self.offers(view.path, sibling_keys(view, self._members) if CF_SUGGEST in techniques else (), techniques, order)
 
     # --- accepting -------------------------------------------------------------------------------
 

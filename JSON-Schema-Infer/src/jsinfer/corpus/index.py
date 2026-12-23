@@ -10,6 +10,13 @@ What is indexed
     ``field_counts`` gives, for one schema, the number of definitions of each (parent, name) and how many of them
     declare each Constraint. The counts of a name alone are the sums over its parents.
 
+Siblings (Requirement 24.4)
+    The *siblings* of a field definition are the other entries of the ``properties`` it is written in. For each
+    normalized name, ``field_counts`` also gives the number of definitions that have a sibling of that name, and how
+    many of those declare each Constraint. A definition counts once for a name, however many of its siblings have
+    it, and never for itself: its own name counts only where another entry of the same ``properties`` normalizes to
+    it. The entries of two ``properties`` are not siblings, also where both describe one object (under ``allOf``).
+
 The files
     ``index_bytes`` writes the counts of some schemas as a SQLite database, each row keyed by the identifier of its
     schema, so that a reader can leave schemas out. ``paths_bytes`` writes the normalized Path set of each schema,
@@ -23,6 +30,13 @@ Reading
     The Confidence of a Constraint is the share of those definitions that declare it. The suggestions come ranked:
     by descending Confidence, then by the rank of the keyword in the canonical keyword order, then by the canonical
     bytes of the value.
+
+    ``cf_scores(siblings, exclude)`` scores the Constraints the definitions beside some sibling names declare. For a
+    sibling name ``s`` with definitions left after exclusion, ``P(c | s)`` is the share of the definitions that have
+    a sibling ``s`` which declare ``c``. The score of ``c`` is the noisy-OR over the distinct names given,
+    ``1 - prod(1 - P(c | s))``, computed in exact fractions and then rounded, which lies in [0, 1]; a name no
+    definition has as a sibling takes no part. The suggestions come ranked as above, by the score. ``has_siblings`` tells whether
+    the file holds the sibling tables: one written before them does not, and scores nothing.
 
 The nearest known schema (Requirements 25.1, 25.2, 25.7)
     ``PathSetIndex`` holds the normalized Path sets of some schemas, as ``paths.jsonl`` has them: one MinHash
@@ -41,7 +55,7 @@ import sqlite3
 import tempfile
 from collections import Counter
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path as FilePath
 from typing import TYPE_CHECKING, Any, Final
@@ -63,7 +77,7 @@ SUGGESTIBLE: Final = ("format", "pattern", "enum", "minimum", "maximum", "minLen
 # The canonical keyword order of the Schema_Emitter, for the keywords above.
 KEYWORD_RANK: Final = {keyword: rank for rank, keyword in enumerate(("enum", "format", "pattern", "minLength", "maxLength", "minimum", "maximum"))}
 
-USER_VERSION: Final = 1
+USER_VERSION: Final = 2  # 2: the sibling tables
 PAGE_SIZE: Final = 4096
 _TABLES: Final = (
     "CREATE TABLE schemas (schema_id TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY (schema_id)) WITHOUT ROWID",
@@ -71,7 +85,11 @@ _TABLES: Final = (
     "PRIMARY KEY (name, parent, schema_id)) WITHOUT ROWID",
     "CREATE TABLE constraints (name TEXT NOT NULL, parent TEXT NOT NULL, schema_id TEXT NOT NULL, keyword TEXT NOT NULL, value TEXT NOT NULL, "
     "definitions INTEGER NOT NULL, PRIMARY KEY (name, parent, schema_id, keyword, value)) WITHOUT ROWID",
+    "CREATE TABLE siblings (sibling TEXT NOT NULL, schema_id TEXT NOT NULL, definitions INTEGER NOT NULL, PRIMARY KEY (sibling, schema_id)) WITHOUT ROWID",
+    "CREATE TABLE sibling_constraints (sibling TEXT NOT NULL, schema_id TEXT NOT NULL, keyword TEXT NOT NULL, value TEXT NOT NULL, "
+    "definitions INTEGER NOT NULL, PRIMARY KEY (sibling, schema_id, keyword, value)) WITHOUT ROWID",
 )
+SIBLING_TABLES: Final = ("siblings", "sibling_constraints")
 
 Name = tuple[str, ...]
 """A normalized field name: its tokens."""
@@ -108,33 +126,56 @@ class FieldCounts:
 
     definitions: Mapping[tuple[Name | None, Name], int]  # by parent-key context and name
     constraints: Mapping[tuple[Name | None, Name, Constraint], int]  # how many of them declare each Constraint
+    siblings: Mapping[Name, int] = field(default_factory=dict)  # by a name: the definitions that have a sibling of that name
+    sibling_constraints: Mapping[tuple[Name, Constraint], int] = field(default_factory=dict)  # how many of those declare each Constraint
 
 
-def _definitions(node: SchemaNode, parent: Name | None) -> Iterator[tuple[Name | None, Name, SchemaNode]]:
-    """Every entry under ``properties`` at or below a node, with its context. Each node is visited once."""
+def _objects(node: SchemaNode, parent: Name | None) -> Iterator[tuple[Name | None, list[tuple[Name, SchemaNode]]]]:
+    """The entries of every ``properties`` at or below a node, with their context. Each node is visited once."""
     waiting: list[tuple[SchemaNode, Name | None]] = [(node, parent)]
     while waiting:
         here, context = waiting.pop()
+        fields = []
         for tokens, child in here.children():
             if tokens[0] == "properties":
                 name = normalize_name(tokens[1])
-                yield context, name, child
+                fields.append((name, child))
                 waiting.append((child, name))
             else:
                 waiting.append((child, context))
+        if fields:
+            yield context, fields
+
+
+def declared_constraints(node: SchemaNode) -> list[Constraint]:
+    """The suggestible Constraints a schema object declares itself."""
+    found = []
+    for keyword in SUGGESTIBLE:
+        text = constraint_text(keyword, node.kw[keyword]) if keyword in node.kw else None
+        if text is not None:
+            found.append((keyword, text))
+    return found
 
 
 def field_counts(model: SchemaModel) -> FieldCounts:
-    """The definitions of a schema and the Constraints they declare."""
+    """The definitions of a schema, the Constraints they declare, and the same by the names of their siblings."""
     definitions: Counter[tuple[Name | None, Name]] = Counter()
     constraints: Counter[tuple[Name | None, Name, Constraint]] = Counter()
-    for parent, name, node in _definitions(model.root, None):
-        definitions[parent, name] += 1
-        for keyword in SUGGESTIBLE:
-            text = constraint_text(keyword, node.kw[keyword]) if keyword in node.kw else None
-            if text is not None:
-                constraints[parent, name, (keyword, text)] += 1
-    return FieldCounts(dict(definitions), dict(constraints))
+    siblings: Counter[Name] = Counter()
+    sibling_constraints: Counter[tuple[Name, Constraint]] = Counter()
+    for parent, fields in _objects(model.root, None):
+        names = Counter(name for name, _ in fields)
+        for name, node in fields:
+            declared = declared_constraints(node)
+            definitions[parent, name] += 1
+            for constraint in declared:
+                constraints[parent, name, constraint] += 1
+            for other, entries in names.items():
+                if other != name or entries > 1:  # another entry of the `properties` has the name
+                    siblings[other] += 1
+                    for constraint in declared:
+                        sibling_constraints[other, constraint] += 1
+    return FieldCounts(dict(definitions), dict(constraints), dict(siblings), dict(sibling_constraints))
 
 
 @dataclass(frozen=True)
@@ -163,6 +204,10 @@ def index_bytes(schemas: Iterable[IndexedSchema]) -> bytes:
         (_text(name), _text(parent), schema.id, keyword, value, count)
         for schema in held for (parent, name, (keyword, value)), count in schema.counts.constraints.items()
     )  # fmt: skip
+    siblings = sorted((_text(name), schema.id, count) for schema in held for name, count in schema.counts.siblings.items())
+    sibling_constraints = sorted(
+        (_text(name), schema.id, keyword, value, count) for schema in held for (name, (keyword, value)), count in schema.counts.sibling_constraints.items()
+    )
     with tempfile.TemporaryDirectory(prefix="jsinfer-index-") as directory:
         file = FilePath(directory) / "index.sqlite"
         connection = sqlite3.connect(file, isolation_level=None)
@@ -177,6 +222,8 @@ def index_bytes(schemas: Iterable[IndexedSchema]) -> bytes:
             connection.executemany("INSERT INTO schemas VALUES (?, ?)", [(schema.id, schema.source) for schema in held])
             connection.executemany("INSERT INTO fields VALUES (?, ?, ?, ?)", fields)
             connection.executemany("INSERT INTO constraints VALUES (?, ?, ?, ?, ?, ?)", constraints)
+            connection.executemany("INSERT INTO siblings VALUES (?, ?, ?)", siblings)
+            connection.executemany("INSERT INTO sibling_constraints VALUES (?, ?, ?, ?, ?)", sibling_constraints)
             connection.execute("COMMIT")
             connection.execute("VACUUM")
         finally:
@@ -204,12 +251,13 @@ class Suggestion:
 
     keyword: str
     value: Any  # the canonical value
-    confidence: float  # the share of the matching field definitions that declare the Constraint
-    declaring: int  # those that declare it
-    definitions: int  # the matching field definitions
+    confidence: float  # of a name: the share of the matching field definitions that declare the Constraint; of siblings: the score
+    declaring: int  # those that declare it; of siblings, summed over the sibling names
+    definitions: int  # the matching field definitions; of siblings, those beside each sibling name, summed
 
     @property
     def share(self) -> Fraction:
+        """The declaring definitions over the matching ones: the Confidence of a suggestion by name, exactly."""
         return Fraction(self.declaring, self.definitions)
 
     @property
@@ -219,7 +267,7 @@ class Suggestion:
 
 def rank_key(suggestion: Suggestion) -> tuple[Any, ...]:
     """Descending Confidence, then the rank of the keyword, then the canonical bytes of the value."""
-    return (-suggestion.share, KEYWORD_RANK.get(suggestion.keyword, len(KEYWORD_RANK)), canonical_bytes(canonical_value(suggestion.value)))
+    return (-suggestion.confidence, KEYWORD_RANK.get(suggestion.keyword, len(KEYWORD_RANK)), canonical_bytes(canonical_value(suggestion.value)))
 
 
 def ranked(suggestions: Iterable[Suggestion]) -> list[Suggestion]:
@@ -310,6 +358,8 @@ class CorpusIndex:
         self.paths = None if paths is None else FilePath(paths)
         self._connection: sqlite3.Connection | None = None
         self._found: dict[tuple[Name, Name | None, frozenset[str]], list[Suggestion]] = {}
+        self._beside: dict[tuple[Name, frozenset[str]], tuple[int, dict[Constraint, int]]] = {}
+        self._has_siblings: bool | None = None
         self._sets: dict[str, tuple[str, frozenset[str]]] | None = None
         self._nearest: dict[tuple[int, int, int, frozenset[str]], PathSetIndex] = {}
 
@@ -369,3 +419,50 @@ class CorpusIndex:
                     declaring[keyword, value] += count
             self._found[key] = ranked(Suggestion(keyword, json.loads(value), count / total, count, total) for (keyword, value), count in declaring.items())
         return list(self._found[key])
+
+    # --- siblings --------------------------------------------------------------------------------
+
+    def has_siblings(self) -> bool:
+        """Whether the file holds the sibling tables; one written before they were added does not.
+
+        A run asks this at its start, before it has workers: the database is not left open for it.
+        """
+        if self._has_siblings is None:
+            opened = self._connection is None
+            tables = [name for (name,) in self._rows("SELECT name FROM sqlite_master WHERE type = 'table'")]
+            self._has_siblings = all(table in tables for table in SIBLING_TABLES)
+            if opened:
+                self.close()
+        return self._has_siblings
+
+    def beside(self, sibling: Sequence[str], exclude: Collection[str] = ()) -> tuple[int, dict[Constraint, int]]:
+        """The definitions that have a sibling of a normalized name, and how many of them declare each Constraint,
+        over the schemas that are not excluded."""
+        key = (tuple(sibling), frozenset(exclude))
+        if key not in self._beside:
+            name = _text(key[0])
+            total = sum(count for schema_id, count in self._rows("SELECT schema_id, definitions FROM siblings WHERE sibling = ?", name) if schema_id not in key[1])
+            declaring: Counter[Constraint] = Counter()
+            if total:
+                for schema_id, keyword, value, count in self._rows("SELECT schema_id, keyword, value, definitions FROM sibling_constraints WHERE sibling = ?", name):
+                    if schema_id not in key[1]:
+                        declaring[keyword, value] += count
+            self._beside[key] = (total, dict(declaring))
+        return self._beside[key]
+
+    def cf_scores(self, siblings: Iterable[Sequence[str]], exclude: Collection[str] = ()) -> list[Suggestion]:
+        """The Constraints the definitions beside the normalized sibling names declare, each scored by the noisy-OR
+        of its shares, ranked; none where no schema that is not excluded has a definition beside one of the names."""
+        if not self.has_siblings():
+            return []
+        exclude = frozenset(exclude)
+        missed: dict[Constraint, Fraction] = {}  # the product of 1 - P(c | s), exactly: one sibling gives its share, to the last bit
+        declaring: Counter[Constraint] = Counter()
+        definitions = 0
+        for sibling in sorted({tuple(name) for name in siblings}):
+            total, counts = self.beside(sibling, exclude)
+            definitions += total
+            for constraint, count in counts.items():
+                missed[constraint] = missed.get(constraint, Fraction(1)) * Fraction(total - count, total)
+                declaring[constraint] += count
+        return ranked(Suggestion(keyword, json.loads(value), float(1 - miss), declaring[keyword, value], definitions) for (keyword, value), miss in missed.items())

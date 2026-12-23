@@ -865,15 +865,9 @@ Registered but not built:
 ```mermaid
 flowchart LR
     classDef planned stroke-dasharray: 5 5
-    g["groups<br>fpgrowth_slim, bmf"]:::planned
-    s["structure<br>hybrid_record_map, shared_defs,<br>recursion, array_grammar"]:::planned
-    r["rules<br>decision_trees, exclusion, keys, fd_ind"]:::planned
-    v["values<br>pattern"]:::planned
-    o["robust<br>isolation_forest, lof,<br>mdl_exceptions, change_point"]:::planned
-    w["decide<br>weak_supervision"]:::planned
-    c["corpus<br>name_suggest, cf_suggest, nearest_schema"]:::planned
-    g ~~~ s ~~~ r
-    v ~~~ o ~~~ w ~~~ c
+    g["groups<br>bmf"]:::planned
+    o["robust<br>change_point"]:::planned
+    g ~~~ o
 ```
 
 Source: [registry.py](../src/jsinfer/config/registry.py). The command

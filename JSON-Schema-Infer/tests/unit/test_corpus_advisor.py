@@ -1,7 +1,10 @@
-"""The Corpus_Advisor: where it suggests, what it accepts, and how a suggestion is resolved (tasks 50.2 to 50.4)."""
+"""The Corpus_Advisor: where it suggests, what it accepts, and how a suggestion is resolved (tasks 50.2 to 50.4),
+and the suggestions it makes from the siblings of a field (task 58.2)."""
 
 from __future__ import annotations
 
+import pickle
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -13,8 +16,10 @@ from jsinfer.core.observations import build_store
 from jsinfer.core.provenance import KIND_SPECIFIC_CONFIDENCE, Support
 from jsinfer.core.schema_model import node_to_document
 from jsinfer.core.views import FlagSet, View, root_view
-from jsinfer.corpus.advisor import CONDITIONS, NAME_SUGGEST, CorpusAdvisor, constraint_label, failed_condition, field_of, in_kernel_fragment
-from jsinfer.corpus.index import FieldCounts, IndexedSchema, Suggestion, indexed_schema
+from jsinfer.corpus.advisor import (
+    CF_SUGGEST, CONDITIONS, NAME_SUGGEST, CorpusAdvisor, MemberKeys, Offer, constraint_label, failed_condition, field_of, in_kernel_fragment, merged, sibling_keys,
+)  # fmt: skip
+from jsinfer.corpus.index import SIBLING_TABLES, FieldCounts, IndexedSchema, Suggestion, index_bytes, indexed_schema, paths_bytes
 from jsinfer.decide.context import MISSING_MODEL, MISSING_THRESHOLD, make_context
 from jsinfer.io.load import load_schema
 from jsinfer.io.validator import Validator
@@ -281,3 +286,175 @@ def test_without_an_index_or_a_valid_threshold_nothing_is_suggested(tmp_path: Pa
         assert rejected(ctx) == [] and decisions(ctx, "suggestion") == []
     entries = [(e["name"], e["technique"], e["kind"], e["reason"]) for e in no_index.report.build()["substitutions"]]
     assert ("corpus.index", NAME_SUGGEST, "suggestion", "missing") in entries
+
+
+# --- 58.2 suggestions from the siblings of a field ------------------------------------------------
+
+FIVE_DIGITS = "^(?:[0-9]{5})$(?!\\n)"
+PLACES = {"properties": {"street": {"minLength": 1}, "zip": {"pattern": FIVE_DIGITS, "maxLength": 5}, "city": {"type": "string"}}}
+DEPOTS = {"properties": {"street": {"type": "string"}, "postcode": {"pattern": FIVE_DIGITS}}}
+LEGACY = {"properties": {"zip": {"type": "string"}}}  # a definition of `zip` with no Constraint and no sibling
+# Beside `street`: `zip`, `city`, `postcode`; two declare the Pattern, one the `maxLength`. Beside `city`: `street` and
+# `zip`; one declares the Pattern, one the `maxLength`, one the `minLength`.
+BESIDE = [held("places", PLACES), held("depots", DEPOTS)]
+PATTERN, MAX_LENGTH, MIN_LENGTH = ("pattern", FIVE_DIGITS, 5 / 6), ("maxLength", 5, 2 / 3), ("minLength", 1, 0.5)
+CODES = ["12345", "54321", "10115", "80331", "20095", "50667", "60311", "70173", "40213", "04109", "01067", "28195"]
+OWN_OFF = {"techniques.values.format": False, "techniques.values.latent_type": False, "techniques.values.pattern": False, **ENUM_OFF}
+
+
+def field(documents: list[Any], key: str) -> View:
+    return root_view(build_store(documents, 3), FlagSet()).child_key(key)
+
+
+def addresses(key: str) -> View:
+    return field([{"street": f"{at} Main St", key: code, "city": "Bonn"} for at, code in enumerate(CODES)], key)
+
+
+def made(ctx: Any, view: View) -> list[tuple[str, str, Any, float]]:
+    return [(offer.technique, offer.keyword, offer.value, offer.confidence) for offer in ctx.advisor.suggest(view, ctx)]
+
+
+def test_the_siblings_of_a_field_are_the_other_members_of_the_objects_that_hold_it() -> None:
+    documents = [{"plz": "1", "a": 1}, {"b": 2}, {"plz": "2", "c": 3, "PLZ": "x"}]
+    root = root_view(build_store(documents, 2), FlagSet())
+    # `b` is a member of an object without the field; `PLZ` is a sibling though its name normalizes to the field's.
+    assert sibling_keys(root.child_key("plz")) == ["PLZ", "a", "c"] and sibling_keys(root.child_key("b")) == []
+    assert sibling_keys(root) == [] and sibling_keys(root.child_key("plz").subset(np.zeros(2, dtype=bool))) == []
+    # Below the elements of an array, and at one of two Paths whose values have one shape.
+    rows = root_view(build_store([{"rows": [{"k": 1, "x": 2}, {"k": 3, "y": 4}, {"z": 5}]}], 3), FlagSet()).child_key("rows").elements()
+    assert sibling_keys(rows.child_key("k")) == ["x", "y"] and sibling_keys(rows) == []
+    two = root_view(build_store([{"a": {"k": 1, "p": 1}, "b": {"k": 2, "q": 2}}], 3), FlagSet())
+    assert sibling_keys(two.child_key("a").child_key("k")) == ["p"] and sibling_keys(two.child_key("b").child_key("k")) == ["q"]
+    assert sibling_keys(two.child_key("a").child_key("k").union(two.child_key("b").child_key("k"))) == ["p", "q"]
+    # The objects of a flagged document hold no value of the view.
+    flags = FlagSet()
+    flags.flag_document(0)
+    assert sibling_keys(root_view(build_store(documents, 2), flags).child_key("plz")) == ["PLZ", "c"]
+    # What is kept of the members of a set of objects answers for every field of those objects, and for no other set.
+    kept = MemberKeys()
+    wide = root_view(build_store([{"a": 1, "b": 2, "c": 3}, {"a": 4, "b": 5, "c": 6}, {"a": 7, "d": 8}], 2), FlagSet())
+    for _ in range(2):
+        assert [sibling_keys(wide.child_key(key), kept) for key in "abcd"] == [["b", "c", "d"], ["a", "c"], ["a", "b"], ["a"]]
+    assert [sibling_keys(wide.child_key(key)) for key in "abcd"] == [["b", "c", "d"], ["a", "c"], ["a", "b"], ["a"]]
+    column = wide.store.column(wide.child_key("a").parts[0].column)
+    assert len(kept._held[column]) == 3  # the objects that hold `a`, those that hold `b` and `c`, the one that holds `d`
+    # A value of the view that is left out of it is no value of the view: its key is a sibling's where another part holds one.
+    assert sibling_keys(wide.child_key("a").subset(np.array([True, False, False])), kept) == ["b", "c"]
+    assert pickle.loads(pickle.dumps(CorpusAdvisor(None, ["x"]))).exclude == {"x"}
+
+
+def test_a_field_with_no_name_match_receives_a_suggestion(tmp_path: Path) -> None:
+    ctx = context(tmp_path, schemas=BESIDE)
+    plz = addresses("plz")
+    # No schema defines `plz`: 1 - (1 - 2/3)(1 - 1/2) for the Pattern, 1 - (1 - 1/3)(1 - 1/2) for the `maxLength`.
+    assert ctx.advisor.lookup(plz.path) == [] and ctx.in_effect(CF_SUGGEST, "suggestion") == ctx.in_effect(CF_SUGGEST, "string_constraint") == (True, None)
+    assert made(ctx, plz) == [(CF_SUGGEST, *PATTERN), (CF_SUGGEST, *MAX_LENGTH), (CF_SUGGEST, *MIN_LENGTH)]
+    # A field with no sibling, and one whose siblings no schema has, get none.
+    assert made(ctx, at(CODES, "plz")) == [] and made(ctx, field([{"plz": "12345", "colour": "red"}], "plz")) == []
+    # An excluded schema's counts are left out: beside `street` and `city` there is then `postcode` alone.
+    without = context(tmp_path, schemas=BESIDE, **{"corpus.exclude_ids": ["places"]})
+    assert made(without, plz) == [(CF_SUGGEST, "pattern", FIVE_DIGITS, 1.0)]
+
+
+def test_an_accepted_suggestion_of_the_siblings_is_emitted_with_its_score(tmp_path: Path) -> None:
+    ctx = context(tmp_path, 0.6, BESIDE, **OWN_OFF)
+    found, records = infer(ctx, addresses("plz"))
+    assert found == {"type": ["string"], "pattern": FIVE_DIGITS, "maxLength": 5}
+    assert (records["pattern"].technique, records["pattern"].support, records["pattern"].confidence) == (CF_SUGGEST, Support(12, 12), 5 / 6)
+    assert (records["maxLength"].technique, records["maxLength"].support, records["maxLength"].confidence) == (CF_SUGGEST, Support(12, 12), 2 / 3)
+    assert CF_SUGGEST in KIND_SPECIFIC_CONFIDENCE
+    (decision,) = decisions(ctx, "string_constraint")
+    assert [(c["technique"], c["outcome"]) for c in decision["candidates"]] == [(CF_SUGGEST, f"pattern: {FIVE_DIGITS}")]
+    assert [entry["details"]["keyword"] for entry in decisions(ctx, "suggestion")] == ["maxLength"]
+    # Below the Learned_Threshold: left out, and listed with the Technique, the Confidence and the condition.
+    assert rejected(ctx) == [
+        {"kind": "suggestion", "path": "$.plz", "candidate": {"minLength": 1}, "reason": "confidence",
+         "details": {"technique": CF_SUGGEST, "confidence": 0.5, "condition": "confidence"}}
+    ]  # fmt: skip
+    # A value the suggested Pattern rejects: the Validator's condition fails, and nothing of the Technique is emitted.
+    mixed = context(tmp_path, 0.7, BESIDE, **OWN_OFF)
+    found, records = infer(mixed, field([{"street": "1 Main St", "plz": code, "city": "Bonn"} for code in [*CODES, "D-1234"]], "plz"))
+    assert "pattern" not in found and all(record.technique != CF_SUGGEST for record in records.values())
+    listed = {(constraint_label(*next(iter(entry["candidate"].items()))), entry["reason"], entry["details"].get("rejected_values")) for entry in rejected(mixed)}
+    assert listed == {(f"pattern: {FIVE_DIGITS}", "validator", 1), ("maxLength: 5", "confidence", None), ("minLength: 1", "confidence", None)}
+    assert len(rejected(mixed)) == 3 and all(entry["details"]["technique"] == CF_SUGGEST for entry in rejected(mixed))
+
+
+def test_a_constraint_both_techniques_suggest_is_kept_once_with_the_higher_confidence(tmp_path: Path) -> None:
+    zip_code = addresses("zip")
+    # The one definition of `zip` declares the Pattern and the `maxLength`: by name both are at 1.0, above the siblings' scores.
+    ctx = context(tmp_path, schemas=BESIDE)
+    assert made(ctx, zip_code) == [(NAME_SUGGEST, "pattern", FIVE_DIGITS, 1.0), (NAME_SUGGEST, "maxLength", 5, 1.0), (CF_SUGGEST, *MIN_LENGTH)]
+    # With a second definition of `zip` that declares nothing they are at 0.5 by name, below the siblings' scores.
+    diluted = context(tmp_path, schemas=[*BESIDE, held("legacy", LEGACY)])
+    assert [(offer.keyword, offer.confidence) for offer in diluted.advisor.lookup(zip_code.path)] == [("pattern", 0.5), ("maxLength", 0.5)]
+    assert made(diluted, zip_code) == [(CF_SUGGEST, *PATTERN), (CF_SUGGEST, *MAX_LENGTH), (CF_SUGGEST, *MIN_LENGTH)]
+    # What is emitted and what is listed name the Technique whose suggestion was kept, and no Constraint is there twice.
+    kept = context(tmp_path, 0.6, [*BESIDE, held("legacy", LEGACY)], **OWN_OFF)
+    found, records = infer(kept, zip_code)
+    assert found == {"type": ["string"], "pattern": FIVE_DIGITS, "maxLength": 5} and {records["pattern"].technique, records["maxLength"].technique} == {CF_SUGGEST}
+    assert NAME_SUGGEST not in str(kept.report.build()["rejected"]) and len(rejected(kept)) == 1
+
+
+def test_at_equal_confidence_the_technique_first_in_the_order_of_the_kind_is_kept(tmp_path: Path) -> None:
+    # Two definitions of `zip`, one with the `maxLength`; two definitions beside `street`, one with the `maxLength`.
+    counts = FieldCounts({(None, ("zip",)): 2}, {(None, ("zip",), ("maxLength", "5")): 1}, {("street",): 2}, {(("street",), ("maxLength", "5")): 1})
+    ctx = context(tmp_path, schemas=[IndexedSchema("even", "hand", counts)])
+    assert ctx.registry.decision_point("suggestion").serving == (NAME_SUGGEST, CF_SUGGEST)
+    assert made(ctx, addresses("zip")) == [(NAME_SUGGEST, "maxLength", 5, 0.5)]
+    by_name, by_siblings = Offer(NAME_SUGGEST, Suggestion("maxLength", 5, 0.5, 1, 2)), Offer(CF_SUGGEST, Suggestion("maxLength", 5.0, 0.5, 1, 2))
+    other = Offer(CF_SUGGEST, Suggestion("format", "email", 0.75, 3, 4))
+    assert merged([by_siblings, other, by_name], (NAME_SUGGEST, CF_SUGGEST)) == [other, by_name]
+    assert merged([by_name, by_siblings], (CF_SUGGEST, NAME_SUGGEST)) == [by_siblings] and merged([], (NAME_SUGGEST, CF_SUGGEST)) == []
+
+
+def test_each_suggesting_technique_can_be_disabled_alone(tmp_path: Path) -> None:
+    zip_code = addresses("zip")
+    off = context(tmp_path, 0.6, BESIDE, **OWN_OFF, **{"techniques.corpus.cf_suggest": False})
+    assert off.in_effect(CF_SUGGEST, "suggestion") == off.in_effect(CF_SUGGEST, "string_constraint") == (False, "disabled")
+    assert made(off, addresses("plz")) == [] and made(off, zip_code) == [(NAME_SUGGEST, "pattern", FIVE_DIGITS, 1.0), (NAME_SUGGEST, "maxLength", 5, 1.0)]
+    found, records = infer(off, addresses("plz"))
+    infer(off, zip_code)
+    # No suggestion of the disabled Technique is in the schema or anywhere in the report: the lengths are the Value_Inferrer's own.
+    assert "pattern" not in found and {record.technique for record in records.values()} == {"baseline:type", "values.bounds"}
+    assert CF_SUGGEST not in str(off.report.build())
+    alone = context(tmp_path, 0.6, BESIDE, **OWN_OFF, **{"techniques.corpus.name_suggest": False})
+    assert made(alone, zip_code) == [(CF_SUGGEST, *PATTERN), (CF_SUGGEST, *MAX_LENGTH), (CF_SUGGEST, *MIN_LENGTH)]
+    found, records = infer(alone, zip_code)
+    assert found["pattern"] == FIVE_DIGITS and records["pattern"].technique == CF_SUGGEST and NAME_SUGGEST not in str(alone.report.build())
+
+
+def substituted(ctx: Any, technique: str) -> list[tuple[str, str, str]]:
+    return [(entry["name"], entry["kind"], entry["reason"]) for entry in ctx.report.build()["substitutions"] if entry["technique"] == technique]
+
+
+def test_without_an_index_or_its_sibling_tables_the_siblings_suggest_nothing(tmp_path: Path, make_ctx) -> None:
+    plz, zip_code = addresses("plz"), addresses("zip")
+    no_index = make_ctx(None, write_bundle(tmp_path / "no-index", thresholds={"corpus.suggest_min_confidence": {"value": 0.5}}))
+    assert no_index.in_effect(CF_SUGGEST, "suggestion") == no_index.in_effect(CF_SUGGEST, "string_constraint") == (False, MISSING_MODEL)
+    assert made(no_index, plz) == [] and no_index.advisor.beside(["street", "city"]) == []
+    infer(no_index, plz)
+    assert rejected(no_index) == [] and decisions(no_index, "suggestion") == []
+    assert substituted(no_index, CF_SUGGEST) == [("corpus.index", "string_constraint", "missing"), ("corpus.index", "suggestion", "missing")]
+
+    # An index written before the sibling tables serves the names and is missing for the siblings.
+    written = tmp_path / "written.sqlite"
+    written.write_bytes(index_bytes(BESIDE))
+    connection = sqlite3.connect(written)
+    for table in SIBLING_TABLES:
+        connection.execute(f"DROP TABLE {table}")
+    connection.commit()
+    connection.close()
+    files = {"corpus/index.sqlite": written.read_bytes(), "corpus/paths.jsonl": paths_bytes(BESIDE)}
+    artifacts = {"corpus.index": "corpus/index.sqlite", "corpus.paths": "corpus/paths.jsonl"}
+    old = make_ctx(None, write_bundle(tmp_path / "old", thresholds={"corpus.suggest_min_confidence": {"value": 0.0}}, files=files, artifacts=artifacts))
+    assert old.in_effect(CF_SUGGEST, "suggestion") == (False, MISSING_MODEL) and old.in_effect(NAME_SUGGEST, "suggestion") == (True, None)
+    assert made(old, plz) == [] and made(old, zip_code) == [(NAME_SUGGEST, "pattern", FIVE_DIGITS, 1.0), (NAME_SUGGEST, "maxLength", 5, 1.0)]
+    assert substituted(old, CF_SUGGEST) == [("corpus.index", "suggestion", "missing")] and substituted(old, NAME_SUGGEST) == []
+
+    # The Learned_Threshold is the one of both Techniques: without it neither suggests, and each is listed.
+    for cut in (None, 1.5):
+        ctx = context(tmp_path, cut, BESIDE)
+        assert ctx.in_effect(CF_SUGGEST, "suggestion") == ctx.in_effect(NAME_SUGGEST, "suggestion") == (False, MISSING_THRESHOLD)
+        assert ctx.in_effect(CF_SUGGEST, "string_constraint") == (True, None) and made(ctx, zip_code) == [] and ctx.advisor.accepted(zip_code, ctx) == []
+        assert substituted(ctx, CF_SUGGEST) == substituted(ctx, NAME_SUGGEST) == [("corpus.suggest_min_confidence", "suggestion", "missing" if cut is None else "invalid")]

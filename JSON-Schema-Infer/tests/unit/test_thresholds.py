@@ -47,7 +47,7 @@ def test_the_registry_holds_what_the_techniques_name() -> None:
         "hdbscan.min_cluster_size", "iforest.score", "ind.min_confidence", "keys.min_confidence", "lof.n_neighbors", "lof.score", "lsh.keyset_jaccard",
         "semantic.min_probability", "tagged.branch_support",
     ]  # fmt: skip
-    named = sorted(name for spec in registry.TECHNIQUES.values() for name in spec.thresholds)
+    named = sorted({name for spec in registry.TECHNIQUES.values() for name in spec.thresholds})
     assert named == sorted(read_in_runs)
     mined = {"keys.min_confidence": "key", "ind.min_confidence": "reference", "fd.min_confidence": "fd"}
     for name, held in read_in_runs.items():
@@ -58,7 +58,8 @@ def test_the_registry_holds_what_the_techniques_name() -> None:
             "suggestion", "F1 of accepted suggestions versus the source schema's Constraints") if name.startswith("corpus.") else (
             "string_constraint", "F1 of the emitted Format or Pattern versus the declared Format") if name.startswith("semantic.") else (
             "variant_grouping", "adjusted Rand index of the grouping against the ground-truth branches")  # fmt: skip
-        assert name in registry.TECHNIQUES[held.technique].thresholds and (held.decision_point, held.objective) == (kind, objective)
+        assert all(name in registry.TECHNIQUES[reader].thresholds for reader in held.readers) and (held.decision_point, held.objective) == (kind, objective)
+        assert [spec.id for spec in registry.TECHNIQUES.values() if name in spec.thresholds] == sorted(held.readers, key=list(registry.TECHNIQUES).index)
     assert thresholds.spec("dbscan.eps").problem(0) == "invalid" and thresholds.spec("dbscan.eps").problem(0.3) is None
     assert thresholds.spec("dbscan.min_samples").problem(2.5) == "invalid" and thresholds.spec("hdbscan.min_cluster_size").problem(1) == "invalid"
     assert thresholds.spec("lof.n_neighbors").problem(0) == "invalid" and thresholds.spec("lof.n_neighbors").problem(20) is None

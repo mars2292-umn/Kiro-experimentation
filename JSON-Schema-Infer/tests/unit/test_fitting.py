@@ -454,3 +454,50 @@ def test_generated_collections_have_what_the_objectives_need() -> None:
         assert isinstance(record_, ThresholdRecord) and record_.objective_value > least, name
     ruled = [example for example in OBJECTIVES[DEPENDENT_REQUIRED_F1][1](held, CONFIG, "data") if example.collection.schema_id == "r"]
     assert mine(ruled[-1].truth.held)
+
+
+# --- the suggestions' threshold (tasks 50 and 58) ------------------------------------------------------
+
+FIVE_DIGITS = "^(?:[0-9]{5})$(?!\\n)"
+# Beside `street`: `zip`, `city`, `postcode`; two declare the Pattern, one the `maxLength`. Beside `city`: `street`
+# and `zip`, with the Pattern, the `maxLength` and the `minLength` once each. `street` has two definitions, one with the `minLength`.
+PLACES = {"properties": {"street": {"minLength": 1}, "zip": {"pattern": FIVE_DIGITS, "maxLength": 5}, "city": {"type": "string"}}}
+DEPOTS = {"properties": {"street": {"type": "string"}, "postcode": {"pattern": FIVE_DIGITS}}}
+ADDRESSES = {"type": "object", "properties": {"street": {"type": "string"}, "plz": {"type": "string", "pattern": FIVE_DIGITS}, "city": {"type": "string"}}}
+PATTERN, MAX_LENGTH, MIN_LENGTH = ("pattern", canonical_bytes(FIVE_DIGITS).decode()), ("maxLength", "5"), ("minLength", "1")
+
+
+def test_the_suggestion_threshold_is_fitted_on_the_suggestions_of_both_techniques(tmp_path) -> None:  # noqa: ANN001
+    from jsinfer.corpus.index import CorpusIndex, index_bytes, indexed_schema
+    from jsinfer.learn.fitting import suggestion_f1, suggestion_validation
+
+    name = "corpus.suggest_min_confidence"
+    spec = thresholds.spec(name)
+    assert spec.readers == ("corpus.name_suggest", "corpus.cf_suggest") and thresholds.read_by("corpus.cf_suggest", "suggestion") == [name]
+    (tmp_path / "index.sqlite").write_bytes(index_bytes([indexed_schema(schema_id, "hand", load_schema(schema), 8, 1000) for schema_id, schema in (("places", PLACES), ("depots", DEPOTS))]))
+    index = CorpusIndex(tmp_path / "index.sqlite")
+    held = collection(ADDRESSES, [{"street": f"{at} Main St", "plz": f"{10000 + 7 * at}", "city": "Bonn"} for at in range(12)])
+    val = suggestion_validation(index, [held, dataclasses.replace(held, split=TRAIN)], CONFIG, "data")
+    truths = {render(example.path): example.truth for example in val}
+    # No schema defines `plz`: its three candidates are scored from `street` and `city`, and the values accept each.
+    assert sorted(truths) == ["$.city", "$.plz", "$.street"] and truths["$.plz"].declared == {PATTERN}
+    assert truths["$.plz"].candidates == ((5 / 6, PATTERN), (2 / 3, MAX_LENGTH), (0.5, MIN_LENGTH))
+    # `city` by `street` alone, without the Pattern its value fails; `street` by its name, the siblings' `minLength` being no higher.
+    assert truths["$.city"].candidates == ((1 / 3, MAX_LENGTH),) and truths["$.street"].candidates == ((0.5, MIN_LENGTH),)
+    assert sorted(val.statistics[name]) == [1 / 3, 0.5, 0.5, 2 / 3, 5 / 6]
+    # One Constraint is declared. Everything accepted: one right of five. Above 2/3: the Pattern alone.
+    assert [suggestion_f1(val, spec, value, {}) for value in (0.0, 0.5, 0.7, 5 / 6, 0.9)] == [pytest.approx(1 / 3), pytest.approx(0.4), 1.0, 1.0, 0.0]
+    record = fit_threshold(spec, val)
+    assert isinstance(record, ThresholdRecord) and (record.value, record.objective_value, record.n_examples) == (5 / 6, 1.0, 3)
+
+    # With the Technique of the siblings off, the examples hold the suggestions by name alone, and `city` is no example.
+    by_name = suggestion_validation(index, [held], CONFIG.with_flags({"techniques.corpus.cf_suggest": False}), "data")
+    assert {render(example.path): example.truth.candidates for example in by_name} == {"$.plz": (), "$.street": ((0.5, MIN_LENGTH),)}
+    alone = suggestion_validation(index, [held], CONFIG.with_flags({"techniques.corpus.name_suggest": False}), "data")
+    assert {render(example.path): len(example.truth.candidates) for example in alone} == {"$.plz": 3, "$.city": 1, "$.street": 1}
+    # The threshold is left out when both Techniques that read it are off, and fitted while one is on.
+    off = {"techniques.corpus.name_suggest": False, "techniques.corpus.cf_suggest": False}
+    assert fit_thresholds([held], CONFIG.with_flags(off), "data", [name], built={thresholds.SUGGESTION_F1: val}) == {name: Omission(name, TECHNIQUE_OFF)}
+    for one in off:
+        assert fit_thresholds([held], CONFIG.with_flags({one: False}), "data", [name], built={thresholds.SUGGESTION_F1: val}) == {name: record}
+    index.close()

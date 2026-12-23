@@ -80,6 +80,7 @@ from jsinfer.config.thresholds import (
     DEPENDENT_REQUIRED_F1, EXCLUSION_RULE_F1, LABELING_VOTES, LOF_NEIGHBORS_GRID, OUTLIER_FLAG_F1, SEMANTIC_F1, SPLIT_HALF_F1, SUGGESTION_F1, TAGGED_UNION_F1,
     VARIANT_ARI, ThresholdSpec,
 )  # fmt: skip
+from jsinfer.corpus.advisor import KIND as SUGGESTION_KIND
 from jsinfer.corpus.advisor import MIN_CONFIDENCE as SUGGEST_MIN_CONFIDENCE
 from jsinfer.corpus.advisor import CorpusAdvisor, failed_condition, field_of
 from jsinfer.corpus.index import SUGGESTIBLE, constraint_text
@@ -237,7 +238,8 @@ def fit_thresholds(
 
     The Learned_Thresholds fitted together are those of one Technique, or of one Labeling_Function. ``built`` gives
     the validation examples of an objective that the caller has already, by the name of the objective. With
-    ``gated`` off, what a disabled Technique reads is fitted too. Raises ``ValueError``, before anything is fitted,
+    ``gated`` off, what a disabled Technique reads is fitted too; with it on, a Learned_Threshold is left out when
+    every Technique that reads it is disabled. Raises ``ValueError``, before anything is fitted,
     when an objective is not registered.
     """
     held = list(collections)
@@ -248,7 +250,7 @@ def fit_thresholds(
     fitted: dict[str, ThresholdRecord | Omission] = {}
     for spec in specs:
         together = [other for other in specs if other.group == spec.group and other.name != spec.name]
-        if gated and not config.techniques[spec.technique]:
+        if gated and not any(config.techniques[reader] for reader in spec.readers):
             fitted[spec.name] = Omission(spec.name, TECHNIQUE_OFF)
             continue
         omitted = [fitted[other.name] for other in together if isinstance(fitted.get(other.name), Omission)]
@@ -708,7 +710,9 @@ register_objective(SPLIT_HALF_F1, split_half_f1, _split_half_examples)
 # Corpus suggestions
 # ---------------------------------------------------------------------------
 # An example is a Path of a collection that ends in a field of the schema (an entry under ``properties``) and at
-# which the documents hold a value. The Corpus_Index gives the suggestions of the field's name; each either meets
+# which the documents hold a value. The Corpus_Index gives the suggestions of the suggesting Techniques the
+# configuration enables, as a run has them: those of the field's name, and those of its siblings, the other
+# members of the objects that hold the field, a Constraint both suggest once. Each either meets
 # the conditions of acceptance that do not depend on the Learned_Threshold (a value, its type, the Validator, the
 # keyword) or does not, which is found once. For a value of the threshold, the accepted suggestions are those of
 # at least that Confidence, and the F1 compares them, over all examples together, with the suggestible Constraints
@@ -725,8 +729,11 @@ class _Suggested:
 
 def suggestion_validation(index: Any, collections: Sequence[GeneratedCollection], config: RunConfiguration, training_data: str) -> ValidationExamples:
     """What ``corpus.suggest_min_confidence`` is fitted on: the suggestions ``index``, a ``CorpusIndex`` of the
-    training split, has for the fields of the validation-split collections."""
+    training split, has for the fields of the validation-split collections, from the suggesting Techniques the
+    configuration enables."""
     advisor, validator = CorpusAdvisor(index), Validator()
+    order = registry.decision_point(SUGGESTION_KIND).serving
+    techniques = [technique for technique in order if config.techniques[technique]]
     examples = []
     confidences: list[float] = []
     for collection in collections:
@@ -739,7 +746,8 @@ def suggestion_validation(index: Any, collections: Sequence[GeneratedCollection]
             declared = set()
             for node in graph.binding(nodes[path]):
                 declared |= {(keyword, text) for keyword in SUGGESTIBLE if keyword in node.kw and (text := constraint_text(keyword, node.kw[keyword])) is not None}
-            offers = advisor.lookup(path)
+            siblings = {name for held in values.get(path[:-1], ()) if isinstance(held, dict) and path[-1].key in held for name in held if name != path[-1].key}
+            offers = advisor.offers(path, sorted(siblings), techniques, order)
             if not offers and not declared:
                 continue
             view = _view_of(values[path], path, config)

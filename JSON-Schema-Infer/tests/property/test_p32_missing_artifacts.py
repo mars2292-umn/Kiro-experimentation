@@ -11,7 +11,10 @@ that lacked something.
 
 The suggestions need the Corpus_Index at both kinds they serve and
 ``corpus.suggest_min_confidence`` at ``suggestion``, where the threshold is
-looked at first: without either none is made. The nearest-schema lookup
+looked at first: without either none is made. That holds for each of the two
+suggesting Techniques, by the name and by the siblings (task 58), which read
+the one threshold and the one index: each has its own substitutions. The
+nearest-schema lookup
 needs the index and then the Path sets; its substitution has the kind
 ``nearest``, and the report says ``missing_index``.
 
@@ -65,7 +68,8 @@ MISSING = "missing"
 VALID = {**VALID_THRESHOLDS, "corpus.suggest_min_confidence": 0.0, "semantic.min_probability": 0.5}
 THRESHOLD_STATES = st.fixed_dictionaries({name: st.sampled_from(["valid", "valid", MISSING, *BAD[name]]) for name in VALID})
 
-NAME_SUGGEST, NEAREST = "corpus.name_suggest", "corpus.nearest_schema"
+NAME_SUGGEST, CF_SUGGEST, NEAREST = "corpus.name_suggest", "corpus.cf_suggest", "corpus.nearest_schema"
+SUGGESTING = (NAME_SUGGEST, CF_SUGGEST)
 INDEX, PATHS = "corpus.index", "corpus.paths"
 CORPUS_FILES = {INDEX: "corpus/index.sqlite", PATHS: "corpus/paths.jsonl"}
 CORPUS_STATES = st.fixed_dictionaries({name: st.sampled_from(["valid", "valid", MISSING, "checksum"]) for name in CORPUS_FILES})
@@ -138,16 +142,18 @@ def expected_substitutions(
     out = semantic_substitution(states, semantic, enabled)
     for name, state in states.items():
         spec = thresholds.THRESHOLDS[name]
-        if state != "valid" and enabled[spec.technique]:
-            out[name, spec.technique, spec.decision_point] = MISSING if state in (MISSING, None) else "invalid"
+        for technique in spec.readers:  # the suggestions' threshold is read by both of their Techniques
+            if state != "valid" and enabled[technique]:
+                out[name, technique, spec.decision_point] = MISSING if state in (MISSING, None) else "invalid"
     for technique, kind in JUDGMENTS.items():
         if enabled[technique] and consulted(kind, enabled) and isinstance(models[kind], str):
             out[artifact(kind), technique, kind] = models[kind]
     index, paths = corpus[INDEX], corpus[PATHS]
-    if enabled[NAME_SUGGEST] and index != "valid":
-        out[INDEX, NAME_SUGGEST, "string_constraint"] = index
-        if states["corpus.suggest_min_confidence"] == "valid":  # else the threshold is what the Technique lacks there
-            out[INDEX, NAME_SUGGEST, "suggestion"] = index
+    for technique in SUGGESTING:
+        if enabled[technique] and index != "valid":
+            out[INDEX, technique, "string_constraint"] = index
+            if states["corpus.suggest_min_confidence"] == "valid":  # else the threshold is what the Technique lacks there
+                out[INDEX, technique, "suggestion"] = index
     if enabled[NEAREST] and index != "valid":
         out[INDEX, NEAREST, "nearest"] = index
     elif enabled[NEAREST] and paths != "valid":
@@ -213,8 +219,11 @@ def test_a_missing_artifact_gives_the_fallback_and_one_substitution(
     assert all(fallbacks.values())
 
     # Without the index or the threshold no suggestion is made; without the index or its Path sets nothing is looked up.
-    if NAME_SUGGEST in lacking or not enabled[NAME_SUGGEST]:
+    silent = [technique for technique in SUGGESTING if technique in lacking or not enabled[technique]]
+    if len(silent) == len(SUGGESTING):
         assert not any(entry["kind"] == "suggestion" for entry in [*result.report["decisions"], *result.report["rejected"]])
+    for technique in silent:
+        assert not any(entry.get("details", {}).get("technique") == technique for entry in result.report["rejected"])
     # Without its threshold, its model or its mapping, or disabled, the classifier predicts nothing.
     if SEMANTIC in lacking or not enabled[SEMANTIC]:
         assert from_the_classifier(result.report) == []

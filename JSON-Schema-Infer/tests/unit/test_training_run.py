@@ -253,7 +253,7 @@ def manifest_of(directory: Path) -> TrainingManifest:
 
 
 def test_what_is_disabled_is_omitted_and_the_run_goes_on(here: Path) -> None:
-    others = ("corpus.name_suggest", "corpus.nearest_schema", "rules.keys", "rules.fd_ind", "values.semantic_type")
+    others = ("corpus.name_suggest", "corpus.cf_suggest", "corpus.nearest_schema", "rules.keys", "rules.fd_ind", "values.semantic_type")
     identifier = Trainer().run(small(**{f"techniques.{name}": False for name in others}), here / "out")
     read = ModelBundle.open(here / "out" / identifier, feature_spec())
     assert read.artifact_names() == [] and read.threshold_names() == []
@@ -434,5 +434,5 @@ def test_a_matrix_of_the_other_split_stops_the_stage(tmp_path: Path, monkeypatch
 def test_a_technique_without_a_stage_is_an_error(tmp_path: Path) -> None:
     state = trainer.TrainingState(TrainingConfig(NEEDED), tmp_path)
     with pytest.raises(NotImplementedError, match=r"variants\.dbscan"):
-        state.without(("corpus.cf_suggest", "variants.dbscan"), ("x",))
+        state.without(("groups.bmf", "variants.dbscan"), ("x",))
     assert state.omissions == []

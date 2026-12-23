@@ -44,15 +44,24 @@ class ThresholdSpec:
     integer: bool = False
     grid: Callable[[Any], Any] | None = None  # candidate values for the fit, from the validation examples; the ends of the range are always tried
     trainer_only: bool = False  # read by the Trainer alone: no run reads it, and a Model_Bundle without it is complete
+    shared_with: tuple[str, ...] = ()  # the other Techniques that read it, at the same Decision_Point kind
 
     def __post_init__(self) -> None:
-        if self.technique not in registry.TECHNIQUES:
-            raise ValueError(f"Learned_Threshold {self.name!r}: {self.technique!r} is not a registered Technique")
+        for reader in self.readers:
+            if reader not in registry.TECHNIQUES:
+                raise ValueError(f"Learned_Threshold {self.name!r}: {reader!r} is not a registered Technique")
+        if len(set(self.readers)) != len(self.readers):
+            raise ValueError(f"Learned_Threshold {self.name!r} names a Technique twice")
         if self.decision_point not in registry.decision_point_kinds():
             raise ValueError(f"Learned_Threshold {self.name!r}: {self.decision_point!r} is not a Decision_Point kind")
         low, high = self.admissible
         if not (math.isfinite(low) and math.isfinite(high) and low <= high):
             raise ValueError(f"Learned_Threshold {self.name!r}: the admissible range is two finite numbers, low <= high")
+
+    @property
+    def readers(self) -> tuple[str, ...]:
+        """The Techniques that read it: the one it is registered for, then those it is shared with."""
+        return (self.technique, *self.shared_with)
 
     @property
     def group(self) -> str:
@@ -143,9 +152,15 @@ register(ThresholdSpec("lof.score", "robust.lof", "document_outlier", OUTLIER_FL
 register(ThresholdSpec("lof.n_neighbors", "robust.lof", "document_outlier", OUTLIER_FLAG_F1, (1, 1_000), integer=True, grid=lambda val: list(LOF_NEIGHBORS_GRID)))
 
 # The Corpus_Advisor (Requirement 24 criterion 5): the Confidence at or above which a suggested Constraint is accepted.
-# It is read where a suggestion is accepted, before the suggestion is a candidate of any Decision_Point.
+# It is read where a suggestion is accepted, before the suggestion is a candidate of any Decision_Point, and it is the
+# one cut-off of both suggesting Techniques.
 SUGGESTION_F1: Final = "F1 of accepted suggestions versus the source schema's Constraints"
-register(ThresholdSpec("corpus.suggest_min_confidence", "corpus.name_suggest", "suggestion", SUGGESTION_F1, (0.0, 1.0), grid=quantiles_of("corpus.suggest_min_confidence")))
+register(
+    ThresholdSpec(
+        "corpus.suggest_min_confidence", "corpus.name_suggest", "suggestion", SUGGESTION_F1, (0.0, 1.0),
+        grid=quantiles_of("corpus.suggest_min_confidence"), shared_with=("corpus.cf_suggest",),
+    )
+)  # fmt: skip
 
 # The Semantic_Type_Classifier (13.7): the least calibrated probability at which its prediction gives a candidate.
 SEMANTIC_F1: Final = "F1 of the emitted Format or Pattern versus the declared Format"
@@ -188,7 +203,7 @@ def spec(name: str) -> ThresholdSpec:
 
 def read_by(technique_id: str, kind: str) -> list[str]:
     """The Learned_Thresholds a Technique reads at a Decision_Point kind, in code-point order."""
-    return sorted(name for name, held in THRESHOLDS.items() if held.technique == technique_id and held.decision_point == kind and not held.trainer_only)
+    return sorted(name for name, held in THRESHOLDS.items() if technique_id in held.readers and held.decision_point == kind and not held.trainer_only)
 
 
 class _Bundle(Protocol):

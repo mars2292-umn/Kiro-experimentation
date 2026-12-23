@@ -41,7 +41,7 @@ from jsinfer.core.determinism import rng
 from jsinfer.core.report import ReportBuilder
 from jsinfer.core.views import FlagSet
 from jsinfer.io.validator import Validator
-from jsinfer.corpus.advisor import CorpusAdvisor, nearest_artifact
+from jsinfer.corpus.advisor import CorpusAdvisor, nearest_artifact, suggestion_artifact
 from jsinfer.learn.bundle import CORPUS_INDEX, SEMANTIC_CLASSIFIER, SEMANTIC_MAPPING, ModelBundle, decision_model_artifact, record_substitution
 from jsinfer.learn.features import feature_spec
 
@@ -84,6 +84,11 @@ def _corpus_index(bundle: ModelBundle, config: Any, kind: str) -> tuple[str, Any
     return CORPUS_INDEX, bundle.corpus_index()
 
 
+def _sibling_index(bundle: ModelBundle, config: Any, kind: str) -> tuple[str, Any]:
+    """The Corpus_Index with its sibling counts."""
+    return suggestion_artifact(bundle, "corpus.cf_suggest")
+
+
 def _semantic_classifier(bundle: ModelBundle, config: Any, kind: str) -> tuple[str, Any]:
     """The Semantic_Type_Classifier: its model, and the mapping of its classes when the model is there."""
     model = bundle.semantic_classifier()
@@ -101,6 +106,7 @@ ARTIFACTS: dict[str, Artifact] = {
     "decide.dm_merge_split": _decision_model,
     "values.semantic_type": _semantic_classifier,
     "corpus.name_suggest": _corpus_index,
+    "corpus.cf_suggest": _sibling_index,
     "corpus.nearest_schema": lambda bundle, config, kind: nearest_artifact(bundle),
 }
 """The artifact each Technique needs from the Model_Bundle. A Technique with no row needs none; the task that

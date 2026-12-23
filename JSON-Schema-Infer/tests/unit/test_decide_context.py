@@ -204,7 +204,7 @@ def test_the_semantic_type_classifier_needs_its_model_and_its_mapping(make_ctx, 
 
 
 def test_the_five_decision_model_techniques_have_an_artifact_row() -> None:
-    others = ["corpus.name_suggest", "corpus.nearest_schema", "values.semantic_type"]
+    others = ["corpus.name_suggest", "corpus.cf_suggest", "corpus.nearest_schema", "values.semantic_type"]
     assert sorted(context.ARTIFACTS) == sorted([*others, *(id for id in registry.TECHNIQUES if id.startswith("decide.dm_"))])
 
 

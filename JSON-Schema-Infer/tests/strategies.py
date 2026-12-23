@@ -1810,6 +1810,8 @@ def vote_matrices(draw: st.DrawFn, max_rows: int = 12, max_functions: int = 5, n
 CORPUS_FIELD_NAMES: Final = ("email", "EMAIL", "emailAddress", "email_address", "id", "name", "n", "state", "code")
 """Field names as written; some are spellings of one normalized name."""
 CORPUS_PARENTS: Final = (None, "user", "items", "Order")
+CORPUS_SIBLINGS: Final = ("created_at", "createdAt", "kind", "total", "owner-id", "ownerId", "email")
+"""Keys of the fields beside a field, as written; some are spellings of one normalized name, and one is a field name too."""
 CORPUS_CONSTRAINTS: Final[tuple[tuple[str, Any], ...]] = (
     ("format", "email"), ("format", "uuid"), ("format", "date"), ("format", "hostname"), ("format", "ipv4"),
     ("pattern", "^[a-z]"), ("pattern", "^(?:[A-Z]{2}-[0-9]{3})$(?!\\n)"), ("pattern", "@"), ("pattern", "("),
@@ -1845,8 +1847,10 @@ def corpus_index_contents(draw: st.DrawFn) -> tuple[list[Any], tuple[str, ...]]:
 
     One to four schemas (``IndexedSchema``), each with the counts of up to five (parent-key context, name) pairs
     from a small pool, so that one name is often defined in several schemas and contexts, and for each pair up to
-    four Constraints with how many of its definitions declare them. The excluded identifiers are some of the
-    schemas' and now and then one no schema has.
+    four Constraints with how many of its definitions declare them. Each schema also has the sibling counts of up
+    to three of the names of ``CORPUS_SIBLINGS``: the definitions beside the name, and for up to three Constraints
+    of the same pool how many of those declare them, so that a Constraint is often suggested by a name and by a
+    sibling. The excluded identifiers are some of the schemas' and now and then one no schema has.
     """
     from jsinfer.core.determinism import canonical_bytes
     from jsinfer.core.jsonvalue import canonical_value
@@ -1855,6 +1859,7 @@ def corpus_index_contents(draw: st.DrawFn) -> tuple[list[Any], tuple[str, ...]]:
 
     names = draw(st.lists(st.sampled_from(CORPUS_FIELD_NAMES), min_size=1, max_size=4, unique=True))
     schemas = []
+    declared: list[tuple[str, Any]] = []  # the Constraints some definition declares, which the siblings' are mostly drawn from
     for at in range(draw(st.integers(1, 4))):
         definitions: dict[Any, int] = {}
         constraints: dict[Any, int] = {}
@@ -1865,7 +1870,15 @@ def corpus_index_contents(draw: st.DrawFn) -> tuple[list[Any], tuple[str, ...]]:
             definitions[key] = draw(st.integers(1, 4))
             for keyword, value in draw(st.lists(st.sampled_from(CORPUS_CONSTRAINTS), min_size=draw(st.integers(0, 3)) and 1, max_size=4, unique_by=repr)):
                 constraints[(*key, (keyword, canonical_bytes(canonical_value(value)).decode("utf-8")))] = draw(st.integers(1, definitions[key]))
-        schemas.append(IndexedSchema(f"schema-{at}", "generated", FieldCounts(definitions, constraints)))
+                declared.append((keyword, value))
+        siblings: dict[Any, int] = {}
+        sibling_constraints: dict[Any, int] = {}
+        for sibling in sorted({normalize_name(key) for key in draw(st.lists(st.sampled_from(CORPUS_SIBLINGS), min_size=draw(st.integers(0, 3)) and 1, max_size=3, unique=True))}):
+            siblings[sibling] = draw(st.integers(1, 4))
+            pool = st.sampled_from(declared) | st.sampled_from(CORPUS_CONSTRAINTS) if declared else st.sampled_from(CORPUS_CONSTRAINTS)
+            for keyword, value in draw(st.lists(pool, min_size=draw(st.integers(0, 3)) and 1, max_size=3, unique_by=repr)):
+                sibling_constraints[sibling, (keyword, canonical_bytes(canonical_value(value)).decode("utf-8"))] = draw(st.integers(1, siblings[sibling]))
+        schemas.append(IndexedSchema(f"schema-{at}", "generated", FieldCounts(definitions, constraints, siblings, sibling_constraints)))
     identifiers = [schema.id for schema in schemas]
     excluded = draw(st.lists(st.sampled_from([*identifiers, "no-such-schema"]), max_size=draw(st.sampled_from([0, 1, 1, len(identifiers)])), unique=True))
     return schemas, tuple(sorted(excluded))

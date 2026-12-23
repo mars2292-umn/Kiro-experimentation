@@ -56,10 +56,11 @@ A training run
 
 The Corpus_Index (24.1)
     The stage that builds it reads the schemas chosen of the training split and no other, counts their field
-    definitions and the Constraints these declare (``corpus.index``), and writes two files whose bytes depend on
-    their content alone: ``corpus/index.sqlite`` and ``corpus/paths.jsonl``. With every Technique of the
-    Corpus_Advisor off, the index is omitted. ``corpus.suggest_min_confidence`` is fitted with the other
-    Learned_Thresholds, on what that index suggests for the fields of the validation-split collections.
+    definitions and the Constraints these declare, by the definition's name and by the names of its siblings
+    (``corpus.index``), and writes two files whose bytes depend on their content alone: ``corpus/index.sqlite``
+    and ``corpus/paths.jsonl``. With every Technique of the Corpus_Advisor off, the index is omitted.
+    ``corpus.suggest_min_confidence`` is fitted with the other Learned_Thresholds, on what that index suggests for
+    the fields of the validation-split collections to the suggesting Techniques that are on.
 
 The Semantic_Type_Classifier (21.4 to 21.6, 21.9)
     Its stage makes a row of every field of the generated collections that was given a string
@@ -1145,7 +1146,7 @@ def _fit_thresholds(state: TrainingState) -> None:
         # What the calibrated classifier predicts for the fields of the validation-split collections.
         built[thresholds.SEMANTIC_F1] = semantic_validation(state.artifacts[SEMANTIC_CLASSIFIER], val, config, data)
     with tempfile.TemporaryDirectory(prefix="jsinfer-train-") as held:
-        if state.indexed is not None and cfg.techniques["corpus.name_suggest"]:
+        if state.indexed is not None and any(cfg.techniques[technique] for technique in thresholds.spec("corpus.suggest_min_confidence").readers):
             # The suggestions the validation-split fields would get from the index of the training split.
             file = FilePath(held) / "index.sqlite"
             file.write_bytes(state.artifacts[CORPUS_INDEX])
