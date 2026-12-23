@@ -320,7 +320,7 @@ class DependencyMiner:
     def cooccurrence(self, variant: View, p: Presence, groups: list[FieldGroup], ctx: Ctx) -> list[Rule]: ...  # 9.3–9.9
     def discriminator(self, view: View, variants: list[View], ctx: Ctx) -> TaggedUnion | None: ...  # 10
     def exclusions(self, view: View, groups: list[FieldGroup], branches: list[SchemaNode], ctx: Ctx) -> list[Exclusion]: ...  # 11
-    def keys_refs_fds(self, model: SchemaModel, views: ViewIndex, ctx: Ctx) -> list[Annotation]: ...  # 12
+    def keys_refs_fds(self, model: SchemaModel, root: View, ctx: Ctx) -> list[Annotation]: ...  # 12 (as built: the root view; the pass indexes the Paths itself)
 ```
 
 - **Co-occurrence.** Antecedent rows ⊆ consequent rows is tested with packed bitsets. The redundancy reduction of 9.5 works on the implication graph: required fields and Field_Group cliques are treated as given, and each strongly connected component collapses to a canonical cycle in code-point order. Edges implied transitively are dropped, which produces a canonical transitive reduction. Each candidate that passes the Support filter is its own Decision_Point, compared against the Variant subschema without it. A rule that every object satisfies changes only the model bits and the Record's presence terms, so each candidate is scored by exchanging those terms (`MDLScorer.presence_bits`), which equals full scoring. A candidate's Confidence is `(count(a) + 1) / (count(a) + 2)` (see Open Decisions).
@@ -332,6 +332,8 @@ class DependencyMiner:
   - Inclusion: `p = 2^−d_A`.
 
   The Learned_Thresholds calibrate the scale.
+
+  As built (task 56): the pass is `deps/keys.py`. It mines a Path only when the Path has a subschema of its own (one that stands at no other Path; a `$ref` counts, and an annotation is then written beside it), so the Paths inside a Shared_Definition used at two sites or inside a recursive one are left out. The enclosing object of a dependency is the nearest one. The three Decision_Point kinds are selected by the Learned_Threshold alone (`cutoff_only` in the registry): a candidate at or above it is the one candidate offered, and one below it is recorded with the outcome `none`, its Confidence and the threshold. The three Learned_Thresholds are fitted to one objective, the F1 of the candidates found on one half of a validation collection against those that still hold on the other half.
 
 ### Value_Inferrer (Requirements 13–16)
 

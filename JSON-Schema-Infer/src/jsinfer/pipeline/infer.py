@@ -69,6 +69,7 @@ from jsinfer.kernel.stamp import kernel_stamp
 from jsinfer.pipeline.soundness import STAGE as SOUNDNESS
 from jsinfer.pipeline.soundness import Sound, finalize_provenance, flagged_places, recheck_one_of, run_soundness
 from jsinfer.robust.outliers import OutlierDetector, abandon, apply_document_flags, flagged_documents
+from jsinfer.deps.tagged_unions import DependencyMiner
 from jsinfer.structure.analyzer import STAGE as STRUCTURE_ANALYZER
 from jsinfer.structure.analyzer import StructureAnalyzer
 from jsinfer.structure.shared_defs import SharedDefinitionPass
@@ -331,9 +332,8 @@ def _analyze(store: ObservationStore, segments: Sequence[Sequence[int]], ctx: Ct
         ctx.report.forget_between(first, ctx.report.mark())
         abandon(ctx)
         models = _walk(store, segments, ctx)
-    for kind in ("key", "reference", "fd"):
-        call_point(ctx, kind)
     for model in models:
+        DependencyMiner().keys_refs_fds(model, root_view(store, ctx.flags), ctx)  # after the Shared_Definition pass, before the soundness check (12)
         _recheck(model, ctx)  # what the passes at these call points change may stand inside a branch
     return models
 

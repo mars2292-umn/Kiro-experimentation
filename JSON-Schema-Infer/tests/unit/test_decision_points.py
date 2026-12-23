@@ -273,7 +273,7 @@ def test_describe_follows_the_default_state_of_an_entry(monkeypatch: pytest.Monk
     by_id = {entry.id: entry for entry in registry.describe()}
     assert by_id["values.pattern"].default_enabled is True
     assert by_id["decide.mdl"].default_enabled is True  # implemented since the DecisionEngine
-    assert by_id["rules.keys"].default_enabled is False
+    assert by_id["groups.bmf"].default_enabled is False  # not implemented
 
 
 def test_an_unregistered_serving_id_is_refused() -> None:

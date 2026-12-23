@@ -1,8 +1,8 @@
 """Property 19: Emitted rules hold and are irredundant (Requirements 9.5, 9.6, 11.5, 11.6, 12.6, 12.7, 12.8).
 
-This file holds the Co_Occurrence_Rule and the Exclusion_Rule clauses. The
-``x-key``, ``x-references``, ``x-functional-dependency`` and ``uniqueItems``
-clauses are added by task 56.
+This file holds the Co_Occurrence_Rule and the Exclusion_Rule clauses, and
+the ``x-key``, ``x-references``, ``x-functional-dependency`` and
+``uniqueItems`` clauses (task 56).
 
 Variants with planted implications, cycles and required fields go through
 mining, the Support filter, selection, reduction and emission, with the MDL
@@ -37,13 +37,28 @@ which they are added is rejected, and the record of each entry says which
 of the two tests selected its rule: the description length, with the two
 lengths, or the Confidence, which is computed again here from the
 documents.
+
+The keys, references and dependencies (task 56) are read from whole runs
+over documents of a fixed shape, under hand-set values of the three
+Learned_Thresholds, with nothing flagged. The emitted schema is walked from
+its root, a ``$ref`` continuing in its ``$defs`` entry, and each annotation
+is read with the Path of the schema object that carries it: ``x-key`` as a
+scope, ``x-references`` as the text of a Path that carries an ``x-key``,
+``x-functional-dependency`` as a list of determinant and dependent Paths
+below the annotated object through keys alone. What each says is checked on
+the documents with an equality written here, its Confidence is computed
+again from the counts and is at or above the threshold of its kind, and
+``uniqueItems`` stands only on a List whose elements are all scalars and
+whose element subschema carries an ``x-key``.
 """
 
 from __future__ import annotations
 
+import copy
 import itertools
 import json
 import math
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -53,10 +68,12 @@ from hypothesis import strategies as st
 
 from jsinfer.config.run_config import RunConfiguration
 from jsinfer.core.observations import build_store
+from jsinfer.core.paths import ELEM, KEY, parse
 from jsinfer.core.schema_model import SchemaNode, node_to_document
 from jsinfer.core.views import FlagSet, root_view
 from jsinfer.decide.context import make_context
 from jsinfer.deps.cooccurrence import add_dependencies, given_entries, reduce_rules
+from jsinfer.deps.keys import fd_confidence, key_confidence, reference_confidence
 from jsinfer.io.validator import Validator
 from jsinfer.kernel import adapter
 from jsinfer.learn.bundle import ModelBundle
@@ -339,3 +356,160 @@ def test_emitted_exclusion_rules_hold_and_were_selected(
     for entry in result.report["decisions"]:
         if entry["kind"] == "exclusion_rule" and entry["selected"] == "none":
             assert entry["details"]["members"] and entry["details"]["rule_confidence"] < least
+
+
+# --- keys, references and Functional_Dependencies (12.6, 12.7, 12.8) ---------------------------------
+
+KEY_CUTS = (0.0, 0.5, 0.9)
+_POOL = st.sampled_from([0, 1, 1.0, 2, 3, 4, None, "1", "x", "y", True])
+
+
+_TAG = st.sampled_from(["p", "q", "r", "s", "t", 1, 1.0])
+_TAGS = st.lists(_TAG, max_size=6, unique_by=lambda value: str(float(value)) if isinstance(value, int | float) else value) | st.lists(_TAG, max_size=3)
+
+
+def _some(names: str) -> st.SearchStrategy[dict[str, Any]]:
+    return st.fixed_dictionaries({}, optional={name: _POOL for name in names})
+
+
+linked_documents = st.lists(
+    st.fixed_dictionaries(
+        {"id": st.integers(0, 40)},
+        optional={"a": _POOL, "b": _POOL, "o": _some("cd"), "rows": st.lists(_some("ef"), max_size=3), "tags": _TAGS},
+    ),
+    min_size=2, max_size=14,
+)  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def key_bundles(tmp_path_factory: pytest.TempPathFactory) -> dict[float, str]:
+    directory = Path(tmp_path_factory.mktemp("p19k"))
+    names = ("keys.min_confidence", "ind.min_confidence", "fd.min_confidence")
+    return {
+        least: str(write_bundle(directory / str(number), thresholds={name: {"value": value} for name, value in {**VALID_THRESHOLDS, **dict.fromkeys(names, least)}.items()}))
+        for number, least in enumerate(KEY_CUTS)
+    }  # fmt: skip
+
+
+def _same(value: Any) -> Any:
+    """What two scalars share exactly when they are equal as JSON Schema instances."""
+    return (type(value).__name__, value) if value is None or isinstance(value, bool | str) else ("number", Fraction(value))
+
+
+def _at(documents: list[Any], path: str) -> list[tuple[Any, Any]]:
+    """The values at a Path, each with a mark of its nearest enclosing array (None outside every array)."""
+    held: list[tuple[Any, Any]] = [(document, None) for document in documents]
+    for step in parse(path):
+        below: list[tuple[Any, Any]] = []
+        for at, (value, array) in enumerate(held):
+            if step.kind == KEY and isinstance(value, dict) and step.key in value:
+                below.append((value[step.key], array))
+            elif step.kind == ELEM and isinstance(value, list):
+                below += [(element, (len(below), at, id(value))) for element in value]
+        if step.kind == ELEM:
+            below = [(element, mark[2]) for element, mark in below]
+        held = below
+    return held
+
+
+def _annotated(document: Any) -> list[tuple[str, str, dict[str, Any]]]:
+    """Every schema object of the document with the Path it stands at and its pointer, a ``$ref`` followed into ``$defs``."""
+    found: list[tuple[str, str, dict[str, Any]]] = []
+
+    def walk(schema: Any, path: str, pointer: str, depth: int) -> None:
+        if not isinstance(schema, dict) or depth > 12:  # noqa: PLR2004
+            return
+        found.append((path, pointer, schema))
+        if "$ref" in schema:
+            name = schema["$ref"].rsplit("/", 1)[-1]
+            walk(document["$defs"][name], path, f"/$defs/{name}", depth + 1)
+        for keyword in ("anyOf", "oneOf", "allOf"):
+            for index, branch in enumerate(schema.get(keyword, ())):
+                walk(branch, path, f"{pointer}/{keyword}/{index}", depth + 1)
+        for name, below in schema.get("properties", {}).items():
+            walk(below, f"{path}.{name}", f"{pointer}/properties/{name}", depth + 1)
+        for index, below in enumerate(schema.get("prefixItems", ())):
+            walk(below, f"{path}[*]", f"{pointer}/prefixItems/{index}", depth + 1)
+        if "items" in schema:
+            walk(schema["items"], f"{path}[*]", f"{pointer}/items", depth + 1)
+
+    walk(document, "$", "", 0)
+    return found
+
+
+# Feature: json-schema-inference, Property 19: Emitted rules hold and are irredundant
+@settings(suppress_health_check=[HealthCheck.too_slow, HealthCheck.data_too_large])
+@given(linked_documents, st.sampled_from(KEY_CUTS), st.integers(1, 3), st.booleans())
+def test_emitted_keys_references_and_dependencies_hold(key_bundles: dict[float, str], drawn: list[dict[str, Any]], least: float, copies: int, shared: bool) -> None:
+    # Repeating the documents takes every collection-scope key away and leaves the dependencies with repeats.
+    documents = [copy.deepcopy(document) for _ in range(copies) for document in drawn]  # each array an object of its own
+    off = {**KEEP_ALL, **({} if shared else PATH_BY_PATH)}
+    result = run(documents, {"model_bundle": key_bundles[least], "workers": 1, **off}).result
+    document, records = result.document, json.loads(result.explanation_bytes)["records"]
+    assert result.report["outliers"]["items"] == [] and result.report["status"] == {"state": "ok"}
+    places = _annotated(document)
+    keyed = {path for path, _, schema in places if "x-key" in schema}
+    seen = {"x-key": 0, "x-references": 0, "x-functional-dependency": 0, "uniqueItems": 0}
+
+    for path, pointer, schema in places:
+        if "x-key" in schema:
+            seen["x-key"] += 1
+            held = _at(documents, path)
+            values = [_same(value) for value, _ in held]
+            assert all(not isinstance(value, dict | list) for value, _ in held)
+            if schema["x-key"] == "collection":
+                assert len(values) >= 2 and len(set(values)) == len(values)  # noqa: PLR2004
+            else:
+                assert schema["x-key"] == "array" and len({(array, value) for (_, array), value in zip(held, values, strict=True)}) == len(values)
+                assert len(set(values)) < len(values)
+            record = records[f"{pointer}/x-key"]
+            assert record["technique"] == "rules.keys" and record["cutoff"] == {"source": "keys.min_confidence", "value": least}
+            assert record["confidence"] == key_confidence(len(values)) >= least
+        if "x-references" in schema:
+            seen["x-references"] += 1
+            target = schema["x-references"]
+            assert target in keyed and target != path
+            own, other = {_same(value) for value, _ in _at(documents, path)}, {_same(value) for value, _ in _at(documents, target)}
+            assert own and own <= other
+            record = records[f"{pointer}/x-references"]
+            assert record["technique"] == "rules.fd_ind" and record["cutoff"] == {"source": "ind.min_confidence", "value": least}
+            assert record["confidence"] == reference_confidence(len(own)) >= least
+        if "x-functional-dependency" in schema:
+            seen["x-functional-dependency"] += 1
+            entries = schema["x-functional-dependency"]
+            assert entries == sorted(entries, key=lambda entry: (parse(entry["determinant"]), parse(entry["dependent"]))) and len(entries) == len({json.dumps(entry, sort_keys=True) for entry in entries})
+            record = records[f"{pointer}/x-functional-dependency"]
+            assert record["technique"] == "rules.fd_ind" and record["cutoff"] == {"source": "fd.min_confidence", "value": least}
+            weakest = 1.0
+            for entry in entries:
+                assert set(entry) == {"determinant", "dependent"} and entry["determinant"] != entry["dependent"]
+                below = [parse(entry[side])[len(parse(path)) :] for side in ("determinant", "dependent")]
+                assert all(entry[side].startswith(path) and steps and all(step.kind == KEY for step in steps) for side, steps in zip(("determinant", "dependent"), below, strict=True))
+                pairs = []
+                for value, _ in _at(documents, path):
+                    sides = []
+                    for steps in below:
+                        inner: Any = value
+                        for step in steps:
+                            inner = inner[step.key] if isinstance(inner, dict) and step.key in inner else _at  # `_at` stands for "absent"
+                        sides.append(inner)
+                    if isinstance(value, dict) and _at not in sides:
+                        pairs.append((_same(sides[0]), _same(sides[1])))
+                first = [a for a, _ in pairs]
+                assert len(set(pairs)) == len(set(first)) < len(first)  # each determinant value with one dependent value, and one of them twice
+                weakest = min(weakest, fd_confidence(len(first), len(set(first))))
+            assert record["confidence"] == weakest >= least
+        if "uniqueItems" in schema:
+            seen["uniqueItems"] += 1
+            assert schema["uniqueItems"] is True and "prefixItems" not in schema and isinstance(schema.get("items"), dict)
+            elements = _at(documents, f"{path}[*]")
+            assert f"{path}[*]" in keyed and "x-key" in schema["items"] and all(not isinstance(value, dict | list) for value, _ in elements)
+            assert len({(array, _same(value)) for value, array in elements}) == len(elements)
+            assert records[f"{pointer}/uniqueItems"]["technique"] == "rules.keys"
+    for keyword, count in seen.items():
+        event(f"{keyword}: {'some' if count else 'none'}")
+    # A candidate that was not selected is in the report with its Confidence below the threshold, and is not written.
+    for entry in result.report["decisions"]:
+        if entry["kind"] in ("key", "reference", "fd"):
+            assert entry["details"]["threshold"]["value"] == least
+            assert (entry["selected"] == "none") == (entry["details"]["confidence"] < least)

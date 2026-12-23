@@ -127,6 +127,13 @@ register(ThresholdSpec("tagged.branch_support", "rules.decision_trees", "discrim
 EXCLUSION_RULE_F1: Final = "F1 of emitted Exclusion_Rules against the source schema"
 register(ThresholdSpec("exclusion.min_confidence", "rules.exclusion", "exclusion_rule", EXCLUSION_RULE_F1, (0.0, 1.0), grid=quantiles_of("exclusion.min_confidence")))
 
+# Keys, references and Functional_Dependencies (Requirement 12 criterion 6): the Confidence below which a candidate of
+# the kind is discarded. No source schema declares such a candidate, so what is true of one is read off the documents.
+SPLIT_HALF_F1: Final = "F1 where a true candidate is one found on one half of a validation collection that still holds on the other half"
+register(ThresholdSpec("keys.min_confidence", "rules.keys", "key", SPLIT_HALF_F1, (0.0, 1.0), grid=quantiles_of("keys.min_confidence")))
+register(ThresholdSpec("ind.min_confidence", "rules.fd_ind", "reference", SPLIT_HALF_F1, (0.0, 1.0), grid=quantiles_of("ind.min_confidence")))
+register(ThresholdSpec("fd.min_confidence", "rules.fd_ind", "fd", SPLIT_HALF_F1, (0.0, 1.0), grid=quantiles_of("fd.min_confidence")))
+
 # The Outlier_Detector (Requirement 17 criterion 1): the anomaly score above which a document is flagged, for each of
 # the two Techniques, and the neighbourhood of the Local Outlier Factor. An Isolation Forest score lies in (0, 1].
 OUTLIER_FLAG_F1: Final = "F1 of flagging the corrupt documents"

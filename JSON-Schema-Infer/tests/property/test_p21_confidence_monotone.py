@@ -2,8 +2,10 @@
 
 This file holds the Exclusion_Rule clause: for expected co-presence counts
 E1 < E2 at one Path, the Confidences satisfy c(E1) < c(E2), and both lie in
-[0, 1]. The clause on Key, Reference and Functional_Dependency candidates is
-added by task 56.
+[0, 1]; and the clause on Key, Reference and Functional_Dependency
+candidates (task 56): of two candidates of one kind with the same ratio of
+distinct values to Observations, the one with more Observations has a
+Confidence at least as high, and every Confidence lies in [0, 1].
 
 The Confidence is ``1 - exp(-E)``. In floating point it reaches 1 near
 E = 37 and cannot grow beyond it, so the strict comparison is checked for
@@ -21,6 +23,7 @@ from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from jsinfer.deps.exclusions import confidence, expected_copresence
+from jsinfer.deps.keys import FdCandidate, KeyCandidate, ReferenceCandidate, fd_confidence, key_confidence, reference_confidence
 
 COUNTS = st.floats(0.0, 30.0, allow_nan=False)
 
@@ -52,3 +55,25 @@ def test_a_candidate_with_more_frequent_members_has_the_higher_confidence(n: int
     assert 0.0 < smaller < larger <= n
     assert 0.0 < confidence(smaller) <= confidence(larger) <= 1.0
     assert smaller > 30 or larger - smaller < 1e-6 * max(1.0, larger) or confidence(smaller) < confidence(larger)  # noqa: PLR2004
+
+
+# Feature: json-schema-inference, Property 21: Confidence functions are monotone
+@given(st.integers(1, 2000), st.integers(1, 2000), st.integers(1, 50), st.integers(2, 50))
+def test_more_observations_at_the_same_ratio_give_no_lower_confidence(n: int, part: int, factor: int, more: int) -> None:
+    # A candidate with n Observations and d distinct values, and one with the same ratio and `more` times as many.
+    d = min(n, part)
+    n, d = n * factor, d * factor
+    larger_n, larger_d = n * more, d * more
+    assert larger_d * n == d * larger_n and larger_n > n
+    for smaller, larger in (
+        (key_confidence(n), key_confidence(larger_n)),
+        (reference_confidence(d), reference_confidence(larger_d)),
+        (fd_confidence(n, d), fd_confidence(larger_n, larger_d)),
+        (KeyCandidate((), "collection", n, d).confidence, KeyCandidate((), "collection", larger_n, larger_d).confidence),
+        (ReferenceCandidate((), (), n, d).confidence, ReferenceCandidate((), (), larger_n, larger_d).confidence),
+        (FdCandidate((), (), (), n, d).confidence, FdCandidate((), (), (), larger_n, larger_d).confidence),
+    ):  # fmt: skip
+        assert 0.0 <= smaller <= larger <= 1.0
+    # The functions are those of the counts alone, and grow with what makes chance less likely.
+    assert key_confidence(n) <= key_confidence(n + 1) and reference_confidence(d) <= reference_confidence(d + 1)
+    assert fd_confidence(n + 1, d) >= fd_confidence(n, d) >= fd_confidence(n, min(n, d + 1))

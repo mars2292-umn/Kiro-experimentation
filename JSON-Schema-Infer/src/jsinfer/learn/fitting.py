@@ -41,6 +41,13 @@ The objectives
     sets of field sets, over all examples together. Description length takes no part: the threshold is what selects
     a rule that description length does not. Where no schema declares such a set there is no example.
 
+    *Keys, references and Functional_Dependencies.* No source schema declares one, so the documents say what is
+    true. The documents of a collection are cut into two halves by a seeded permutation. The candidates of the
+    three kinds are mined on the first half, read Path by Path through its Naive_Merge schema, every key candidate
+    taken as selected and no sample drawn. An example is one candidate, with its Confidence and whether its pattern
+    still holds on the second half. For a value, the candidates whose Confidence reaches it are selected, and the
+    F1 compares them with those that hold, over all examples of the kind together.
+
 What does not depend on the value (the flattened objects, their signatures, the description lengths, the mined and
 judged rules) is kept in ``ValidationExamples.cache``.
 """
@@ -61,7 +68,7 @@ from jsinfer.config import registry, thresholds
 from jsinfer.config.resources import CHUNK_SIZE, EXCLUSION_MAX_CLIQUES, EXCLUSION_MAX_MEMBERS, IFOREST_N_ESTIMATORS, SYNTH_MAX_DEPTH, SYNTH_MAX_NODES, WORKERS
 from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration
 from jsinfer.config.thresholds import (
-    DEPENDENT_REQUIRED_F1, EXCLUSION_RULE_F1, LABELING_VOTES, LOF_NEIGHBORS_GRID, OUTLIER_FLAG_F1, SUGGESTION_F1, TAGGED_UNION_F1, VARIANT_ARI,
+    DEPENDENT_REQUIRED_F1, EXCLUSION_RULE_F1, LABELING_VOTES, LOF_NEIGHBORS_GRID, OUTLIER_FLAG_F1, SPLIT_HALF_F1, SUGGESTION_F1, TAGGED_UNION_F1, VARIANT_ARI,
     ThresholdSpec,
 )  # fmt: skip
 from jsinfer.corpus.advisor import MIN_CONFIDENCE as SUGGEST_MIN_CONFIDENCE
@@ -69,6 +76,7 @@ from jsinfer.corpus.advisor import CorpusAdvisor, failed_condition, field_of
 from jsinfer.corpus.index import SUGGESTIBLE, constraint_text
 from jsinfer.io.validator import Validator
 from jsinfer.core.observations import build_store
+from jsinfer.core.determinism import rng
 from jsinfer.core.paths import ROOT, Path
 from jsinfer.core.provenance import laplace
 from jsinfer.core.sampling import sample_indices
@@ -78,7 +86,7 @@ from jsinfer.core.workers import single_threaded
 from jsinfer.decide.context import InferenceContext, make_context
 from jsinfer.decide.engine import MDL_TECHNIQUE
 from jsinfer.deps.cooccurrence import MIN_CONFIDENCE, MIN_SUPPORT, Pair, cooccurrence, derives, mine, reduce_rules, select, supported
-from jsinfer.deps import exclusions
+from jsinfer.deps import exclusions, keys
 from jsinfer.deps.presence import Presence, presence
 from jsinfer.deps.tagged_unions import BRANCH_SUPPORT, DiscriminatorCandidate, mine_candidates
 from jsinfer.io.load import load_schema
@@ -628,6 +636,61 @@ def exclusion_rule_f1(val: ValidationExamples, spec: ThresholdSpec, value: float
 
 
 register_objective(EXCLUSION_RULE_F1, exclusion_rule_f1, _exclusion_examples)
+
+
+# ---------------------------------------------------------------------------
+# Keys, references and Functional_Dependencies
+# ---------------------------------------------------------------------------
+
+SPLIT_HALF: Final = "split_half"  # the purpose of the stream that cuts a collection in two
+
+
+@dataclass(frozen=True)
+class _Held:
+    """A candidate found on the first half of a collection: its Confidence, and whether it holds on the second half."""
+
+    confidence: float
+    holds: bool
+
+
+def _split_half_examples(collections: Sequence[GeneratedCollection], config: RunConfiguration, training_data: str) -> ValidationExamples:
+    """One example per candidate found on the first half of a validation collection, by Learned_Threshold."""
+    found: dict[str, list[ValidationExample]] = {keys.KEYS_MIN_CONFIDENCE: [], keys.IND_MIN_CONFIDENCE: [], keys.FD_MIN_CONFIDENCE: []}
+    chunk = int(config.resources[CHUNK_SIZE])
+    for collection in collections:
+        if collection.split != VAL:
+            continue
+        documents = collection.values()
+        if len(documents) < 4:  # noqa: PLR2004
+            continue  # a half of one document shows no pattern
+        order = rng(config.seed, SPLIT_HALF, collection.schema_id, collection.k).permutation(len(documents))
+        first = [documents[index] for index in sorted(order[: len(documents) // 2].tolist())]
+        second = [documents[index] for index in sorted(order[len(documents) // 2 :].tolist())]
+        mined = keys.mine_documents(first, chunk)
+        other = root_view(build_store(second, chunk), FlagSet())
+        for name, candidates in ((keys.KEYS_MIN_CONFIDENCE, mined.keys), (keys.IND_MIN_CONFIDENCE, mined.references), (keys.FD_MIN_CONFIDENCE, mined.dependencies)):
+            for candidate in candidates:
+                path = candidate.object if isinstance(candidate, keys.FdCandidate) else candidate.path
+                found[name].append(ValidationExample(collection, path, _Held(candidate.confidence, keys.holds(candidate, other))))
+    parts = {
+        name: ValidationExamples(tuple(examples), config, training_data, {name: [example.truth.confidence for example in examples]})
+        for name, examples in found.items()
+    }
+    return ValidationExamples((), config, training_data, parts=parts)
+
+
+def split_half_f1(val: ValidationExamples, spec: ThresholdSpec, value: float, companions: Mapping[str, float]) -> float:
+    """The F1 of the candidates whose Confidence reaches the value against those that hold on the other half."""
+    selected = [example.truth for example in val if example.truth.confidence >= value]
+    correct = sum(1 for held in selected if held.holds)
+    true = sum(1 for example in val if example.truth.holds)
+    if not correct:
+        return 0.0
+    precision, recall = correct / len(selected), correct / true
+    return 2 * precision * recall / (precision + recall)
+
+
+register_objective(SPLIT_HALF_F1, split_half_f1, _split_half_examples)
 
 
 # ---------------------------------------------------------------------------

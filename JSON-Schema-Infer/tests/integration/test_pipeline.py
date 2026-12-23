@@ -17,6 +17,7 @@ from jsinfer.io.validator import Validator
 from jsinfer.kernel import adapter
 from jsinfer.kernel.certify import certify
 from jsinfer.pipeline.infer import Emission, run_pipeline
+from tests.conftest import write_bundle
 from tests.strategies import schema_object_pointers
 
 DOCUMENTS: list[Any] = [
@@ -156,3 +157,67 @@ def test_array_patterns_in_a_whole_run(tmp_path: Path, empty_bundle: Path, make_
     relaxed = SchemaEmitter().layout(last.root)[0]["properties"]["row"]
     assert last.kind == relax.REMOVE and relaxed == {key: value for key, value in row.items() if key != "contains"}
 
+
+
+# --- keys, references and Functional_Dependencies (task 56.4) -----------------------------------------------------------
+
+LEDGER: list[Any] = [
+    {
+        "id": i, "parent": i // 3, "country": ["NO", "PE", "IN"][i % 3], "currency": ["NOK", "PEN", "INR"][i % 3], "labels": [f"l{(i + j) % 7}" for j in range(i % 4)],
+        "lines": [{"no": j + 1, "amount": (i * 3 + j) % 11} for j in range(i % 3 + 1)],
+    }
+    for i in range(80)
+]  # fmt: skip
+
+
+def test_keys_references_and_dependencies_in_a_whole_run(tmp_path: Path) -> None:
+    file = tmp_path / "ledger.jsonl"
+    file.write_bytes(documents_to_jsonl(LEDGER))
+    cuts = {"keys.min_confidence": 0.9, "ind.min_confidence": 0.9, "fd.min_confidence": 0.9}
+    bundle = write_bundle(tmp_path / "bundle", thresholds={name: {"value": value} for name, value in cuts.items()})
+    result = run_pipeline([file], RunConfiguration.resolve({"model_bundle": str(bundle), "workers": 1}))
+    document = result.document
+    properties = document["properties"]
+
+    def below(schema: Any) -> Any:
+        return document["$defs"][definition_name(schema["$ref"])] if "$ref" in schema else schema
+
+    # A key of the collection, a reference to it, and two fields that determine one another.
+    assert properties["id"]["x-key"] == "collection" and properties["parent"]["x-references"] == "$.id" and "x-key" not in properties["parent"]
+    assert {"determinant": "$.country", "dependent": "$.currency"} in document["x-functional-dependency"]
+    assert {"determinant": "$.currency", "dependent": "$.country"} in document["x-functional-dependency"]
+    # A List of scalars that no array repeats one of: `uniqueItems`. A key at a field of object elements: the annotation alone.
+    assert properties["labels"]["uniqueItems"] is True and below(properties["labels"]["items"])["type"] == "string" and properties["labels"]["items"]["x-key"] == "array"
+    lines = properties["lines"]
+    assert lines["items"]["properties"]["no"]["x-key"] == "array" and "uniqueItems" not in lines
+
+    # The soundness check relaxed nothing, the Kernel takes the schema, and the Certificate of the run checks.
+    (counts,) = result.report["soundness"]
+    assert (counts["relaxations"], counts["removals"], counts["failed_first_pass"]) == (0, 0, 0) and result.report["status"] == {"state": "ok"}
+    validator = Validator()
+    compiled = validator.compile(document)
+    assert all(validator.is_valid(compiled, entry) for entry in LEDGER)
+    assert not validator.is_valid(compiled, {**LEDGER[5], "labels": ["l1", "l1"]})  # `uniqueItems` asserts; the annotations do not
+    assert validator.is_valid(compiled, {**LEDGER[5], "id": LEDGER[6]["id"]})
+    adapter.to_root(document)
+    (tmp_path / "schema.json").write_bytes(result.schema_bytes)
+    checked = certify(result.certificate, [file], tmp_path, workers=1)
+    assert (checked.documents, checked.rejected, checked.schemas) == (80, 0, 1)
+
+    records = json.loads(result.explanation_bytes)["records"]
+    assert sorted(records) == sorted(result.pointers.values())
+    for pointer, technique, source in (
+        ("/properties/id/x-key", "rules.keys", "keys.min_confidence"), ("/properties/labels/uniqueItems", "rules.keys", "keys.min_confidence"),
+        ("/properties/parent/x-references", "rules.fd_ind", "ind.min_confidence"), ("/x-functional-dependency", "rules.fd_ind", "fd.min_confidence"),
+    ):  # fmt: skip
+        assert (records[pointer]["technique"], records[pointer]["cutoff"]) == (technique, {"source": source, "value": 0.9})
+        assert records[pointer]["support"]["consistent"] == records[pointer]["support"]["total"] == 80
+
+    # The Schema_Loader returns the annotations unchanged.
+    again = load_schema(document)
+    assert again.fully_supported and SchemaEmitter().layout(again)[0] == document
+
+    # With the default Model_Bundle of the tests, which holds none of the three thresholds, the run writes none of them.
+    plain = run_pipeline([file], RunConfiguration.resolve({"model_bundle": str(write_bundle(tmp_path / "plain")), "workers": 1}))
+    assert not any(keyword in json.dumps(plain.document) for keyword in ('"x-key"', '"x-references"', '"x-functional-dependency"', '"uniqueItems"'))
+    assert {"keys.min_confidence", "ind.min_confidence", "fd.min_confidence"} <= {entry["name"] for entry in plain.report["substitutions"]}

@@ -43,13 +43,14 @@ def reader(tmp_path: Path, values: dict[str, Any], *, enabled: bool = True) -> t
 def test_the_registry_holds_what_the_techniques_name() -> None:
     read_in_runs = {name: held for name, held in thresholds.THRESHOLDS.items() if not held.trainer_only}
     assert sorted(read_in_runs) == [
-        "cooccur.min_confidence", "cooccur.min_support", "corpus.suggest_min_confidence", "dbscan.eps", "dbscan.min_samples", "exclusion.min_confidence", "hdbscan.min_cluster_size",
-        "iforest.score", "lof.n_neighbors", "lof.score", "lsh.keyset_jaccard", "tagged.branch_support",
+        "cooccur.min_confidence", "cooccur.min_support", "corpus.suggest_min_confidence", "dbscan.eps", "dbscan.min_samples", "exclusion.min_confidence", "fd.min_confidence",
+        "hdbscan.min_cluster_size", "iforest.score", "ind.min_confidence", "keys.min_confidence", "lof.n_neighbors", "lof.score", "lsh.keyset_jaccard", "tagged.branch_support",
     ]  # fmt: skip
     named = sorted(name for spec in registry.TECHNIQUES.values() for name in spec.thresholds)
     assert named == sorted(read_in_runs)
+    mined = {"keys.min_confidence": "key", "ind.min_confidence": "reference", "fd.min_confidence": "fd"}
     for name, held in read_in_runs.items():
-        kind, objective = ("cooccurrence_rule", "F1 of emitted `dependentRequired` against the source schema") if name.startswith("cooccur.") else (
+        kind, objective = (mined[name], thresholds.SPLIT_HALF_F1) if name in mined else ("cooccurrence_rule", "F1 of emitted `dependentRequired` against the source schema") if name.startswith("cooccur.") else (
             "discriminator", "F1 of emitted Discriminator branches against the source schema") if name.startswith("tagged.") else (
             "exclusion_rule", "F1 of emitted Exclusion_Rules against the source schema") if name.startswith("exclusion.") else (
             "document_outlier", "F1 of flagging the corrupt documents") if name.startswith(("iforest.", "lof.")) else (
@@ -163,8 +164,9 @@ def test_list_thresholds_of_the_real_registry_on_an_empty_bundle(empty_bundle: P
         ("cooccur.min_confidence", "rules.cooccurrence", None, "missing"), ("cooccur.min_support", "rules.cooccurrence", None, "missing"),
         ("corpus.suggest_min_confidence", "corpus.name_suggest", None, "missing"),
         ("dbscan.eps", "variants.dbscan", None, "missing"), ("dbscan.min_samples", "variants.dbscan", None, "missing"),
-        ("exclusion.min_confidence", "rules.exclusion", None, "missing"),
+        ("exclusion.min_confidence", "rules.exclusion", None, "missing"), ("fd.min_confidence", "rules.fd_ind", None, "missing"),
         ("hdbscan.min_cluster_size", "variants.hdbscan", None, "missing"), ("iforest.score", "robust.isolation_forest", None, "missing"),
+        ("ind.min_confidence", "rules.fd_ind", None, "missing"), ("keys.min_confidence", "rules.keys", None, "missing"),
         ("lof.n_neighbors", "robust.lof", None, "missing"), ("lof.score", "robust.lof", None, "missing"),
         ("lsh.keyset_jaccard", "variants.minhash_lsh", None, "missing"),
         ("tagged.branch_support", "rules.decision_trees", None, "missing"),

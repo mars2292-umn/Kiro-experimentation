@@ -24,6 +24,16 @@ The LSH leg
     the estimate: the retrieved pairs are the pairs that share a key (or are
     equal), and the initial groups are the connected components of the
     pairs whose exact similarity is at or above the threshold.
+
+The key, reference and dependency leg
+    The documents have a fixed shape: two fields, an object with two fields,
+    an array of objects with two fields, and an array of scalars, each of
+    them absent now and then, with values from a pool in which ``1`` and
+    ``1.0`` are one value and ``1``, ``"1"``, ``true`` and ``null`` are
+    four. The reference lists the values of each Path from the documents,
+    compares them with an equality written here, and reads the four
+    definitions literally; every key candidate counts as selected, and no
+    sample is drawn.
 """
 
 from __future__ import annotations
@@ -36,10 +46,13 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from jsinfer.core.observations import build_store
+from jsinfer.core.paths import render
 from jsinfer.core.views import FlagSet, root_view
 from jsinfer.deps.cooccurrence import mine
 from jsinfer.deps.exclusions import maximal_cliques, members_of, never_together
+from jsinfer.deps.keys import fd_candidates, index_paths, key_candidates, reference_candidates
 from jsinfer.deps.presence import presence
+from jsinfer.pipeline.naive_merge import naive_merge
 from jsinfer.structure.field_groups import fpgrowth, mine_itemsets, transactions
 from jsinfer.structure.variants import lsh_groups, lsh_pairs
 from tests.strategies import exclusive_objects, implication_objects, key_set_collections
@@ -107,14 +120,96 @@ def reference_exclusions(objects: list[dict[str, Any]], groups: list[tuple[str, 
     return sorted(chosen for chosen in sets if not any(set(chosen) < set(other) for other in sets))
 
 
+SCALARS = st.sampled_from([0, 1, 1.0, 2, 2.0, None, "1", "x", True])
+ABSENT = object()
+
+
+def _fields(names: str) -> st.SearchStrategy[dict[str, Any]]:
+    return st.fixed_dictionaries({}, optional={name: SCALARS for name in names})
+
+
+keyed_documents = st.lists(
+    st.fixed_dictionaries({}, optional={"a": SCALARS, "b": SCALARS, "o": _fields("cd"), "rows": st.lists(_fields("ef"), max_size=3), "tags": st.lists(SCALARS, max_size=3)}),
+    min_size=1, max_size=8,
+)  # fmt: skip
+
+
+def same(value: Any) -> Any:
+    """What two values share exactly when they are equal as JSON Schema instances."""
+    if value is None or isinstance(value, bool | str):
+        return (type(value).__name__, value)
+    return ("number", Fraction(value))
+
+
+def reference_keys_refs_fds(documents: list[dict[str, Any]]) -> tuple[set[Any], set[Any], set[Any]]:
+    """The key, reference and dependency candidates of ``keyed_documents``, from the definitions of 12.1 to 12.4."""
+    # By Path: the values, each with the array that holds it (None outside every array).
+    values: dict[str, list[tuple[Any, Any]]] = {}
+    # By object Path: per object, the value of each field below it through keys alone.
+    objects: dict[str, list[dict[str, Any]]] = {"$": [], "$.o": [], "$.rows[*]": []}
+    for at, document in enumerate(documents):
+        top: dict[str, Any] = {}
+        for name in "ab":
+            if name in document:
+                values.setdefault(f"$.{name}", []).append((same(document[name]), None))
+                top[f"$.{name}"] = same(document[name])
+        if "o" in document:
+            inner = {f"$.o.{name}": same(value) for name, value in document["o"].items()}
+            for path, value in inner.items():
+                values.setdefault(path, []).append((value, None))
+            objects["$.o"].append(inner)
+            top.update(inner)
+        objects["$"].append(top)
+        for element in document.get("rows", ()):
+            row = {f"$.rows[*].{name}": same(value) for name, value in element.items()}
+            for path, value in row.items():
+                values.setdefault(path, []).append((value, (at, "rows")))
+            objects["$.rows[*]"].append(row)
+        for value in document.get("tags", ()):
+            values.setdefault("$.tags[*]", []).append((same(value), (at, "tags")))
+
+    keys = set()
+    for path, held in values.items():
+        plain = [value for value, _ in held]
+        if len(plain) >= 2 and len(set(plain)) == len(plain):
+            keys.add((path, "collection", len(plain), len(set(plain))))
+        elif held[0][1] is not None:
+            arrays: dict[Any, list[Any]] = {}
+            for value, array in held:
+                arrays.setdefault(array, []).append(value)
+            if any(len(inside) >= 2 for inside in arrays.values()) and all(len(set(inside)) == len(inside) for inside in arrays.values()):
+                keys.add((path, "array", len(plain), len(set(plain))))
+
+    key_paths = {path for path, *_ in keys}
+    references = {
+        (path, target, len(held), len({value for value, _ in held}))
+        for path, held in values.items() for target in key_paths
+        if target != path and {value for value, _ in held} <= {value for value, _ in values[target]}
+    }  # fmt: skip
+
+    dependencies = set()
+    for place, rows in objects.items():
+        for a in values:
+            for b in values:
+                # The enclosing object of a pair is the nearest one: at the root, two fields of `o` are no pair.
+                within = [path for path in (a, b) if path.startswith(place + ".") and "[*]" not in path[len(place) :]]
+                if a == b or len(within) < 2 or (place == "$" and a.startswith("$.o.") and b.startswith("$.o.")):
+                    continue
+                both = [(row[a], row[b]) for row in rows if a in row and b in row]
+                first = [value for value, _ in both]
+                if len({value for value in first}) == len(set(both)) and len(set(first)) < len(first):
+                    dependencies.add((place, a, b, len(both), len(set(first))))
+    return keys, references, dependencies
+
+
 # Feature: json-schema-inference, Property 17: Mining primitives equal brute-force references
 @given(
     key_set_collections(), st.sampled_from(THRESHOLDS), st.integers(0, 2**32 - 1), implication_objects(), st.integers(1, 4), st.integers(1, 70),
-    exclusive_objects(), st.booleans(),
+    exclusive_objects(), st.booleans(), keyed_documents,
 )  # fmt: skip
 def test_mining_primitives_equal_brute_force_references(
     key_sets: list[frozenset[str]], threshold: Fraction, seed: int, objects: list[dict[str, Any]], min_support: int, most: int,
-    alternatives: tuple[list[dict[str, Any]], list[tuple[str, ...]]], grouped: bool,
+    alternatives: tuple[list[dict[str, Any]], list[tuple[str, ...]]], grouped: bool, documents: list[dict[str, Any]],
 ) -> None:  # fmt: skip
     # --- LSH candidate groups (5.7) ---
     pairs = lsh_pairs(key_sets, MAX_PERM, MAX_PERM, seed)
@@ -144,3 +239,16 @@ def test_mining_primitives_equal_brute_force_references(
         cliques, complete = maximal_cliques(never_together(members))
         assert complete and [tuple(members.members[index] for index in clique) for clique in cliques] == reference_exclusions(held_objects, groups)
 
+
+    # --- Key_Constraint, Reference_Constraint and Functional_Dependency candidates (12.1 to 12.4), sampling off ---
+    index = index_paths(naive_merge(documents), root_view(build_store(documents, 3), FlagSet()))
+    scalars = index.scalars()
+    keys, references, dependencies = reference_keys_refs_fds(documents)
+    found = key_candidates(scalars)
+    assert [key.path for key in found] == sorted(key.path for key in found)  # in Path order
+    assert {(render(key.path), key.scope, key.n, key.distinct) for key in found} == keys and len(found) == len(keys)
+    linked = reference_candidates(scalars, [key.path for key in found])
+    assert {(render(one.path), render(one.target), one.n, one.distinct) for one in linked} == references and len(linked) == len(references)
+    determined, refuted = fd_candidates(index.views, scalars)
+    assert refuted == [] and len(determined) == len(dependencies)
+    assert {(render(one.object), render(one.determinant), render(one.dependent), one.n, one.distinct) for one in determined} == dependencies

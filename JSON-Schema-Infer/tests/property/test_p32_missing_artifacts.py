@@ -43,6 +43,7 @@ BAD: dict[str, list[Any]] = {
     "tagged.branch_support": [0, 1.2, "0.2"], "exclusion.min_confidence": [-0.5, 1.5, "0.9"],
     "iforest.score": [-0.1, 1.5, "0.6"], "lof.score": [-1, "2", None], "lof.n_neighbors": [0, 2.5, True],
     "corpus.suggest_min_confidence": [-0.1, 1.5, "0.5"],
+    "keys.min_confidence": [-0.1, 1.5, "0.9"], "ind.min_confidence": [-1, 1.0001, None], "fd.min_confidence": [-0.5, 2, [0.9]],
 }  # fmt: skip
 """Values outside the admissible range, or no number at all. ``None`` is what an absent value reads as."""
 
@@ -126,6 +127,7 @@ def test_a_missing_artifact_gives_the_fallback_and_one_substitution(
     listed = result.report["substitutions"]
     assert {(entry["name"], entry["technique"], entry["kind"]): entry["reason"] for entry in listed} == expected and len(listed) == len(expected)
     lacking = {technique: reason for (_, technique, _), reason in sorted(expected.items())}
+    lacking_at = {(technique, kind) for _, technique, kind in expected}  # a Technique that serves two kinds may lack something at one of them
     usable = {technique for technique, on in enabled.items() if on and technique not in lacking}
     for entry in listed:
         if entry["kind"] == "nearest":  # the lookup serves no Decision_Point
@@ -151,7 +153,7 @@ def test_a_missing_artifact_gives_the_fallback_and_one_substitution(
 
     # No Technique that lacks something produced a candidate or a Constraint, or read a threshold.
     for entry in result.report["decisions"]:
-        assert not {candidate.get("technique") for candidate in entry["candidates"]} & lacking.keys()
+        assert not {(candidate.get("technique"), entry["kind"]) for candidate in entry["candidates"]} & lacking_at
         if entry["kind"] not in models:
             continue
         technique = next(name for name, kind in JUDGMENTS.items() if kind == entry["kind"])
@@ -166,7 +168,8 @@ def test_a_missing_artifact_gives_the_fallback_and_one_substitution(
             if entry["method"] in ("mdl", "fallback"):
                 assert entry["details"]["fallback"] == {"technique": technique, "reason": "missing-model" if technique in lacking else "disabled"}
     assert result.schema is not None
-    assert not {record.technique for record in result.schema.provenance.values()} & lacking.keys()
+    whole = {technique for technique in lacking if all((technique, kind) in lacking_at for kind in registry.serves(technique))}
+    assert not {record.technique for record in result.schema.provenance.values()} & whole
     assert not {entry["name"] for entry in result.report["thresholds"]} & {name for name, state in states.items() if state != "valid"}
     if "rules.cooccurrence" in lacking and not enabled["groups.fpgrowth_slim"]:  # a Field_Group is written under the same keyword
         assert b'"dependentRequired"' not in result.schema_bytes

@@ -441,6 +441,11 @@ def test_generated_collections_have_what_the_objectives_need() -> None:
     assert off == {name: Omission(name, TECHNIQUE_OFF) for name in labeling}
     # The suggestions are judged against a Corpus_Index, which the Trainer hands over: without one there is no example.
     assert found.pop("corpus.suggest_min_confidence") == Omission("corpus.suggest_min_confidence", NO_EXAMPLE)
+    # No schema declares a key, a reference or a dependency: what the halves of these collections show is fitted, or there is no candidate.
+    for name in ("keys.min_confidence", "ind.min_confidence", "fd.min_confidence"):
+        halves = found.pop(name)
+        assert thresholds.spec(name).objective == thresholds.SPLIT_HALF_F1
+        assert halves == Omission(name, NO_EXAMPLE) or (isinstance(halves, ThresholdRecord) and 0.0 <= halves.value <= 1.0 and halves.n_examples > 0)
     for name, record_ in found.items():
         # The corrupt documents of a schema are not all far from its own: the three outlier Learned_Thresholds are fitted, at what F1 there is.
         least = 0.0 if thresholds.spec(name).objective == thresholds.OUTLIER_FLAG_F1 else 0.9

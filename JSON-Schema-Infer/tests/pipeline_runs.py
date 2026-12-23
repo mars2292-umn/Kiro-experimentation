@@ -41,7 +41,7 @@ JUDGMENTS = {
 VALID_THRESHOLDS: dict[str, float] = {
     "lsh.keyset_jaccard": 0.5, "dbscan.eps": 0.5, "dbscan.min_samples": 2, "hdbscan.min_cluster_size": 2,
     "cooccur.min_support": 2, "cooccur.min_confidence": 0.8, "tagged.branch_support": 0.2, "exclusion.min_confidence": 0.9,
-    "iforest.score": 0.6, "lof.score": 2.0, "lof.n_neighbors": 3,
+    "iforest.score": 0.6, "lof.score": 2.0, "lof.n_neighbors": 3, "keys.min_confidence": 0.9, "ind.min_confidence": 0.9, "fd.min_confidence": 0.9,
 }  # fmt: skip
 
 
@@ -224,7 +224,7 @@ _ONE: Final = frozenset({"properties", "additionalProperties", "propertyNames", 
 _EACH: Final = frozenset({"prefixItems", "allOf", "anyOf", "oneOf"})
 _VALUE: Final = frozenset({
     "type", "enum", "const", "format", "pattern", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength", "minItems",
-    "maxItems", "minProperties", "maxProperties", "uniqueItems", "$ref", "x-latent-type", "x-array-pattern",
+    "maxItems", "minProperties", "maxProperties", "uniqueItems", "$ref", "x-latent-type", "x-array-pattern", "x-key", "x-references", "x-functional-dependency",
 })  # fmt: skip
 
 

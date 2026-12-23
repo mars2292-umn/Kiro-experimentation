@@ -63,10 +63,11 @@ from jsinfer.core.jsonvalue import JType
 from jsinfer.core.paths import render
 from jsinfer.core.provenance import ProvenanceRecord, Support
 from jsinfer.core.sampling import SampleInfo, sample_indices
-from jsinfer.core.schema_model import ConstraintId, SchemaNode
+from jsinfer.core.schema_model import ConstraintId, SchemaModel, SchemaNode
 from jsinfer.core.views import View, member_positions
 from jsinfer.decide.engine import Candidate, Decision, DecisionPoint
 from jsinfer.deps.exclusions import Rule, exclusions
+from jsinfer.deps.keys import Annotation, keys_refs_fds
 from jsinfer.deps.presence import Presence, presence
 from jsinfer.mdl.scorer import Score
 from jsinfer.pipeline.naive_merge import naive_node
@@ -433,6 +434,10 @@ class DependencyMiner:
     def exclusions(self, view: View, groups: Iterable[Sequence[str]], branches: Sequence[SchemaNode], ctx: InferenceContext) -> list[Rule]:
         """The Exclusion_Rules of an object Path (11): the last of its rule miners, over all its objects."""
         return exclusions(view, groups, branches, ctx)
+
+    def keys_refs_fds(self, model: SchemaModel, root: View, ctx: InferenceContext) -> list[Annotation]:
+        """The keys, references and Functional_Dependencies of one covering schema (12), written into it; ``root`` is its root view."""
+        return keys_refs_fds(model, root, ctx)
 
 
 # --- the branches (10.4, 10.5, 10.7, 10.8) -------------------------------------------------------

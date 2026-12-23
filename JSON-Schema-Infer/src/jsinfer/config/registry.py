@@ -153,8 +153,8 @@ _ENTRIES: tuple[TechniqueSpec, ...] = (
     technique("rules.cooccurrence", "must", implemented=True, thresholds=("cooccur.min_confidence", "cooccur.min_support")),
     technique("rules.decision_trees", "should", implemented=True, sample_param="sample.trees", thresholds=("tagged.branch_support",)),
     technique("rules.exclusion", "should", implemented=True, thresholds=("exclusion.min_confidence",)),
-    technique("rules.keys", "could"),
-    technique("rules.fd_ind", "could", sample_param="sample.fd"),
+    technique("rules.keys", "could", implemented=True, thresholds=("keys.min_confidence",)),
+    technique("rules.fd_ind", "could", implemented=True, sample_param="sample.fd", thresholds=("fd.min_confidence", "ind.min_confidence")),
     # Values
     technique("values.latent_type", "must", implemented=True),
     technique("values.format", "must", implemented=True),
@@ -255,7 +255,10 @@ class DecisionPointSpec:
     candidate when it lowers the description length *or* passes the
     Technique's own cut-off: where the MDL step selects an outcome of the
     analyzer's own, a Technique's candidate that carries a cut-off is
-    selected by that cut-off.
+    selected by that cut-off. ``cutoff_only`` marks a kind whose requirement
+    selects by the Technique's own cut-off and by nothing else (12.6): the
+    MDL step never runs for it, and a candidate offered there has passed its
+    cut-off.
     """
 
     kind: str
@@ -266,10 +269,13 @@ class DecisionPointSpec:
     gates: tuple[tuple[str, str], ...] = ()
     always_mdl: bool = False
     cutoff_selects: bool = False
+    cutoff_only: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.always_mdl, bool):
             raise RegistryError(f"Decision_Point {self.kind!r}: always_mdl must be a bool")
+        if self.cutoff_only and (self.always_mdl or self.cutoff_selects):
+            raise RegistryError(f"Decision_Point {self.kind!r}: a kind selected by a cut-off alone compares no description lengths")
         if not isinstance(self.kind, str) or _KIND.fullmatch(self.kind) is None:
             raise RegistryError(f"Decision_Point kind {self.kind!r} is not a lower-case name")
         # A bare string here would be read character by character.
@@ -424,18 +430,21 @@ _DECISION_POINTS: tuple[DecisionPointSpec, ...] = (
         serving=("rules.keys",),
         fallback_doc="none",
         fallback=constant("none"),
+        cutoff_only=True,
     ),
     DecisionPointSpec(
         kind="reference",
         serving=("rules.fd_ind",),
         fallback_doc="none",
         fallback=constant("none"),
+        cutoff_only=True,
     ),
     DecisionPointSpec(
         kind="fd",
         serving=("rules.fd_ind",),
         fallback_doc="none",
         fallback=constant("none"),
+        cutoff_only=True,
     ),
     DecisionPointSpec(
         kind="string_constraint",

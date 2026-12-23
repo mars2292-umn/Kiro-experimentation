@@ -259,8 +259,9 @@ def test_with_every_serving_technique_off_the_fallback_behavior_applies(make_ctx
 
 
 def test_the_default_registry_resolves_an_unbuilt_kind_by_its_fallback(make_ctx) -> None:
-    decision = resolve(make_ctx(), "key", [C("g", "rules.keys", S(1, 1))])
-    assert (decision.method, decision.outcome, decision.fallback) == ("fallback", "none", FallbackInfo("rules.keys", "disabled"))
+    decision = resolve(make_ctx(), "version_split", [C("g", "robust.change_point", S(1, 1))])
+    assert (decision.method, decision.fallback) == ("fallback", FallbackInfo("robust.change_point", "disabled"))
+    assert decision.outcome == "single_schema"
 
 
 def test_no_candidate_means_the_fallback_behavior(make_ctx, all_techniques) -> None:

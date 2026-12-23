@@ -275,7 +275,7 @@ class DecisionEngine:
         compared = False  # whether the exception-bearing candidates have competed in bits already
         if model_technique and model_state[0] and not withheld and offered:
             outcome = self._model_step(dp, offered, features, scored, model_technique)
-        if outcome is None and offered and (mdl_on or spec.always_mdl):
+        if outcome is None and offered and (mdl_on or spec.always_mdl) and not spec.cutoff_only:
             outcome, compared = self._mdl_step(dp, spec, offered, scored, beside_model), True
             passed = [c for c in offered if c.technique is not None and c.cutoff is not None] if spec.cutoff_selects else []
             if passed and outcome.selected.technique is None:
