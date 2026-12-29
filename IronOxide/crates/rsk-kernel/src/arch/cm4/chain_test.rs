@@ -13,7 +13,7 @@
 #![forbid(unsafe_code)]
 
 use super::drivers::{self, addr, Regs};
-use super::entry::{fault_core, hold_core, irq_entry_core, start_core, timer_core, Action, DispatchPlan, KernelArch, PendRead};
+use super::entry::{epilogue_core, fault_core, hold_core, irq_entry_core, start_core, svc_core, timer_core, Action, DispatchPlan, KernelArch, PendRead, Tables};
 use super::plan::{ArchState, BootExpect};
 use crate::arch::{BudgetNext, KernelOps};
 use crate::logic::mpu::Interval;
@@ -186,8 +186,14 @@ const FILTER: u8 = 5;
 /// activity; and `log`'s plan. (The first half of `preempted_once`, its own
 /// function since 2026-12-28.)
 fn log_dispatched() -> (SeqKernel, SeqHw, ArchState, DispatchPlan) {
+    log_dispatched_with(200_000)
+}
+
+/// The same with `control`'s first Release at `control_offset` (its own
+/// parameter since 2026-12-28; `log_dispatched` is the case 200,000).
+fn log_dispatched_with(control_offset: u64) -> (SeqKernel, SeqHw, ArchState, DispatchPlan) {
     let mut cfg = config();
-    cfg.tasks[0].offset = 200_000;
+    cfg.tasks[0].offset = control_offset;
     cfg.tasks[2].offset = 400_000;
     cfg.tasks[6].offset = 300_000;
     cfg.tasks[FILTER as usize].offset = 10_000;
@@ -718,4 +724,273 @@ fn a_stacking_fault_behind_an_interrupts_entry_is_discarded_with_its_status() {
     assert_eq!((hw.regs.shcsr, hw.regs.cfsr), (ENABLES, 0));
     let (taken, safe) = take_what_is_pending(&mut k, &mut hw, &mut state);
     assert!(taken == 0 && !safe && !k.safe_state());
+}
+
+// ---------------------------------------------------------------------
+// A rejected-message report behind a re-initialization of its Endpoint
+// (the audit of 2026-12-22, H6; R42.4, R14.9).
+
+/// The demo's tables with one Endpoint: three roles as the demo's
+/// `triangle` binds them, `control` of part0 (role 0), `log` of part1
+/// (role 1) and `filter` of part2 (role 2), one message of 8 bytes per
+/// channel; `filter` declares a validation function for what it receives
+/// from `log` (level C to level B, the upward edge of R42.4).
+struct EpTables;
+
+const CONTROL: u8 = 0;
+const R_CONTROL: u32 = 0;
+const R_LOG: u32 = 1;
+const R_FILTER: u32 = 2;
+
+impl Tables for EpTables {
+    fn binding(&self, n: u16) -> crate::arch::Binding {
+        SeqTables.binding(n)
+    }
+    fn dispatch_vector(&self, t: u8) -> u16 {
+        SeqTables.dispatch_vector(t)
+    }
+    fn intake_vector(&self, t: u8) -> Option<u16> {
+        SeqTables.intake_vector(t)
+    }
+    fn stack_top(&self, p: u8) -> u32 {
+        SeqTables.stack_top(p)
+    }
+    fn stack_bottom(&self, p: u8) -> u32 {
+        SeqTables.stack_bottom(p)
+    }
+    fn task_entry_address(&self, t: u8) -> u32 {
+        SeqTables.task_entry_address(t)
+    }
+    fn irq_count(&self) -> u16 {
+        SeqTables.irq_count()
+    }
+    fn config_checksum(&self) -> u32 {
+        SeqTables.config_checksum()
+    }
+    fn layout_checksum(&self) -> u32 {
+        SeqTables.layout_checksum()
+    }
+    fn timer_vector(&self) -> u16 {
+        SeqTables.timer_vector()
+    }
+    fn priority_bits(&self) -> u8 {
+        SeqTables.priority_bits()
+    }
+    fn boot_expect(&self) -> BootExpect {
+        SeqTables.boot_expect()
+    }
+    fn fp_flush_to_zero(&self) -> bool {
+        SeqTables.fp_flush_to_zero()
+    }
+    fn tick_hz(&self) -> u64 {
+        SeqTables.tick_hz()
+    }
+    fn dma_count(&self) -> usize {
+        0
+    }
+    fn dma(&self, i: usize) -> crate::arch::DmaCfg {
+        SeqTables.dma(i)
+    }
+    fn endpoint_count(&self) -> usize {
+        1
+    }
+    fn endpoint(&self, _i: usize) -> crate::arch::EndpointCfg {
+        let mut validates = [[false; 4]; 4];
+        validates[R_FILTER as usize][R_LOG as usize] = true;
+        crate::arch::EndpointCfg {
+            capacity: 1,
+            payload: 8,
+            roles: 3,
+            tasks: [CONTROL, LOG, FILTER, 0xFF],
+            partitions: [0, 1, 2, 0xFF],
+            release: [false; 4],
+            storage: 0,
+            validates,
+        }
+    }
+    fn endpoint_storage(&self) -> (u32, u32) {
+        (0x2000_4000, 256)
+    }
+    fn signal_count(&self) -> usize {
+        0
+    }
+    fn signal(&self, i: usize) -> crate::arch::SignalCfg {
+        SeqTables.signal(i)
+    }
+}
+
+/// One supervisor call of the executing Job on `EpTables`, and the unwind
+/// of every level the call ended, as the stub runs it. Returns the reply
+/// word.
+fn svc(k: &mut SeqKernel, hw: &mut SeqHw, state: &mut ArchState, number: u8, r0: u32, r1: u32, r2: u32) -> u32 {
+    let mut frame = [r0, r1, r2, 0, 0, 0, 0, 0];
+    let (mut hop, safe) = svc_core(k, hw, &EpTables, state, &mut frame, number);
+    assert!(!safe, "not the safe state (supervisor call {number})");
+    let mut rounds = 0;
+    while hop != 0 {
+        let ((_, _, _, next), safe) = epilogue_core(k, hw, &EpTables, state, hop);
+        assert!(!safe);
+        hop = next;
+        rounds += 1;
+        assert!(rounds <= 8);
+    }
+    frame[0]
+}
+
+/// The request word of a send or a receive of role `role` with role `peer`.
+fn ep_word(role: u32, peer: u32) -> u32 {
+    role << 8 | peer << 12
+}
+
+/// The report word of a message of role `from` that role `role` rejected.
+fn rejection(role: u32, from: u32) -> u32 {
+    1 | role << 16 | from << 20
+}
+
+/// The report word of a Protocol violation of role `role`.
+fn violation(role: u32) -> u32 {
+    2 | role << 16
+}
+
+/// How many events of `kind` the log holds from index `from` on.
+fn events(k: &SeqKernel, from: usize, kind: u8) -> usize {
+    let mut n = 0;
+    let mut i = from;
+    while i < k.log_len() {
+        if k.log_kind(i) == kind {
+            n += 1;
+        }
+        i += 1;
+    }
+    n
+}
+
+/// `log` sent one message to `filter`, `filter` preempted it and received
+/// the message: `filter` executes with the message in its hands (its
+/// validation function is running), `log` is preempted below it. Returns
+/// also `filter`'s stack pointer.
+fn filter_validating() -> (SeqKernel, SeqHw, ArchState, u32) {
+    use super::entry::{ENDPOINT_OK, SVC_RECV, SVC_SEND};
+    let (mut k, mut hw, mut state, _) = log_dispatched_with(10_200);
+    assert_eq!(svc(&mut k, &mut hw, &mut state, SVC_SEND, ep_word(R_LOG, R_FILTER), SEQ_RAM[1] + 0x2000, 8), ENDPOINT_OK);
+    hw.now = 10_000;
+    hw.cycles = 10_000;
+    let (hop, safe) = timer_core(&mut k, &mut hw, &EpTables, &mut state);
+    assert!(hop == 0 && !safe);
+    let (plan_f, safe) = irq_entry_core(&mut k, &mut hw, &EpTables, &mut state, 36 + FILTER as u32, SEQ_RAM[1] + 2048, 1, 0xFFFF_FFFD);
+    assert!(!safe && plan_f.psp != 0 && k.top() == Some(FILTER) && k.depth() == 2);
+    assert_eq!(svc(&mut k, &mut hw, &mut state, SVC_RECV, ep_word(R_FILTER, R_LOG), SEQ_RAM[2] + 0x2000, 8), ENDPOINT_OK);
+    (k, hw, state, plan_f.psp)
+}
+
+/// H6 as the audit ran it: while `filter` (part2, level B) validates a
+/// message of `log` (part1, level C), `pulse` of part1 preempts it and
+/// panics. part1 is stopped (its fault response), which re-initializes the
+/// Endpoint. `filter` then finds the message invalid and reports it, as
+/// the Endpoint_Library must (R42.4). The report concerns a session of the
+/// Endpoint that is over: it changes nothing, `filter` goes on, and its
+/// next operation reports the peer-state change (R42.3). Until 2026-12-28
+/// the report was API misuse of `filter` and part2 was restarted: a fault
+/// of the lower Partition imposed the higher one's fault response (R14.9).
+#[test]
+fn a_rejection_behind_the_senders_fault_is_void_and_the_receiver_goes_on() {
+    use super::entry::{ENDPOINT_PEER, SVC_PANIC, SVC_RECV, SVC_VIOLATION};
+    use crate::logic::log::{EV_API_MISUSE, EV_MESSAGE_REJECTED, EV_PANIC, EV_PARTITION_RESTART, EV_PARTITION_STOP};
+    let (mut k, mut hw, mut state, psp_f) = filter_validating();
+    // `pulse`'s Release_Source while `filter` validates; its dispatch; its panic.
+    hw.now = 10_100;
+    hw.cycles = 10_100;
+    let (plan_i, safe) = irq_entry_core(&mut k, &mut hw, &EpTables, &mut state, 26, psp_f, 1, 0xFFFF_FFFD);
+    assert!(!safe && plan_i.hop == 0);
+    let (plan_p, safe) = irq_entry_core(&mut k, &mut hw, &EpTables, &mut state, 36 + PULSE as u32, psp_f, 1, 0xFFFF_FFFD);
+    assert!(!safe && plan_p.psp != 0 && k.top() == Some(PULSE));
+    let before = k.log_len();
+    svc(&mut k, &mut hw, &mut state, SVC_PANIC, 0, 0, 0);
+    assert!(k.partition_stopped(1), "part1 is stopped");
+    assert_eq!(k.top(), Some(FILTER), "`filter` is resumed");
+    assert_eq!(events(&k, before, EV_PANIC), 1);
+    assert_eq!(events(&k, before, EV_PARTITION_STOP), 1);
+    // `filter` reports the message it was validating.
+    let before = k.log_len();
+    svc(&mut k, &mut hw, &mut state, SVC_VIOLATION, rejection(R_FILTER, R_LOG), 0, 0);
+    assert_eq!(events(&k, before, EV_API_MISUSE), 0, "not API misuse of `filter`");
+    assert_eq!(events(&k, before, EV_PARTITION_RESTART), 0, "part2 is not restarted");
+    assert_eq!(events(&k, before, EV_MESSAGE_REJECTED), 0, "and nothing is charged to the stopped Partition a second time");
+    assert_eq!(k.log_len(), before, "the report records nothing");
+    assert_eq!(k.top(), Some(FILTER), "`filter` goes on");
+    assert!(!k.partition_stopped(2) && !k.partition_stopped(0));
+    // Its next operation on the Endpoint reports the peer-state change, once.
+    assert_eq!(svc(&mut k, &mut hw, &mut state, SVC_RECV, ep_word(R_FILTER, R_LOG), SEQ_RAM[2] + 0x2000, 8), ENDPOINT_PEER);
+    assert_eq!(k.top(), Some(FILTER));
+}
+
+/// The other way to the same state: while `filter` validates, `control`
+/// (part0, role 0 of the same Endpoint) preempts it and reports a Protocol
+/// violation of its own role, which re-initializes the Endpoint with no
+/// fault response. `filter`'s report of the message is void as above.
+#[test]
+fn a_rejection_behind_another_roles_violation_report_is_void() {
+    use super::entry::{ENDPOINT_PEER, SVC_JOB_END, SVC_RECV, SVC_VIOLATION};
+    use crate::logic::log::{EV_API_MISUSE, EV_PARTITION_RESTART, EV_PROTOCOL_VIOLATION};
+    let (mut k, mut hw, mut state, psp_f) = filter_validating();
+    // The time base at 10,200 releases `control`, which preempts `filter`.
+    hw.now = 10_200;
+    hw.cycles = 10_200;
+    let (hop, safe) = timer_core(&mut k, &mut hw, &EpTables, &mut state);
+    assert!(hop == 0 && !safe);
+    let (plan_c, safe) = irq_entry_core(&mut k, &mut hw, &EpTables, &mut state, 36 + CONTROL as u32, psp_f, 1, 0xFFFF_FFFD);
+    assert!(!safe && plan_c.psp != 0 && k.top() == Some(CONTROL));
+    let before = k.log_len();
+    svc(&mut k, &mut hw, &mut state, SVC_VIOLATION, violation(R_CONTROL), 0, 0);
+    assert_eq!(events(&k, before, EV_PROTOCOL_VIOLATION), 1);
+    svc(&mut k, &mut hw, &mut state, SVC_JOB_END, 0, 0, 0);
+    assert_eq!(k.top(), Some(FILTER), "`filter` is resumed");
+    let before = k.log_len();
+    svc(&mut k, &mut hw, &mut state, SVC_VIOLATION, rejection(R_FILTER, R_LOG), 0, 0);
+    assert_eq!(events(&k, before, EV_API_MISUSE), 0, "not API misuse of `filter`");
+    assert_eq!(events(&k, before, EV_PARTITION_RESTART), 0, "part2 is not restarted");
+    assert_eq!(k.log_len(), before);
+    assert_eq!(k.top(), Some(FILTER));
+    assert!(!k.partition_stopped(1), "and part1 is as it was");
+    assert_eq!(svc(&mut k, &mut hw, &mut state, SVC_RECV, ep_word(R_FILTER, R_LOG), SEQ_RAM[2] + 0x2000, 8), ENDPOINT_PEER);
+}
+
+/// What the change must keep (K-18, R42.4). A report with nothing
+/// delivered and no peer-state change waiting is API misuse of the caller;
+/// so is one over an edge the role does not validate, whatever is waiting;
+/// and a report behind a delivery is the fault of the sending Partition.
+#[test]
+fn a_forged_rejection_is_still_api_misuse_and_a_true_one_still_the_senders_fault() {
+    use super::entry::{ENDPOINT_OK, SVC_RECV, SVC_SEND, SVC_VIOLATION};
+    use crate::logic::log::{EV_API_MISUSE, EV_MESSAGE_REJECTED, EV_PARTITION_RESTART, EV_PARTITION_STOP};
+    // A true report: the message was delivered and nothing happened since.
+    let (mut k, mut hw, mut state, _) = filter_validating();
+    let before = k.log_len();
+    svc(&mut k, &mut hw, &mut state, SVC_VIOLATION, rejection(R_FILTER, R_LOG), 0, 0);
+    assert_eq!(events(&k, before, EV_MESSAGE_REJECTED), 1);
+    assert_eq!(events(&k, before, EV_PARTITION_STOP), 1);
+    assert!(k.partition_stopped(1) && !k.partition_stopped(2));
+    assert_eq!(k.top(), Some(FILTER));
+    assert_eq!(events(&k, before, EV_API_MISUSE), 0);
+
+    // Nothing delivered, nothing waiting: `filter` executes and reports at once.
+    let (mut k, mut hw, mut state, _) = preempted_once(SEQ_RAM[1] + 2048);
+    let before = k.log_len();
+    svc(&mut k, &mut hw, &mut state, SVC_VIOLATION, rejection(R_FILTER, R_LOG), 0, 0);
+    assert_eq!(events(&k, before, EV_API_MISUSE), 1, "API misuse of `filter`");
+    assert_eq!(events(&k, before, EV_PARTITION_RESTART), 1, "part2's fault response");
+    assert!(!k.partition_stopped(1));
+
+    // An edge the role does not validate, with a peer-state change waiting:
+    // `log` reports against `filter` after `filter`'s own violation report
+    // re-initialized the Endpoint. (`log` executes alone.)
+    let (mut k, mut hw, mut state, _) = log_dispatched();
+    assert_eq!(svc(&mut k, &mut hw, &mut state, SVC_SEND, ep_word(R_LOG, R_FILTER), SEQ_RAM[1] + 0x2000, 8), ENDPOINT_OK);
+    svc(&mut k, &mut hw, &mut state, SVC_VIOLATION, violation(R_LOG), 0, 0);
+    let before = k.log_len();
+    svc(&mut k, &mut hw, &mut state, SVC_VIOLATION, rejection(R_LOG, R_FILTER), 0, 0);
+    assert_eq!(events(&k, before, EV_API_MISUSE), 1, "API misuse of `log`");
+    assert!(k.partition_stopped(1), "part1's fault response");
+    assert!(!k.partition_stopped(2));
+    let _ = SVC_RECV;
 }

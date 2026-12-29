@@ -391,13 +391,15 @@ theorem raise_core_sh {k k' : K} {hw hw' : A} {tables : T} {i : Usize} {b : Bool
     | exact en_w (by decide) (.intake _ _ _ _ _ _ (by assumption))
 
 set_option maxHeartbeats 8000000 in
-/-- A rejected message: one `fault`, or one `fault_of`. -/
+/-- A rejected message: nothing (a void report, since 2026-12-28: the
+audit of 2026-12-22, H6), one `fault`, or one `fault_of`. -/
 theorem rejection_core_sh {k k' : K} {state st' : _root_.rsk_kernel.arch.cm4.plan.ArchState} {cfg : _root_.rsk_kernel.arch.cm4.plan.EndpointCfg} {e role fr : Usize}
     (h : _root_.rsk_kernel.arch.cm4.entry.rejection_core ki k state cfg e role fr = ok (k', st')) :
-    En ki [[.fault], [.fault_of]] k k' := by
+    En ki [[], [.fault], [.fault_of]] k k' := by
   unfold _root_.rsk_kernel.arch.cm4.entry.rejection_core at h
   peel h
   all_goals first
+    | exact en_plain (by decide)
     | exact en_w (by decide) (.fault _ _ _ _ (by assumption))
     | exact en_w (by decide) (.fault_of _ _ _ _ (by assumption))
 

@@ -279,8 +279,11 @@ pub open spec fn rejection_report_ok<K: KernelOps, T: Tables>(k0: &K, tables: &T
 ///   delivery since the Endpoint's last re-initialization): the Endpoint
 ///   is re-initialized (the sending Partition's fault response is
 ///   `KernelOps::fault_of`'s, stated since 2026-12-03: `spec_fault_of_task`); one it does
-///   not permit is API misuse of the caller and changes nothing of the
-///   Endpoints.
+///   not permit changes nothing of the Endpoints and is API misuse of the
+///   caller, unless it is void (`spec_rejection_void`, 2026-12-28: no
+///   delivery latched and the role's peer-state flag set, the Endpoint
+///   having been re-initialized under a role with a message to validate),
+///   in which case nothing changes at all.
 /// - Any other word is API misuse of the caller: the fault
 ///   `EV_API_MISUSE` of the executing Job's Partition on the state found
 ///   (`KernelOps::spec_fault_of`), and nothing of the Endpoints changes.
@@ -289,6 +292,7 @@ pub open spec fn report_served<K: KernelOps, T: Tables>(k0: &K, k1: &K, tables: 
     let e = report_endpoint(arg);
     let cfg = spec_endpoint_of(tables, e);
     let permitted = spec_rejection_permitted(cfg, s0, e, report_role(arg), report_from(arg));
+    let void = spec_rejection_void(cfg, s0, e, report_role(arg), report_from(arg));
     &&& k0.spec_depth() == 0 ==> *k1 == *k0 && s1 == s0
     &&& k0.spec_depth() > 0 && violation_report_ok(k0, tables, arg) ==> k1.spec_last_event() == (EV_PROTOCOL_VIOLATION as int, t, k0.spec_part()[t])
             && endpoint_restarted(s0, s1, e)
@@ -297,7 +301,10 @@ pub open spec fn report_served<K: KernelOps, T: Tables>(k0: &K, k1: &K, tables: 
     // sending role's Task (`KernelOps::spec_fault_of_task`).
     &&& k0.spec_depth() > 0 && rejection_report_ok(k0, tables, arg) && permitted && (cfg.tasks[report_from(arg)] as int) < k0.task_count_spec()
             ==> k1.spec_fault_of_task(k0, crate::logic::log::EV_MESSAGE_REJECTED, cfg.tasks[report_from(arg)] as int)
-    &&& k0.spec_depth() > 0 && rejection_report_ok(k0, tables, arg) && !permitted ==> s1 == s0 && k1.spec_fault_of(k0, EV_API_MISUSE, false)
+    &&& k0.spec_depth() > 0 && rejection_report_ok(k0, tables, arg) && !permitted ==> s1 == s0
+    &&& k0.spec_depth() > 0 && rejection_report_ok(k0, tables, arg) && !permitted && !void ==> k1.spec_fault_of(k0, EV_API_MISUSE, false)
+    // H6 (2026-12-28): a void report changes nothing.
+    &&& k0.spec_depth() > 0 && rejection_report_ok(k0, tables, arg) && void ==> *k1 == *k0
     &&& k0.spec_depth() > 0 && !violation_report_ok(k0, tables, arg) && !rejection_report_ok(k0, tables, arg)
             ==> s1 == s0 && k1.spec_fault_of(k0, EV_API_MISUSE, false)
 }

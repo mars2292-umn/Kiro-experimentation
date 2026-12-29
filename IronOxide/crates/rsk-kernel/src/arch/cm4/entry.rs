@@ -3155,15 +3155,36 @@ pub open spec fn spec_rejection_permitted(cfg: EndpointCfg, state: ArchState, e:
     cfg.validates[role][from] && state.delivered[spec_channel_index(e, from, role)]
 }
 
+/// R14.9, R42.4 (the audit of 2026-12-22, H6): whether a rejection report
+/// of role `role` of Endpoint `e` against role `from` is void: the role
+/// validates what it receives from `from`, no delivery is latched, and the
+/// role's peer-state flag is set. The Endpoint was then re-initialized
+/// since the role's last operation on it (a Partition with a role of it
+/// was stopped or restarted, a role reported a Protocol violation, or a
+/// message was rejected), and that cleared the latch of a message the role
+/// may still have been validating. The report is of a session of the
+/// Endpoint that is over, and the role has not been told yet (R42.3: its
+/// next operation reports the change).
+pub open spec fn spec_rejection_void(cfg: EndpointCfg, state: ArchState, e: int, role: int, from: int) -> bool {
+    cfg.validates[role][from] && !state.delivered[spec_channel_index(e, from, role)] && state.peer_changed[e * MAX_ROLES as int + role]
+}
+
 /// The rejected-message report of a role bound to the executing Task
 /// (R42.4). Permitted (`spec_rejection_permitted`): the fault of the sending
 /// Partition, recorded against the sending Task, and the Endpoint
 /// re-initialized, its delivery latches with it, so that one delivery
 /// permits one report. Not permitted (no validated upward edge from `from`,
-/// or nothing delivered): API misuse of the caller, and no Endpoint or
-/// latch state changes. Until 2026-11-13 the report was accepted from any
+/// or nothing delivered): no Endpoint or latch state changes, and the
+/// report is API misuse of the caller, unless it is void
+/// (`spec_rejection_void`: the Endpoint was re-initialized under a role
+/// that had a message to validate), in which case nothing changes at all.
+/// Until 2026-11-13 the report was accepted from any
 /// role bound to the caller, so that a Partition of lower Criticality_Level
-/// could impose a higher one's fault response with one call.
+/// could impose a higher one's fault response with one call. Until
+/// 2026-12-28 a void report was API misuse of the caller: a Partition that
+/// faulted, or a role that reported a Protocol violation, while a role of
+/// a higher Partition validated a message got that Partition its own fault
+/// response for the report R42.4 asks of it (the audit of 2026-12-22, H6).
 fn rejection_core<K: KernelOps>(k: &mut K, state: &mut ArchState, cfg: &EndpointCfg, e: usize, role: usize, from: usize)
     requires old(k).inv(), e < MAX_ENDPOINTS, role < MAX_ROLES, from < MAX_ROLES,
     ensures
@@ -3177,7 +3198,11 @@ fn rejection_core<K: KernelOps>(k: &mut K, state: &mut ArchState, cfg: &Endpoint
         // 2026-11-26: a report the Kernel does not permit is API misuse of
         // the caller on the state found; a permitted one re-initializes
         // the Endpoint.
-        !spec_rejection_permitted(*cfg, *old(state), e as int, role as int, from as int) ==> final(k).spec_fault_of(old(k), EV_API_MISUSE, false),
+        !spec_rejection_permitted(*cfg, *old(state), e as int, role as int, from as int) && !spec_rejection_void(*cfg, *old(state), e as int, role as int, from as int)
+            ==> final(k).spec_fault_of(old(k), EV_API_MISUSE, false),
+        // H6 (2026-12-28): a void report changes nothing: no fault of the
+        // caller, none of the sending Partition, no record.
+        spec_rejection_void(*cfg, *old(state), e as int, role as int, from as int) ==> *final(k) == *old(k),
         spec_rejection_permitted(*cfg, *old(state), e as int, role as int, from as int) ==> super::svc_abi::endpoint_restarted(*old(state), *final(state), e as int),
         // R42.4 (2026-12-03): a permitted report is a fault of the sending
         // role's Task: `EV_MESSAGE_REJECTED` recorded against it and its
@@ -3188,7 +3213,18 @@ fn rejection_core<K: KernelOps>(k: &mut K, state: &mut ArchState, cfg: &Endpoint
         final(state).last_switch == old(state).last_switch,
 {
     let ch = channel_index(e, from, role);
-    if !(cfg.validates[role][from] && state.delivered[ch]) {
+    if !cfg.validates[role][from] {
+        k.fault(EV_API_MISUSE, false);
+        return;
+    }
+    if !state.delivered[ch] {
+        // H6: the Endpoint was re-initialized since this role's last
+        // operation, so the latch of what it was validating is gone with
+        // the session. Nothing is done; the role's next operation reports
+        // the peer-state change.
+        if state.peer_changed[role_slot(e, role)] {
+            return;
+        }
         k.fault(EV_API_MISUSE, false);
         return;
     }

@@ -185,6 +185,8 @@ The dispatch path with the vector disabled while a dispatch waits is not proved 
 
 Audit low items: the panic handler treated a boot panic as a Job's, and a spurious overlap was reported for a Job killed and not unwound (both closed 2026-12-22); `DmaHeld` has no `Drop`, against its documentation (open).
 
+The audit of 2026-12-22 found two ways in which one Partition's fault reached another, both outside what H3 states (H3 is of one response applied to one Partition; neither case is a response that changed another Partition): a Job that faulted with no room on its stack left its second fault pending, and the context that ran next was charged with it (that audit's H3); and a rejection report made after the Endpoint was re-initialized under the reporting role was API misuse of that role's Partition (its H6). Both were closed on 2026-12-28, the first with a statement on the compiled code (`Sched/EndedJobFaults.lean`), the second in the report's contract (`spec_rejection_void`).
+
 ## 9. What boots is what was declared
 
 > Proved: the configuration, layout and tables in a binary that passes the build and boots are the values derived from the declaration, and nothing is emitted for a declaration outside the stated conditions.

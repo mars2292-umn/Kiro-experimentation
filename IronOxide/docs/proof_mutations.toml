@@ -559,11 +559,56 @@ package = "rsk-logic"
 
 [[mutation]]
 id = "rejection-accepted-without-delivery"
-kills = "rejection_core's contract (R42.4; audit finding 2): a rejected-message report without a delivery over the validated upward edge changes no Endpoint or latch state (and is API misuse of the caller)"
+kills = "rejection_core's contract (R42.4; audit finding 2): a rejected-message report without a delivery over the validated upward edge changes no Endpoint or latch state (and is API misuse of the caller, or since 2026-12-28 void; the mutation is the one of 2026-11-13, moved to the line that tests the latch now)"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
-find = "    if !(cfg.validates[role][from] && state.delivered[ch]) {"
-replace = "    if !cfg.validates[role][from] {"
+find = "    if !state.delivered[ch] {"
+replace = "    if !state.delivered[ch] && !cfg.validates[role][from] {"
 expect = ["entry.rs", "postcondition not satisfied", "spec_rejection_permitted"]
+
+[[mutation]]
+id = "rejection-void-is-api-misuse"
+kills = "rejection_core's contract, `spec_rejection_void` (2026-12-28; the audit of 2026-12-22, H6; R14.9, R42.4): a rejection report with no delivery latched from a role whose peer-state flag is set changes nothing; as API misuse of the caller, as until this date, a Partition that faults while a role of a higher one validates gets that one its own fault response"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "        if state.peer_changed[role_slot(e, role)] {\n            return;\n        }\n        k.fault(EV_API_MISUSE, false);"
+replace = "        k.fault(EV_API_MISUSE, false);"
+expect = ["entry.rs", "postcondition not satisfied"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "rejection-void-whatever-the-peer-flag"
+kills = "rejection_core's contract (2026-12-28; K-18 kept): a rejection report with no delivery latched and no peer-state change waiting is API misuse of the caller; void whatever the flag, a role could report against its peer at no cost at any time"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "        if state.peer_changed[role_slot(e, role)] {\n            return;\n        }\n        k.fault(EV_API_MISUSE, false);"
+replace = "        if cfg.validates[role][from] {\n            return;\n        }\n        k.fault(EV_API_MISUSE, false);"
+expect = ["entry.rs", "postcondition not satisfied"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "rejection-void-over-an-unvalidated-edge"
+kills = "rejection_core's contract (2026-12-28; K-18 kept): a report over an edge the role does not validate is API misuse of the caller whatever peer-state change is waiting"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "    let ch = channel_index(e, from, role);\n    if !cfg.validates[role][from] {"
+replace = "    let ch = channel_index(e, from, role);\n    if !cfg.validates[role][from] && !state.peer_changed[role_slot(e, role)] {"
+expect = ["entry.rs", "postcondition not satisfied"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "rejection-void-spec-without-the-latch"
+kills = "spec_rejection_void (2026-12-28): a report is void only where no delivery is latched; with a delivery latched it is the permitted report, the fault of the sending Partition, whatever the role's peer-state flag"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "    cfg.validates[role][from] && !state.delivered[spec_channel_index(e, from, role)] && state.peer_changed[e * MAX_ROLES as int + role]"
+replace = "    cfg.validates[role][from] && state.peer_changed[e * MAX_ROLES as int + role]"
+expect = ["entry.rs", "postcondition not satisfied"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "report-served-void-claims-api-misuse"
+kills = "svc_abi::report_served (2026-12-28; the audit of 2026-12-22, H6): a report the Kernel does not permit is API misuse of the caller only where it is not void; the statement of before this date, API misuse for every report not permitted, is what `violation_core` no longer does"
+file = "crates/rsk-kernel/src/arch/cm4/svc_abi.rs"
+find = "    &&& k0.spec_depth() > 0 && rejection_report_ok(k0, tables, arg) && !permitted && !void ==> k1.spec_fault_of(k0, EV_API_MISUSE, false)"
+replace = "    &&& k0.spec_depth() > 0 && rejection_report_ok(k0, tables, arg) && !permitted ==> k1.spec_fault_of(k0, EV_API_MISUSE, false)"
+expect = ["postcondition not satisfied"]
+package = "rsk-kernel"
 
 [[mutation]]
 id = "job-return-disarms-held-deadline"
@@ -4726,6 +4771,15 @@ file = "proofs/aeneas/lean/Sched/Kernel.lean"
 find = "    arch.cm4.entry.apply_core boundKernelOpsInst KernelArchInst TablesInst k1\n      hw2 tables state1\n  let hop ←\n    arch.cm4.entry.end_plan_core boundKernelOpsInst k2 state2 depth_before gk0\n      gs0\n  let hw4 ← KernelArchInst.apply hw3 arch.cm4.entry.Action.WatchdogFeed\n"
 replace = "    arch.cm4.entry.apply_core boundKernelOpsInst KernelArchInst TablesInst k\n      hw2 tables state1\n  let hop ←\n    arch.cm4.entry.end_plan_core boundKernelOpsInst k2 state2 depth_before gk0\n      gs0\n  let hw4 ← KernelArchInst.apply hw3 arch.cm4.entry.Action.WatchdogFeed\n"
 expect = ["Sched/"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-rejection-trace-without-the-void-path"
+kills = "`rejection_core_sh` (Sched/Script.lean; 2026-12-28, the audit of 2026-12-22, H6): a rejection report is no Kernel call, one `fault` or one `fault_of`; the statement of before this date, one `fault` or one `fault_of`, does not hold of the code any more: a void report calls nothing"
+file = "proofs/aeneas/lean/Sched/Script.lean"
+find = "    En ki [[], [.fault], [.fault_of]] k k' := by\n  unfold _root_.rsk_kernel.arch.cm4.entry.rejection_core at h"
+replace = "    En ki [[.fault], [.fault_of]] k k' := by\n  unfold _root_.rsk_kernel.arch.cm4.entry.rejection_core at h"
+expect = ["Sched/Script.lean"]
 prover = "lean"
 
 [[mutation]]

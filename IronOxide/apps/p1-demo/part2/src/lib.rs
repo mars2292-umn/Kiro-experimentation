@@ -433,7 +433,26 @@ impl Stats {
 /// App_Prover proves it with the bodies, with its postcondition).
 #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(result == ((*v)@ < 0x8000_0000)))]
 pub fn validate_req(v: &u32) -> bool {
+    #[cfg(feature = "fi-void-rejection")]
+    if fi_void_rejection() {
+        return false;
+    }
     *v < 0x8000_0000
+}
+
+/// The audit of 2026-12-22, H6 (conformance case fi-R42-4-void-rejection):
+/// the Endpoint is re-initialized while `filter` holds a message it has not
+/// yet judged, here by the role's own Protocol violation report on `relay`
+/// (Endpoint 2 of the declaration, role `sink`), and the message is then
+/// rejected. The Endpoint_Library reports the rejection; the Kernel finds
+/// no delivery latched and the role's peer-state flag set, and the report
+/// must change nothing. Until 2026-12-28 it was API misuse of `filter`, and
+/// part2 was restarted. A wrong Endpoint or role number here is API misuse
+/// too, so the case fails if the declaration moves.
+#[cfg(feature = "fi-void-rejection")]
+fn fi_void_rejection() -> bool {
+    rsk::report_protocol_violation(2, rsk_roles::relay_sink::PEER_SINK);
+    true
 }
 
 /// y = y + (x - y) / 8 with x = 100.0, in `f32`: a first-order low-pass of
@@ -615,7 +634,7 @@ pub fn filter(mut cx: rsk_ctx::Filter) {
     // Job; a `Done` finishes the role. The validation function of `Fwd` is
     // `validate_req` (R42.4: `log`'s Partition is at level C, below this
     // one); a peer-state change resets the role.
-    #[cfg(feature = "gating")]
+    #[cfg(all(feature = "gating", not(feature = "fi-void-rejection")))]
     {
         use rsk_roles::triangle_sink::{NotReceived, NotSent, RecvS0, State};
         let state = cx.triangle.take(State::Empty);
