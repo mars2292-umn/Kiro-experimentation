@@ -5255,6 +5255,28 @@ replace = "&& ep.channels[c].k > k {\n                k = ep.capacity;"
 expect = ["front_v.rs"]
 package = "rsk-analyzer"
 
+# 2026-12-29 (audit of 2026-12-22, H9; R41.4 amended): a Sporadic_Task that
+# takes fewer messages per Job than can wait leaves the chain unbounded
+# (only a send releases it); the rule of 2026-12-21 took its MIT that many
+# times.
+[[mutation]]
+id = "front-judge-bounds-a-sporadic-receiver-with-messages-left-over"
+kills = "judge (R41.4 as amended 2026-12-29): a later Sporadic_Task of a chain that takes fewer messages per Job than can wait on the hop leaves the chain unbounded (`gap`, `Gap::LeftOver`)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "if !row.defer { Gap::Discards } else if m == 0 { Gap::Idle } else if m > 1 { Gap::LeftOver } else { Gap::Waits(period, m) }"
+replace = "if !row.defer { Gap::Discards } else if m == 0 { Gap::Idle } else { Gap::Waits(period, m) }"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-judge-lets-one-message-be-left-over"
+kills = "judge (R41.4 as amended 2026-12-29): a Sporadic_Task's MIT bounds the hop only where one Job takes every message that can wait (`gap`: the count of `hop_waits` is one)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "if !row.defer { Gap::Discards } else if m == 0 { Gap::Idle } else if m > 1 { Gap::LeftOver } else { Gap::Waits(period, m) }"
+replace = "if !row.defer { Gap::Discards } else if m == 0 { Gap::Idle } else if m > 2 { Gap::LeftOver } else { Gap::Waits(period, m) }"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
 [[mutation]]
 id = "front-judge-reports-responses-when-over-utilized"
 kills = "judge (R29.9; 2026-11-29): an over-utilized Task set has no Task schedulable (`resp`), so the result is FAIL without the recurrences' answers"

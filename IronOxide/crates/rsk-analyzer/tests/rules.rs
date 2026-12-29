@@ -1107,15 +1107,34 @@ fn r41_4_chain_bounds_follow_the_hops() {
         assert_eq!(co.bound_cycles, ro("part0.control").r_cycles + times * t_log + ro("part1.log").r_cycles, "ops {ops}");
         assert_eq!(co.terms.iter().any(|x| x.contains(&format!("{times} × T of `part1.log`"))), times > 1, "ops {ops}: {:?}", co.terms);
     }
-    // The same under `defer`: the MIT that many times.
-    let mut v = serde_json::to_value(sporadic_log("defer", serde_json::json!({"endpoint": "telemetry", "role": "sink"}))).unwrap();
-    v["endpoints"].as_array_mut().unwrap().iter_mut().find(|e| e["id"] == "telemetry").unwrap()["roles"].as_array_mut().unwrap().iter_mut().find(|r| r["task"] == "part1.log").unwrap()["ops"] = 1.into();
-    let m6: TaskModel = serde_json::from_value(v).unwrap();
-    let a6 = analyze(&m6, &w, &t, &manifest(&m6), names(), &dev());
-    let c6 = a6.report.chains.iter().find(|c| c.id == "telemetry_path").unwrap();
-    let r6 = |id: &str| a6.report.tasks.iter().find(|x| x.id == id).unwrap();
-    assert_eq!(c6.bound_cycles, r6("part0.control").r_cycles + 4 * t_log + r6("part1.log").r_cycles);
-    assert!(c6.terms.iter().any(|x| x.contains("4 × MIT of `part1.log`")), "{:?}", c6.terms);
+    // Under `defer` (amended 2026-12-29, audit of 2026-12-22, H9; until
+    // then this test asked for the MIT that many times): only a send
+    // releases a Sporadic_Task, so a message left over by a Job waits for
+    // the next send, which nothing bounds. With fewer operations per Job
+    // than messages that can wait the chain has no bound; with as many or
+    // more, the MIT once.
+    let defer_ops = |ops: u32| -> TaskModel {
+        let mut v = serde_json::to_value(sporadic_log("defer", serde_json::json!({"endpoint": "telemetry", "role": "sink"}))).unwrap();
+        v["endpoints"].as_array_mut().unwrap().iter_mut().find(|e| e["id"] == "telemetry").unwrap()["roles"].as_array_mut().unwrap().iter_mut().find(|r| r["task"] == "part1.log").unwrap()["ops"] = ops.into();
+        serde_json::from_value(v).unwrap()
+    };
+    for ops in [1u32, 2, 3] {
+        let m6 = defer_ops(ops);
+        let a6 = analyze(&m6, &w, &t, &manifest(&m6), names(), &dev());
+        let c6 = a6.report.chains.iter().find(|c| c.id == "telemetry_path").unwrap();
+        assert_eq!((c6.result.as_str(), c6.bound_cycles, a6.exit), ("UNBOUNDED", u64::MAX, EXIT_FAIL), "ops {ops}");
+        assert!(c6.terms.iter().any(|x| x.contains("`part1.log` takes fewer messages per Job than can wait in Endpoint `telemetry`")), "ops {ops}: {:?}", c6.terms);
+        assert!(!c6.terms.iter().any(|x| x.contains("MIT of `part1.log`")), "ops {ops}: {:?}", c6.terms);
+    }
+    for ops in [4u32, 5] {
+        let m6 = defer_ops(ops);
+        let a6 = analyze(&m6, &w, &t, &manifest(&m6), names(), &dev());
+        let c6 = a6.report.chains.iter().find(|c| c.id == "telemetry_path").unwrap();
+        let r6 = |id: &str| a6.report.tasks.iter().find(|x| x.id == id).unwrap();
+        assert_ne!(c6.result, "UNBOUNDED", "ops {ops}");
+        assert_eq!(c6.bound_cycles, r6("part0.control").r_cycles + t_log + r6("part1.log").r_cycles, "ops {ops}");
+        assert!(c6.terms.iter().any(|x| x.starts_with("MIT of `part1.log`")), "ops {ops}: {:?}", c6.terms);
+    }
 
     // A chain that starts at an interrupt event: `pulse` (released by the
     // dual timer) in `control`'s place on the `telemetry` Endpoint.

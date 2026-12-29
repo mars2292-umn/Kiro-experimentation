@@ -255,9 +255,12 @@ pub fn analyze_binary(
     // Sporadic_Task released by the hop's Endpoint under `defer` by its MIT
     // (an arrival inside the window is released at the window's end); a
     // Sporadic_Task released otherwise, or discarding arrivals, leaves the
-    // chain unbounded. Since 2026-12-21 the period or the MIT is taken
-    // ceil(k / r) times, k the messages that can wait on the hop and r the
-    // receiving role's operations per Job (`front_v::hop_waits`). PASS only when every Task of the chain is
+    // chain unbounded. Since 2026-12-21 the period is taken ceil(k / r)
+    // times, k the messages that can wait on the hop and r the receiving
+    // role's operations per Job (`front_v::hop_waits`). Since 2026-12-29
+    // a Sporadic_Task with k above r leaves the chain unbounded (only a
+    // send releases it, so a message left over has no bound); with k at
+    // most r its MIT is taken once. PASS only when every Task of the chain is
     // schedulable and the bound is within the deadline.
     let mut chain_results = Vec::new();
     for (c, cj) in prepared.chains.iter().zip(&judged.chains) {
@@ -268,7 +271,6 @@ pub fn analyze_binary(
                 let id = &prepared.tasks[term.task].id;
                 let text = match term.kind {
                     0 => format!("Δ_stamp (the chain starts at the interrupt event that releases `{id}`)"),
-                    1 if term.times > 1 => format!("{} × MIT of `{id}` (`defer`: an arrival inside the MIT window is released at its end, R10.2; the channel can hold more messages than a Job of `{id}` takes, so a message can wait {} Releases)", term.times, term.times),
                     1 => format!("MIT of `{id}` (`defer`: an arrival inside the MIT window is released at its end, R10.2)"),
                     2 if term.times > 1 => format!("{} × T of `{id}` (a Periodic_Task samples the Endpoint once per period; the channel can hold more messages than a Job of `{id}` takes, so a message can wait {} periods)", term.times, term.times),
                     2 => format!("T of `{id}` (a Periodic_Task samples the Endpoint once per period)"),
@@ -283,6 +285,7 @@ pub fn analyze_binary(
                 named.push((
                     match why {
                         front_v::Gap::Idle => format!("`{id}` does not take a message from Endpoint `{}`: its role declares no operation per Job", c.endpoints[pos - 1]),
+                        front_v::Gap::LeftOver => format!("`{id}` takes fewer messages per Job than can wait in Endpoint `{}`: only a send releases `{id}`, so a message left over waits for the next send, which the chain does not bound (R41.4)", c.endpoints[pos - 1]),
                         front_v::Gap::Discards => format!("`{id}` discards arrivals inside its MIT (R10.8 keeps the message for a later Release the chain does not bound)"),
                         _ => format!("`{id}` is not released by its role of Endpoint `{}`, so when it reads the message is not bounded by the chain", c.endpoints[pos - 1]),
                     },

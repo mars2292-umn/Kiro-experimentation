@@ -45,6 +45,8 @@ use crate::diag::{Report, Rule};
 pub const SOURCE: &str = "profile/profile.toml";
 pub const CORE_SUBSET: &str = "profile/core_subset.toml";
 pub const DOC: &str = "docs/profile.md";
+/// The Profile_Conformance_Suite's cases (R2.3: suffixed evidence names).
+pub const SUITE: &str = "docs/conformance_suite.toml";
 pub const VERSION_FILES: &[(&str, &str)] = &[
     ("rsk-kernel", "crates/rsk-kernel/src/profile_version.rs"),
     ("rsk-gen", "crates/rsk-gen/src/profile_version.rs"),
@@ -444,7 +446,15 @@ pub fn check(profile: &Profile, text: &str, report: &mut Report) {
                 Some(items) if !items.is_empty() => {
                     for item in items {
                         let ok = match *c {
-                            "TS" | "MC" | "LN" | "LK" => item == &format!("conf-{id}-{}", c.to_lowercase()),
+                            // The restriction's case of the category, or
+                            // a further case of it named with a suffix
+                            // (2026-12-29). That a suffixed name is a
+                            // case of the suite for this restriction and
+                            // category is checked by `names_without_a_case`.
+                            "TS" | "MC" | "LN" | "LK" => {
+                                let base = format!("conf-{id}-{}", c.to_lowercase());
+                                *item == base || item.strip_prefix(&base).is_some_and(|rest| rest.len() > 1 && rest.starts_with('-'))
+                            }
                             "PO" => item.starts_with("proof-"),
                             "RT" => item == &format!("fi-{id}"),
                             _ => true,
@@ -675,6 +685,35 @@ pub fn check(profile: &Profile, text: &str, report: &mut Report) {
     }
 }
 
+/// R2.3 (2026-12-29): an Evidence_Item of TS, MC, LN or LK is a rejected
+/// program of the Profile_Conformance_Suite for the restriction and the
+/// category. A restriction's first case has the name `conf-PR-nn-cc`,
+/// which `check` asks by name; a further case has a suffix, and is
+/// accepted only where the suite (`suite`, the text of
+/// docs/conformance_suite.toml) holds a case of that name, restriction and
+/// category that is a program and not a reason. Returns one message per
+/// name that is no such case.
+pub fn names_without_a_case(profile: &Profile, suite: &str) -> Result<Vec<String>, String> {
+    let table: Table = suite.parse().map_err(|e| format!("{SUITE}: {e}"))?;
+    let cases: BTreeSet<(String, String, String)> =
+        arrays(&table, "case").filter(|c| s(c, "kind") != "reason").map(|c| (s(c, "id"), s(c, "restriction"), s(c, "category"))).collect();
+    let mut out = Vec::new();
+    for r in &profile.restrictions {
+        for (cat, items) in &r.evidence {
+            if !matches!(cat.as_str(), "TS" | "MC" | "LN" | "LK") {
+                continue;
+            }
+            let base = format!("conf-{}-{}", r.id, cat.to_lowercase());
+            for item in items {
+                if *item != base && !cases.contains(&(item.clone(), r.id.clone(), cat.clone())) {
+                    out.push(format!("{}: Evidence_Item `{item}` is not a case of {SUITE} for {} and {cat} (a program, not a reason)", r.id, r.id));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 fn md_escape(text: &str) -> String {
     text.replace('|', "\\|").replace('\n', " ")
 }
@@ -870,6 +909,14 @@ pub fn generate(root: &Path, check_only: bool, report: &mut Report) -> bool {
         }
     };
     check(&profile, &text, report);
+    match std::fs::read_to_string(root.join(SUITE)).map_err(|e| format!("{SUITE}: {e}")).and_then(|suite| names_without_a_case(&profile, &suite)) {
+        Ok(missing) => {
+            for m in missing {
+                report.error(Rule::Profile, Some(SOURCE.to_string()), format!("R2.3: {m}"));
+            }
+        }
+        Err(e) => report.error(Rule::Profile, Some(SOURCE.to_string()), format!("R2.3: {e}")),
+    }
     let mut outputs: Vec<(String, String)> = vec![(DOC.to_string(), render_markdown(&profile))];
     for (crate_name, path) in VERSION_FILES {
         outputs.push((path.to_string(), render_version_rs(&profile, crate_name, &hash)));
@@ -923,5 +970,31 @@ mod tests {
         assert_ne!(content_hash(a), content_hash("x = 2\n[[change]]\ncontent_hash = \"\"\n"));
         let recorded = with_recorded_hash(a, "sha256:abc");
         assert_eq!(recorded, b);
+    }
+
+    /// R2.3 (2026-12-29): a second Evidence_Item of a category is named
+    /// with a suffix and must be a case of the suite for the same
+    /// restriction and category, and a program.
+    #[test]
+    fn a_suffixed_evidence_name_is_a_case_of_the_suite() {
+        let with = |items: &[&str]| {
+            let mut r = Restriction { id: "PR-16".into(), ..Restriction::default() };
+            r.evidence.insert("LN".into(), items.iter().map(|x| x.to_string()).collect());
+            r.evidence.insert("PO".into(), vec!["proof-anything".into()]);
+            Profile { restrictions: vec![r], ..Profile::default() }
+        };
+        let suite = "[[case]]\nid = \"conf-PR-16-ln\"\nrestriction = \"PR-16\"\ncategory = \"LN\"\nkind = \"lint\"\n\
+                     [[case]]\nid = \"conf-PR-16-ln-never\"\nrestriction = \"PR-16\"\ncategory = \"LN\"\nkind = \"lint\"\n\
+                     [[case]]\nid = \"conf-PR-16-ln-why\"\nrestriction = \"PR-16\"\ncategory = \"LN\"\nkind = \"reason\"\n\
+                     [[case]]\nid = \"conf-PR-16-ln-lk\"\nrestriction = \"PR-16\"\ncategory = \"LK\"\nkind = \"link\"\n\
+                     [[case]]\nid = \"conf-PR-17-ln-never\"\nrestriction = \"PR-17\"\ncategory = \"LN\"\nkind = \"lint\"\n";
+        assert_eq!(names_without_a_case(&with(&["conf-PR-16-ln"]), suite).unwrap(), Vec::<String>::new());
+        assert_eq!(names_without_a_case(&with(&["conf-PR-16-ln", "conf-PR-16-ln-never"]), suite).unwrap(), Vec::<String>::new());
+        for bad in ["conf-PR-16-ln-absent", "conf-PR-16-ln-why", "conf-PR-16-ln-lk", "conf-PR-17-ln-never"] {
+            let missing = names_without_a_case(&with(&["conf-PR-16-ln", bad]), suite).unwrap();
+            assert_eq!(missing.len(), 1, "{bad}");
+            assert!(missing[0].contains(bad), "{missing:?}");
+        }
+        assert!(names_without_a_case(&with(&["conf-PR-16-ln"]), "[[case]\n").is_err());
     }
 }

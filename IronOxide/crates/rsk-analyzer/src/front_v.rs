@@ -2347,10 +2347,12 @@ pub open spec fn ops_min(ep: EpF, task: Seq<char>, n: int) -> int
     }
 }
 
-/// R41.4 as amended 2026-12-21: the receiving Task's periods or MITs a
-/// message on the hop can wait. With k messages that can wait and r
+/// R41.4 as amended 2026-12-21: the Jobs of the receiving Task it takes
+/// to empty the hop's channel. With k messages that can wait and r
 /// operations per Job of the receiving role, ceil(k / r), and at least
 /// one; zero when the role has no operation per Job (nothing is taken).
+/// A Periodic_Task's period is taken that many times; a Sporadic_Task
+/// has a bound only where the count is one (`gap`, 2026-12-29).
 pub open spec fn hop_waits(ep: EpF, from: Seq<char>, to: Seq<char>) -> int {
     let k = hop_k(ep, from, to);
     let r = ops_min(ep, to, ep.roles@.len() as int);
@@ -3530,12 +3532,16 @@ pub enum Gap {
     /// Δ_stamp, in cycles.
     Term(u64),
     /// A period or an MIT in cycles, and the number of them a message on
-    /// the hop can wait (`hop_waits`, at least one).
+    /// the hop can wait (`hop_waits`, at least one; one for an MIT).
     Waits(u64, u64),
     /// The receiving role has no operation per Job: no bound.
     Idle,
     /// The Task discards arrivals inside its MIT: no bound.
     Discards,
+    /// A Sporadic_Task released by the hop's Endpoint takes fewer messages
+    /// per Job than can wait there: a message left over waits for the next
+    /// send, which alone releases the Task again. No bound.
+    LeftOver,
     /// The Task is not released by the hop's Endpoint: no bound.
     NotReleased,
 }
@@ -3545,10 +3551,15 @@ pub enum Gap {
 /// per period); before a Sporadic_Task released by the hop's Endpoint
 /// under `defer` its MIT; any other Sporadic_Task leaves the chain
 /// unbounded. Amended 2026-12-21 (audit of 2026-12-20, M9; until then one
-/// period or MIT whatever the channel held): the period or the MIT is
-/// taken as many times as a message on the hop can wait (`hop_waits`),
-/// and a receiving role with no operation per Job leaves the chain
-/// unbounded.
+/// period or MIT whatever the channel held): the period is taken as many
+/// times as a message on the hop can wait (`hop_waits`), and a receiving
+/// role with no operation per Job leaves the chain unbounded. Amended
+/// 2026-12-29 (audit of 2026-12-22, H9): for a Sporadic_Task the MIT is
+/// taken once, and only where one Job takes every message that can wait
+/// (`hop_waits` is one). The rule of 2026-12-21 took the MIT `hop_waits`
+/// times, as if the Kernel released the Task again while messages wait;
+/// only a send releases it, so a message left over waits for the next
+/// send, however late, and the chain has no bound.
 pub open spec fn gap(f: Front, a: Analysed, c: int, pos: int) -> Gap {
     let ti = a.chains@[c].tasks@[pos] as int;
     let t = f.tasks@[ti];
@@ -3560,7 +3571,7 @@ pub open spec fn gap(f: Front, a: Analysed, c: int, pos: int) -> Gap {
         if row.periodic {
             if m == 0 { Gap::Idle } else { Gap::Waits(a.resolved.windows@[ti].period, m) }
         } else if t.source_endpoint is Some && t.source_endpoint.unwrap()@ == f.chains@[c].hops@[pos - 1].endpoint@ {
-            if !row.defer { Gap::Discards } else if m == 0 { Gap::Idle } else { Gap::Waits(a.resolved.windows@[ti].period, m) }
+            if !row.defer { Gap::Discards } else if m == 0 { Gap::Idle } else if m > 1 { Gap::LeftOver } else { Gap::Waits(a.resolved.windows@[ti].period, m) }
         } else {
             Gap::NotReleased
         }
@@ -3576,7 +3587,7 @@ pub open spec fn gap_value(g: Gap) -> int {
 }
 
 pub open spec fn gap_unbounded(g: Gap) -> bool {
-    g is Discards || g is NotReleased || g is Idle
+    g is Discards || g is NotReleased || g is Idle || g is LeftOver
 }
 
 /// The sum of the first `n` Tasks' terms of chain `c`.
@@ -3871,7 +3882,7 @@ pub fn judge(f: &Front, a: &Analysed) -> (r: Option<Judgement>)
                         None => false,
                     };
                     if by_hop {
-                        if !row.defer { Gap::Discards } else if m == 0 { Gap::Idle } else { Gap::Waits(period, m) }
+                        if !row.defer { Gap::Discards } else if m == 0 { Gap::Idle } else if m > 1 { Gap::LeftOver } else { Gap::Waits(period, m) }
                     } else {
                         Gap::NotReleased
                     }

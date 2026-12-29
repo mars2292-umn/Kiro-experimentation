@@ -15,7 +15,9 @@
 #   qualifier of Table 2-1.
 # - `evidence.<CAT>` names at least one Evidence_Item per listed category
 #   (R1.2, R2.3). The naming scheme is: `conf-<PR>-<cat>` for a rejected
-#   program of the Profile_Conformance_Suite (TS, MC, LN, LK), `proof-...`
+#   program of the Profile_Conformance_Suite (TS, MC, LN, LK), and
+#   `conf-<PR>-<cat>-<name>` for a further one of the same restriction and
+#   category, which must be a case of docs/conformance_suite.toml; `proof-...`
 #   for a Kernel_Proofs, Kani, or App_Prover artifact (PO), and
 #   `fi-<PR>` for a fault-injection report (RT). `cargo xtask trace` reports
 #   which of these items exist (R50.6).
@@ -27,7 +29,7 @@
 
 [profile]
 name = "rsk"
-version = "0.7"
+version = "0.8"
 default_variant = "Ravenscar"
 variants = ["Ravenscar", "Jorvik"]
 requirements_draft = "0.2"
@@ -285,7 +287,7 @@ enforcement = [
 analogue = ["rsk-specific"]
 subjects = ["Application", "Kernel"]
 crate_coverage = "Application crates and the Kernel crates; third-party loops reachable from Task bodies are covered by the LK check from P5."
-evidence = { LN = ["conf-PR-16-ln"], PO = ["proof-kernel-loop-bounds"], LK = ["conf-PR-16-lk"] }
+evidence = { LN = ["conf-PR-16-ln", "conf-PR-16-ln-never"], PO = ["proof-kernel-loop-bounds"], LK = ["conf-PR-16-lk"] }
 
 [[restriction]]
 id = "PR-17"
@@ -830,6 +832,14 @@ jorvik = "Same"
 # ---------------------------------------------------------------------------
 # Change log (R1.6), cumulative, newest first
 # ---------------------------------------------------------------------------
+
+[[change]]
+version = "0.8"
+date = "2026-12-29"
+content_hash = "sha256:b8628cdb8d3bb561d3639eb38c4bc12b192b83395397444d2724b00c16d1f307"
+changes = [
+  { subject = "PR-16", change = "Evidence for the lint category gains `conf-PR-16-ln-never`: in Application and generated code a loop without an end (an empty `loop {}`, or the idle loop around `wait_for_interrupt` or `safe_state_idle`) is reported unless it stands in a function whose return type is `!`, and a function that is to return names no function of the Application that returns `!`. The restriction's rule is unchanged.", rationale = "The audit of 2026-12-22, H10: the Profile_Lint admitted such a loop anywhere in a Task body, against R35.1, which has no exception for it; corrected on 2026-12-29 (`rsk-lint`), and the case that shows the refusal is named here on the user's word.", requirements = ["R35.1", "R3.6"] },
+]
 
 [[change]]
 version = "0.7"

@@ -3,10 +3,10 @@
 #![forbid(unsafe_code)]
 
 /// The Profile version identifier (changes whenever the Profile changes, never reused).
-pub const PROFILE_VERSION: &str = "0.7";
+pub const PROFILE_VERSION: &str = "0.8";
 /// The default Profile_Variant.
 pub const PROFILE_DEFAULT_VARIANT: &str = "Ravenscar";
 /// Every Profile_Variant the Profile defines.
 pub const PROFILE_VARIANTS: &[&str] = &["Ravenscar", "Jorvik"];
 /// SHA-256 of the Profile source at this version.
-pub const PROFILE_CONTENT_HASH: &str = "sha256:494ba3175afb60cdb2f78c133eb37efff9efe67ee2f00d3562defab8e770bad3";
+pub const PROFILE_CONTENT_HASH: &str = "sha256:b8628cdb8d3bb561d3639eb38c4bc12b192b83395397444d2724b00c16d1f307";

@@ -5,7 +5,7 @@ This document lists the defects found in IronOxide between the first commit (Oct
 ## How to read it
 
 - **What counts.** A defect is something that was wrong and was then changed: flight code that misbehaved, a tool that accepted what it should refuse (or the reverse), a statement that was false or vacuous, a check that passed or failed for a reason other than the code under test. Changes of a configuration's numbers (a Budget, a deadline, a margin) and analysis FAILs the user accepted as margin are not listed.
-- **Entries.** Each entry has an identifier by area (K, HM, API, GEN, CC, LK, AN, PC, LT, PF, VJ, RG, PM), a date, and four parts: *Found by*, *What*, *Corrected*, *Assured now*. Small related defects are grouped under one identifier, so the 126 identifiers cover more than 126 defects.
+- **Entries.** Each entry has an identifier by area (K, HM, API, GEN, CC, LK, AN, PC, LT, PF, VJ, RG, PM), a date, and four parts: *Found by*, *What*, *Corrected*, *Assured now*. Small related defects are grouped under one identifier, so the 127 identifiers cover more than 127 defects.
 - **Assured now** names the proof, mutant, test or rig step that fails if the defect returns. Where there is none, or where the check has not been run again since a later change, the entry says so. Names of theorems, tests and mutants are as the sources had them on the entry's date; a later rename is not tracked here.
 - **Numbers** (counts, times, percentages) are quoted from the records of the date given, not re-measured for this document.
 - **Section 8** lists what was found and is still open.
@@ -21,7 +21,7 @@ Read in full: `docs/verification_plan.md` (its dated history and sections 5 and 
 | 1 | The Kernel (flight code) | K-1 to K-39 |
 | 2 | Hardware_Model, Target tables, layout | HM-1 to HM-7 |
 | 3 | Partition API | API-1 to API-5 |
-| 4 | Build-time tools | GEN-1 to 3, CC-1 to 4, LK-1 to 7, AN-1 to 4, PC-1 to 2, LT-1 to 3 |
+| 4 | Build-time tools | GEN-1 to 3, CC-1 to 4, LK-1 to 7, AN-1 to 5, PC-1 to 2, LT-1 to 3 |
 | 5 | Proofs, models and statements | PF-1 to PF-10 |
 | 6 | Verification job, mutation tool, rig | VJ-1 to VJ-8, RG-1 to RG-13 |
 | 7 | The PACEMAKER application | PM-1 to PM-21 |
@@ -408,6 +408,12 @@ All found by reading unless noted.
 - *What:* a preempted Task was never resumed (first audit). Nothing forced an eligible Task to start, so a deadline miss was reachable in all 50 models, the 11 the Analyzer passes included; the stopwatches were declared for the statistical checker and crashed `verifyta`. Later, a Job at its deadline was judged missed on the wrong bound.
 - *Corrected:* export versions 3 and 4.
 - *Assured now:* the corpus report (run on demand since 2026-11-21; not rerun since).
+
+**AN-5. A chain with a Sporadic receiver passed with a bound that does not hold (2026-12-29).**
+- *Found by:* the audit of 2026-12-22 (H9), two reviewers independently; a run gave PASS at 122.4 ms against 130 ms for a chain whose second message waits 200 ms.
+- *What:* since 2026-12-21 (the closing of M9 of the audit before) the Analyzer took a Sporadic receiver's MIT ceil(k / r) times where the channel can hold more messages than a Job takes. That supposes a Release per MIT while messages wait. The Kernel releases such a Task on a send only, so a message left over waits for the next send. The rule stood in R41.4 and in a test. No chain in the tree had the shape.
+- *Corrected:* a Sporadic receiver with k above r leaves the chain unbounded (`front_v::gap`, `Gap::LeftOver`); with k at most r its MIT is taken once. R41.4 amended on the user's decision; the test corrected.
+- *Assured now:* Verus on `rsk-analyzer`; two mutants (`front-judge-bounds-a-sporadic-receiver-with-messages-left-over`, `front-judge-lets-one-message-be-left-over`); the rule test `r41_4_chain_bounds_follow_the_hops`.
 
 ### 4.5 Protocol_Checker
 

@@ -17,7 +17,7 @@
   },
   "analyzer": "0.0.0",
   "profile": {
-    "version": "0.7",
+    "version": "0.8",
     "variant": "Ravenscar"
   },
   "tasks": [

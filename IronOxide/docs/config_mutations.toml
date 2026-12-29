@@ -115,8 +115,8 @@ expect = ["task_model.layout_checksum"]
 id = "kernel-owned-peripheral-assigned"
 class = "kernel-owned-peripherals"
 kind = "model"
-find = "\"peripherals\": [\n        \"CMSDK_DUALTIMER\"\n      ],\n      \"mpu\""
-replace = "\"peripherals\": [\n        \"CMSDK_DUALTIMER\",\n        \"CMSDK_TIMER0\"\n      ],\n      \"mpu\""
+find = "\"peripherals\": [\n        \"CMSDK_DUALTIMER\"\n      ],\n      \"pins\""
+replace = "\"peripherals\": [\n        \"CMSDK_DUALTIMER\",\n        \"CMSDK_TIMER0\"\n      ],\n      \"pins\""
 expect = ["part1.peripherals (CMSDK_TIMER0): expected a Partition-assignable peripheral, found Kernel-owned (R15.6)"]
 
 # --- MPU permissions (R16.7) ---
@@ -211,9 +211,9 @@ expect = ["RSK_KERNEL_VERSION (R6.7; Task_Model `kernel`): expected 9.9.9, found
 id = "profile-version-differs"
 class = "kernel-version"
 kind = "model"
-find = "\"version\": \"0.7\""
+find = "\"version\": \"0.8\""
 replace = "\"version\": \"0.5\""
-expect = ["RSK_PROFILE_VERSION (R6.7; Task_Model `profile.version`): expected 0.5, found 0.7"]
+expect = ["RSK_PROFILE_VERSION (R6.7; Task_Model `profile.version`): expected 0.5, found 0.8"]
 
 [[mutation]]
 id = "profile-variant-differs"
