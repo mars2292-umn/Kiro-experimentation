@@ -81,10 +81,10 @@ static KERNEL: ::rsk_kernel::arch::cm4::KernelCell<K> = ::rsk_kernel::arch::cm4:
 const DISPATCH_IRQ: [u16; NT] = [20, 21, 22, 23, 24, 25];
 const INTAKE_IRQ: [u16; NT] = [26, 10, 9, 0xFFFF, 0xFFFF, 0xFFFF];
 pub const ND: usize = 2;
-const NO_DMA: ::rsk_kernel::arch::DmaCfg = ::rsk_kernel::arch::DmaCfg { partition: 0xFF, ptr: 0, maxcnt: 0, stops: [0, 0], lists: [0, 0], shorts: 0 };
+const NO_DMA: ::rsk_kernel::arch::DmaCfg = ::rsk_kernel::arch::DmaCfg { partition: 0xFF, ptr: 0, maxcnt: 0, stops: [0, 0], lists: [0, 0], shorts: 0, pins: [0, 0] };
 pub const DMA: [::rsk_kernel::arch::DmaCfg; ND] = [
-    ::rsk_kernel::arch::DmaCfg { partition: 1, ptr: 0x40004534, maxcnt: 0x40004538, stops: [0x40004014, 0x00000000], lists: [0x40004540, 0x40004550], shorts: 0x40004200 }, // SPIM1
-    ::rsk_kernel::arch::DmaCfg { partition: 1, ptr: 0x40004544, maxcnt: 0x40004548, stops: [0x40004014, 0x00000000], lists: [0x40004540, 0x40004550], shorts: 0x40004200 }, // SPIM1
+    ::rsk_kernel::arch::DmaCfg { partition: 1, ptr: 0x40004534, maxcnt: 0x40004538, stops: [0x40004014, 0x00000000], lists: [0x40004540, 0x40004550], shorts: 0x40004200, pins: [0x70000000, 0x00000000] }, // SPIM1
+    ::rsk_kernel::arch::DmaCfg { partition: 1, ptr: 0x40004544, maxcnt: 0x40004548, stops: [0x40004014, 0x00000000], lists: [0x40004540, 0x40004550], shorts: 0x40004200, pins: [0x70000000, 0x00000000] }, // SPIM1
 ];
 pub const NSIG: usize = 0;
 const NO_SIGNAL: ::rsk_kernel::arch::SignalCfg = ::rsk_kernel::arch::SignalCfg { partition: 0xFF, task: 0xFF };

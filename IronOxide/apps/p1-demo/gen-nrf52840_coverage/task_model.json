@@ -151,6 +151,7 @@
         "init_arena": 0
       },
       "peripherals": [],
+      "pins": [],
       "mpu": {
         "code": {
           "base": 327680,
@@ -204,6 +205,11 @@
       "peripherals": [
         "GPIOTE",
         "P0"
+      ],
+      "pins": [
+        "P0_13",
+        "P1_01",
+        "P1_10"
       ],
       "mpu": {
         "code": {
@@ -270,6 +276,11 @@
       },
       "peripherals": [
         "SPIM0"
+      ],
+      "pins": [
+        "P0_14",
+        "P0_15",
+        "P0_16"
       ],
       "mpu": {
         "code": {

@@ -54,6 +54,12 @@ pub struct DmaCfg {
     /// The peripheral's SHORTS register (0 when it has none), cleared
     /// before the stop tasks (R17.6; task 19.2).
     pub shorts: u32,
+    /// The pins the owning Partition declares (R15.8, R17.8; the audit of
+    /// 2026-12-22, H7): bit `n` of word `w` stands for pin `n` of port `w`,
+    /// so pin-selection value `v` (port in bit 5, pin in bits 0 to 4) is
+    /// bit `v % 32` of word `v / 32`. `entry::dma_write_core` connects a
+    /// pin-selection register of the channel's window to these pins alone.
+    pub pins: [u32; 2],
 }
 
 /// One Release_Signal (R10.5): the Partition that declares it (the raising

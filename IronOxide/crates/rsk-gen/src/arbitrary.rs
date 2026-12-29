@@ -129,6 +129,7 @@ fn build(parts: Vec<PartitionSpec>, tasks: Vec<TaskSpec>, duration_s: u64, log_c
             deadline_miss: Response::RecordOnly,
             mit_threshold: spec.mit_threshold,
             peripherals: vec![],
+            pins: vec![],
             resources: (0..spec.resources)
                 .map(|q| ResourceDecl {
                     name: format!("r{p}{q}"),

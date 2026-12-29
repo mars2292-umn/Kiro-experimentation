@@ -157,7 +157,7 @@ impl crate::arch::cm4::entry::Tables for SeqTables {
         0
     }
     fn dma(&self, _i: usize) -> crate::arch::DmaCfg {
-        crate::arch::DmaCfg { partition: 0xFF, ptr: 0, maxcnt: 0, stops: [0, 0], lists: [0, 0], shorts: 0 }
+        crate::arch::DmaCfg { partition: 0xFF, ptr: 0, maxcnt: 0, stops: [0, 0], lists: [0, 0], shorts: 0, pins: [0, 0] }
     }
     fn endpoint_count(&self) -> usize {
         0
@@ -993,4 +993,249 @@ fn a_forged_rejection_is_still_api_misuse_and_a_true_one_still_the_senders_fault
     assert!(k.partition_stopped(1), "part1's fault response");
     assert!(!k.partition_stopped(2));
     let _ = SVC_RECV;
+}
+
+// ---------------------------------------------------------------------
+// Pin selection through the EasyDMA register-write service (the audit of
+// 2026-12-22, H7; R15.8, R17.8).
+
+/// The demo's tables with two EasyDMA channels, each of a serial
+/// peripheral of its own: channel 0 of part2 (window 0x4000_3000), which
+/// declares the pins P0.14, P0.15, P0.16 and P1.02, and channel 1 of part1
+/// (window 0x4000_4000), which declares P1.10.
+struct PinTables;
+
+const PIN_WINDOWS: [u32; 2] = [0x4000_3000, 0x4000_4000];
+const PINS_PART2: [u32; 2] = [1 << 14 | 1 << 15 | 1 << 16, 1 << 2];
+const PINS_PART1: [u32; 2] = [0, 1 << 10];
+const PSEL_SCK: u32 = 0x508;
+const PSEL_MOSI: u32 = 0x50C;
+const PSEL_MISO: u32 = 0x510;
+const PSEL_CSN: u32 = 0x514;
+
+impl Tables for PinTables {
+    fn binding(&self, n: u16) -> crate::arch::Binding {
+        SeqTables.binding(n)
+    }
+    fn dispatch_vector(&self, t: u8) -> u16 {
+        SeqTables.dispatch_vector(t)
+    }
+    fn intake_vector(&self, t: u8) -> Option<u16> {
+        SeqTables.intake_vector(t)
+    }
+    fn stack_top(&self, p: u8) -> u32 {
+        SeqTables.stack_top(p)
+    }
+    fn stack_bottom(&self, p: u8) -> u32 {
+        SeqTables.stack_bottom(p)
+    }
+    fn task_entry_address(&self, t: u8) -> u32 {
+        SeqTables.task_entry_address(t)
+    }
+    fn irq_count(&self) -> u16 {
+        SeqTables.irq_count()
+    }
+    fn config_checksum(&self) -> u32 {
+        SeqTables.config_checksum()
+    }
+    fn layout_checksum(&self) -> u32 {
+        SeqTables.layout_checksum()
+    }
+    fn timer_vector(&self) -> u16 {
+        SeqTables.timer_vector()
+    }
+    fn priority_bits(&self) -> u8 {
+        SeqTables.priority_bits()
+    }
+    fn boot_expect(&self) -> BootExpect {
+        SeqTables.boot_expect()
+    }
+    fn fp_flush_to_zero(&self) -> bool {
+        SeqTables.fp_flush_to_zero()
+    }
+    fn tick_hz(&self) -> u64 {
+        SeqTables.tick_hz()
+    }
+    fn endpoint_count(&self) -> usize {
+        SeqTables.endpoint_count()
+    }
+    fn endpoint(&self, i: usize) -> crate::arch::EndpointCfg {
+        SeqTables.endpoint(i)
+    }
+    fn endpoint_storage(&self) -> (u32, u32) {
+        SeqTables.endpoint_storage()
+    }
+    fn signal_count(&self) -> usize {
+        SeqTables.signal_count()
+    }
+    fn signal(&self, i: usize) -> crate::arch::SignalCfg {
+        SeqTables.signal(i)
+    }
+    fn dma_count(&self) -> usize {
+        2
+    }
+    fn dma(&self, i: usize) -> crate::arch::DmaCfg {
+        let (partition, pins) = if i == 0 { (2, PINS_PART2) } else { (1, PINS_PART1) };
+        let w = PIN_WINDOWS[i.min(1)];
+        crate::arch::DmaCfg { partition, ptr: w + 0x534, maxcnt: w + 0x538, stops: [w + 0x014, 0], lists: [w + 0x540, 0], shorts: w + 0x200, pins }
+    }
+}
+
+/// A hardware double that keeps the register writes of the service.
+struct WriteHw {
+    writes: [(u32, u32); 8],
+    count: usize,
+}
+
+impl WriteHw {
+    fn new() -> WriteHw {
+        WriteHw { writes: [(0, 0); 8], count: 0 }
+    }
+    fn written(&self) -> &[(u32, u32)] {
+        &self.writes[..self.count]
+    }
+}
+
+impl KernelArch for WriteHw {
+    fn apply(&mut self, a: Action) {
+        if let Action::DmaWrite(reg, value) = a {
+            self.writes[self.count] = (reg, value);
+            self.count += 1;
+        }
+    }
+    fn svc_clear_pending(&mut self) {}
+    fn stacking_fault_discard(&mut self) {}
+    fn copy_in(&mut self, _dst: u32, _src: u32, _len: u32) -> u32 {
+        0
+    }
+    fn copy_out(&mut self, _dst: u32, _src: u32, _len: u32) -> u32 {
+        0
+    }
+    fn now(&self) -> u64 {
+        10_050
+    }
+    fn cycles(&self) -> u32 {
+        10_050
+    }
+    fn boot_checks(&self, _expect: &BootExpect) -> u32 {
+        0
+    }
+    fn boot_info(&self) -> u32 {
+        0
+    }
+}
+
+/// One register write of the executing Job through the service (supervisor
+/// call 6 with bit 31 of its first word set), on `PinTables`, and the
+/// unwind of every level the call ended. Returns whether the reply says
+/// "written".
+fn pin_write(k: &mut SeqKernel, hw: &mut WriteHw, state: &mut ArchState, channel: u32, offset: u32, value: u32) -> bool {
+    use super::entry::SVC_DMA;
+    let mut frame = [0x8000_0000 | channel, offset, value, 0, 0, 0, 0, 0];
+    let (mut hop, safe) = svc_core(k, hw, &PinTables, state, &mut frame, SVC_DMA);
+    assert!(!safe, "not the safe state");
+    let mut rounds = 0;
+    while hop != 0 {
+        let ((_, _, _, next), safe) = epilogue_core(k, hw, &PinTables, state, hop);
+        assert!(!safe);
+        hop = next;
+        rounds += 1;
+        assert!(rounds <= 8);
+    }
+    frame[0] == 0
+}
+
+/// R17.8: `filter` of part2 connects the signals of its peripheral to the
+/// pins part2 declares, on either port, and disconnects them; the Kernel
+/// writes the register and the value asked for, and records nothing.
+#[test]
+fn a_pin_selection_of_a_declared_pin_or_a_disconnect_is_written() {
+    let (mut k, _, mut state, _) = preempted_once(SEQ_RAM[1] + 2048);
+    let mut hw = WriteHw::new();
+    let before = k.log_len();
+    let asked = [
+        (PSEL_SCK, 14),
+        (PSEL_MOSI, 15),
+        (PSEL_MISO, 16),
+        (PSEL_CSN, 32 + 2),
+        (PSEL_SCK, 0xFFFF_FFFF),
+        (PSEL_MISO, 0x8000_0000 | 42),
+        (PSEL_CSN, 16),
+    ];
+    for (offset, value) in asked {
+        assert!(pin_write(&mut k, &mut hw, &mut state, 0, offset, value), "offset {offset:#x}, value {value:#x}");
+    }
+    assert_eq!(hw.count, asked.len());
+    for (i, (offset, value)) in asked.iter().enumerate() {
+        assert_eq!(hw.written()[i], (PIN_WINDOWS[0] + offset, *value));
+    }
+    assert_eq!(k.log_len(), before);
+    assert_eq!(k.top(), Some(FILTER));
+}
+
+/// R17.8, H7 as the audit states it: with the value 42 in a pin-selection
+/// register `filter` would connect its peripheral to P1.10, which part1
+/// declares. The Kernel refuses that value and every other one that names
+/// a pin part2 does not declare: a pin of no Partition, the declared pin
+/// number on the other port, a declared pin with a reserved bit set. Each
+/// refusal writes nothing, is a refused EasyDMA request of part2 (R17.2)
+/// and brings part2's fault response; part1 is not touched. Until
+/// 2026-12-29 each of these values was written.
+#[test]
+fn a_pin_selection_of_a_pin_the_partition_does_not_declare_is_refused() {
+    use crate::logic::log::{EV_DMA_REJECTED, EV_PARTITION_RESTART, EV_PARTITION_STOP};
+    for (offset, value) in [(PSEL_SCK, 32 + 10), (PSEL_MOSI, 13), (PSEL_CSN, 2), (PSEL_MISO, 32 + 14), (PSEL_SCK, 64 + 14), (PSEL_MISO, 0x0100_000E), (PSEL_CSN, 63)] {
+        let (mut k, _, mut state, _) = preempted_once(SEQ_RAM[1] + 2048);
+        let mut hw = WriteHw::new();
+        let before = k.log_len();
+        assert!(!pin_write(&mut k, &mut hw, &mut state, 0, offset, value), "offset {offset:#x}, value {value:#x}");
+        assert!(hw.written().is_empty(), "offset {offset:#x}, value {value:#x}: nothing is written");
+        assert_eq!(events(&k, before, EV_DMA_REJECTED), 1);
+        assert_eq!(events(&k, before, EV_PARTITION_RESTART), 1, "part2's fault response");
+        assert_eq!(events(&k, before, EV_PARTITION_STOP), 0);
+        assert!(!k.partition_stopped(1));
+        assert_eq!(k.top(), Some(LOG), "`filter` was ended and `log` goes on");
+    }
+}
+
+/// The rule is the pin-selection registers' alone: the words beside them
+/// take any value, as before, and so do the registers the Partition drives
+/// a transfer with.
+#[test]
+fn the_registers_beside_the_pin_selections_take_any_value() {
+    let (mut k, _, mut state, _) = preempted_once(SEQ_RAM[1] + 2048);
+    let mut hw = WriteHw::new();
+    let before = k.log_len();
+    let asked = [(0x504, 42), (0x518, 42), (0x524, 0x8000_0000), (0x554, 3), (0x010, 1), (0x500, 7)];
+    for (offset, value) in asked {
+        assert!(pin_write(&mut k, &mut hw, &mut state, 0, offset, value), "offset {offset:#x}");
+    }
+    assert_eq!(hw.count, asked.len());
+    assert_eq!(k.log_len(), before);
+}
+
+/// Each Partition has its own pins: `log` of part1 connects its peripheral
+/// to P1.10 and is refused P0.14, which part2 declares (part1's fault
+/// response is to stop the Partition); and `filter` cannot reach part1's
+/// pin through part1's channel either (R17.3).
+#[test]
+fn each_partition_selects_its_own_pins_through_its_own_channel() {
+    use crate::logic::log::{EV_DMA_REJECTED, EV_PARTITION_RESTART};
+    let (mut k, _, mut state, _) = log_dispatched();
+    let mut hw = WriteHw::new();
+    assert!(pin_write(&mut k, &mut hw, &mut state, 1, PSEL_SCK, 32 + 10));
+    assert_eq!(hw.written(), [(PIN_WINDOWS[1] + PSEL_SCK, 42)]);
+    let before = k.log_len();
+    assert!(!pin_write(&mut k, &mut hw, &mut state, 1, PSEL_MOSI, 14));
+    assert_eq!(hw.count, 1);
+    assert_eq!(events(&k, before, EV_DMA_REJECTED), 1);
+    assert!(k.partition_stopped(1) && !k.partition_stopped(2));
+
+    let (mut k, _, mut state, _) = preempted_once(SEQ_RAM[1] + 2048);
+    let mut hw = WriteHw::new();
+    let before = k.log_len();
+    assert!(!pin_write(&mut k, &mut hw, &mut state, 1, PSEL_SCK, 32 + 10));
+    assert!(hw.written().is_empty());
+    assert_eq!(events(&k, before, EV_DMA_REJECTED), 1);
+    assert_eq!(events(&k, before, EV_PARTITION_RESTART), 1);
 }

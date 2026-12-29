@@ -79,7 +79,7 @@ structure vstd.seq.Seq (A : Type _) where
   inner : vstd.seq.SeqInner A
 
 /-- [rsk_kernel::arch::cm4::plan::DmaCfg]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 48:0-57:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 48:0-63:1
     Visibility: public -/
 structure arch.cm4.plan.DmaCfg where
   partition : Std.U8
@@ -88,6 +88,7 @@ structure arch.cm4.plan.DmaCfg where
   stops : Array Std.U32 2#usize
   lists : Array Std.U32 2#usize
   shorts : Std.U32
+  pins : Array Std.U32 2#usize
 
 /-- [rsk_kernel::arch::cm4::plan::{impl core::clone::Clone for rsk_kernel::arch::cm4::plan::DmaCfg}::clone]:
     Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 47:9-47:14
@@ -113,21 +114,21 @@ def arch.cm4.plan.DmaCfg.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [rsk_kernel::arch::cm4::plan::SignalCfg]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 63:0-66:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 69:0-72:1
     Visibility: public -/
 structure arch.cm4.plan.SignalCfg where
   partition : Std.U8
   task : Std.U8
 
 /-- [rsk_kernel::arch::cm4::plan::{impl core::clone::Clone for rsk_kernel::arch::cm4::plan::SignalCfg}::clone]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 62:9-62:14
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 68:9-68:14
     Visibility: public -/
 def arch.cm4.plan.SignalCfg.Insts.CoreCloneClone.clone
   (self : arch.cm4.plan.SignalCfg) : Result arch.cm4.plan.SignalCfg := do
   ok self
 
 /-- Trait implementation: [rsk_kernel::arch::cm4::plan::{impl core::clone::Clone for rsk_kernel::arch::cm4::plan::SignalCfg}]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 62:9-62:14 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 68:9-68:14 -/
 @[reducible]
 def arch.cm4.plan.SignalCfg.Insts.CoreCloneClone : core.clone.Clone
   arch.cm4.plan.SignalCfg := {
@@ -135,7 +136,7 @@ def arch.cm4.plan.SignalCfg.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [rsk_kernel::arch::cm4::plan::{impl core::marker::Copy for rsk_kernel::arch::cm4::plan::SignalCfg}]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 62:16-62:20 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 68:16-68:20 -/
 @[reducible]
 def arch.cm4.plan.SignalCfg.Insts.CoreMarkerCopy : core.marker.Copy
   arch.cm4.plan.SignalCfg := {
@@ -143,7 +144,7 @@ def arch.cm4.plan.SignalCfg.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [rsk_kernel::arch::cm4::plan::BootExpect]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 72:0-81:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 78:0-87:1
     Visibility: public -/
 structure arch.cm4.plan.BootExpect where
   priority_bits : Std.U8
@@ -152,14 +153,14 @@ structure arch.cm4.plan.BootExpect where
   fpu_needed : Bool
 
 /-- [rsk_kernel::arch::cm4::plan::{impl core::clone::Clone for rsk_kernel::arch::cm4::plan::BootExpect}::clone]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 71:9-71:14
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 77:9-77:14
     Visibility: public -/
 def arch.cm4.plan.BootExpect.Insts.CoreCloneClone.clone
   (self : arch.cm4.plan.BootExpect) : Result arch.cm4.plan.BootExpect := do
   ok self
 
 /-- Trait implementation: [rsk_kernel::arch::cm4::plan::{impl core::clone::Clone for rsk_kernel::arch::cm4::plan::BootExpect}]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 71:9-71:14 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 77:9-77:14 -/
 @[reducible]
 def arch.cm4.plan.BootExpect.Insts.CoreCloneClone : core.clone.Clone
   arch.cm4.plan.BootExpect := {
@@ -167,7 +168,7 @@ def arch.cm4.plan.BootExpect.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [rsk_kernel::arch::cm4::plan::{impl core::marker::Copy for rsk_kernel::arch::cm4::plan::BootExpect}]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 71:16-71:20 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 77:16-77:20 -/
 @[reducible]
 def arch.cm4.plan.BootExpect.Insts.CoreMarkerCopy : core.marker.Copy
   arch.cm4.plan.BootExpect := {
@@ -175,18 +176,18 @@ def arch.cm4.plan.BootExpect.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [rsk_kernel::arch::cm4::plan::FRAME_BYTES]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 84:0-84:32
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 90:0-90:32
     Visibility: public -/
 @[global_simps, irreducible] def arch.cm4.plan.FRAME_BYTES : Std.U32 := 32#u32
 
 /-- [rsk_kernel::arch::cm4::plan::MAX_INSTANT]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 88:0-88:51
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 94:0-94:51
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.plan.MAX_INSTANT : Std.U64 := 4611686018427387904#u64
 
 /-- [rsk_kernel::arch::cm4::plan::LevelRecord]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 92:0-113:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 98:0-119:1
     Visibility: public -/
 structure arch.cm4.plan.LevelRecord where
   exception_number : Std.U16
@@ -201,14 +202,14 @@ structure arch.cm4.plan.LevelRecord where
   active : Bool
 
 /-- [rsk_kernel::arch::cm4::plan::{impl core::clone::Clone for rsk_kernel::arch::cm4::plan::LevelRecord}::clone]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 91:9-91:14
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 97:9-97:14
     Visibility: public -/
 def arch.cm4.plan.LevelRecord.Insts.CoreCloneClone.clone
   (self : arch.cm4.plan.LevelRecord) : Result arch.cm4.plan.LevelRecord := do
   ok self
 
 /-- Trait implementation: [rsk_kernel::arch::cm4::plan::{impl core::clone::Clone for rsk_kernel::arch::cm4::plan::LevelRecord}]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 91:9-91:14 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 97:9-97:14 -/
 @[reducible]
 def arch.cm4.plan.LevelRecord.Insts.CoreCloneClone : core.clone.Clone
   arch.cm4.plan.LevelRecord := {
@@ -216,7 +217,7 @@ def arch.cm4.plan.LevelRecord.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [rsk_kernel::arch::cm4::plan::{impl core::marker::Copy for rsk_kernel::arch::cm4::plan::LevelRecord}]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 91:16-91:20 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 97:16-97:20 -/
 @[reducible]
 def arch.cm4.plan.LevelRecord.Insts.CoreMarkerCopy : core.marker.Copy
   arch.cm4.plan.LevelRecord := {
@@ -224,7 +225,7 @@ def arch.cm4.plan.LevelRecord.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [rsk_kernel::arch::cm4::plan::EndpointCfg]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 123:0-140:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 129:0-146:1
     Visibility: public -/
 structure arch.cm4.plan.EndpointCfg where
   capacity : Std.U8
@@ -237,14 +238,14 @@ structure arch.cm4.plan.EndpointCfg where
   validates : Array (Array Bool 4#usize) 4#usize
 
 /-- [rsk_kernel::arch::cm4::plan::{impl core::clone::Clone for rsk_kernel::arch::cm4::plan::EndpointCfg}::clone]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 122:9-122:14
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 128:9-128:14
     Visibility: public -/
 def arch.cm4.plan.EndpointCfg.Insts.CoreCloneClone.clone
   (self : arch.cm4.plan.EndpointCfg) : Result arch.cm4.plan.EndpointCfg := do
   ok self
 
 /-- Trait implementation: [rsk_kernel::arch::cm4::plan::{impl core::clone::Clone for rsk_kernel::arch::cm4::plan::EndpointCfg}]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 122:9-122:14 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 128:9-128:14 -/
 @[reducible]
 def arch.cm4.plan.EndpointCfg.Insts.CoreCloneClone : core.clone.Clone
   arch.cm4.plan.EndpointCfg := {
@@ -252,7 +253,7 @@ def arch.cm4.plan.EndpointCfg.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [rsk_kernel::arch::cm4::plan::{impl core::marker::Copy for rsk_kernel::arch::cm4::plan::EndpointCfg}]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 122:16-122:20 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 128:16-128:20 -/
 @[reducible]
 def arch.cm4.plan.EndpointCfg.Insts.CoreMarkerCopy : core.marker.Copy
   arch.cm4.plan.EndpointCfg := {
@@ -260,18 +261,18 @@ def arch.cm4.plan.EndpointCfg.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [rsk_kernel::arch::cm4::plan::MAX_ROLES]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 143:0-143:31
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 149:0-149:31
     Visibility: public -/
 @[global_simps, irreducible] def arch.cm4.plan.MAX_ROLES : Std.Usize := 4#usize
 
 /-- [rsk_kernel::arch::cm4::plan::MAX_ENDPOINTS]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 149:0-149:35
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 155:0-155:35
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.plan.MAX_ENDPOINTS : Std.Usize := 8#usize
 
 /-- [rsk_kernel::arch::cm4::plan::MAX_CHANNELS]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 150:0-150:70
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 156:0-156:70
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.plan.MAX_CHANNELS : Result Std.Usize := do
@@ -279,14 +280,14 @@ def arch.cm4.plan.MAX_CHANNELS : Result Std.Usize := do
   i * arch.cm4.plan.MAX_ROLES
 
 /-- [rsk_kernel::arch::cm4::plan::MAX_ROLE_SLOTS]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 151:0-151:60
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 157:0-157:60
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.plan.MAX_ROLE_SLOTS : Result Std.Usize :=
   arch.cm4.plan.MAX_ENDPOINTS * arch.cm4.plan.MAX_ROLES
 
 /-- [rsk_kernel::arch::cm4::plan::ArchState]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 156:0-205:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 162:0-211:1
     Visibility: public -/
 structure arch.cm4.plan.ArchState where
   levels : Array arch.cm4.plan.LevelRecord 8#usize
@@ -305,14 +306,14 @@ structure arch.cm4.plan.ArchState where
   chain_levels : verus_builtin.Ghost (vstd.seq.Seq verus_builtin.int)
 
 /-- [rsk_kernel::arch::cm4::plan::{impl core::clone::Clone for rsk_kernel::arch::cm4::plan::ArchState}::clone]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 155:9-155:14
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 161:9-161:14
     Visibility: public -/
 def arch.cm4.plan.ArchState.Insts.CoreCloneClone.clone
   (self : arch.cm4.plan.ArchState) : Result arch.cm4.plan.ArchState := do
   ok self
 
 /-- Trait implementation: [rsk_kernel::arch::cm4::plan::{impl core::clone::Clone for rsk_kernel::arch::cm4::plan::ArchState}]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 155:9-155:14 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 161:9-161:14 -/
 @[reducible]
 def arch.cm4.plan.ArchState.Insts.CoreCloneClone : core.clone.Clone
   arch.cm4.plan.ArchState := {
@@ -320,7 +321,7 @@ def arch.cm4.plan.ArchState.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [rsk_kernel::arch::cm4::plan::{impl core::marker::Copy for rsk_kernel::arch::cm4::plan::ArchState}]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 155:16-155:20 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 161:16-161:20 -/
 @[reducible]
 def arch.cm4.plan.ArchState.Insts.CoreMarkerCopy : core.marker.Copy
   arch.cm4.plan.ArchState := {
@@ -328,21 +329,21 @@ def arch.cm4.plan.ArchState.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [rsk_kernel::arch::cm4::plan::TimeExt]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 270:0-273:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 276:0-279:1
     Visibility: public -/
 structure arch.cm4.plan.TimeExt where
   hi : Std.U32
   last_lo : Std.U32
 
 /-- [rsk_kernel::arch::cm4::plan::{impl core::clone::Clone for rsk_kernel::arch::cm4::plan::TimeExt}::clone]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 269:9-269:14
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 275:9-275:14
     Visibility: public -/
 def arch.cm4.plan.TimeExt.Insts.CoreCloneClone.clone
   (self : arch.cm4.plan.TimeExt) : Result arch.cm4.plan.TimeExt := do
   ok self
 
 /-- Trait implementation: [rsk_kernel::arch::cm4::plan::{impl core::clone::Clone for rsk_kernel::arch::cm4::plan::TimeExt}]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 269:9-269:14 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 275:9-275:14 -/
 @[reducible]
 def arch.cm4.plan.TimeExt.Insts.CoreCloneClone : core.clone.Clone
   arch.cm4.plan.TimeExt := {
@@ -350,7 +351,7 @@ def arch.cm4.plan.TimeExt.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [rsk_kernel::arch::cm4::plan::{impl core::marker::Copy for rsk_kernel::arch::cm4::plan::TimeExt}]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 269:16-269:20 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 275:16-275:20 -/
 @[reducible]
 def arch.cm4.plan.TimeExt.Insts.CoreMarkerCopy : core.marker.Copy
   arch.cm4.plan.TimeExt := {
@@ -358,7 +359,7 @@ def arch.cm4.plan.TimeExt.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [rsk_kernel::arch::cm4::plan::{rsk_kernel::arch::cm4::plan::TimeExt}::extend]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 303:4-337:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 309:4-343:5
     Visibility: public -/
 def arch.cm4.plan.TimeExt.extend
   (self : arch.cm4.plan.TimeExt) (low : Std.U32) :

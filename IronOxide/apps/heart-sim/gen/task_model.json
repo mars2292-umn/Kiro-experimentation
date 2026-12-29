@@ -129,6 +129,7 @@
       "peripherals": [
         "P0"
       ],
+      "pins": [],
       "mpu": {
         "code": {
           "base": 196608,

@@ -178,6 +178,8 @@ pub struct Partition {
     pub stop_work: StopWork,
     pub regions: RegionSizes,
     pub peripherals: Vec<String>,
+    /// The pins the Partition declares (R15.8), by the Target's names.
+    pub pins: Vec<String>,
     pub mpu: PartitionMpu,
     pub tasks: Vec<String>,
     pub resources: Vec<String>,

@@ -35,6 +35,8 @@ pub struct Partition {
     pub mit_threshold: u64,
     pub stack: u64,
     pub peripherals: Vec<String>,
+    /// The pins the Partition declares (R15.8; 2026-12-29).
+    pub pins: Vec<String>,
     pub code: Region,
     pub ram: Region,
     /// The declared bytes of the code and of the RAM (`regions.code`,
@@ -241,6 +243,7 @@ impl Model {
                 mit_threshold: u64_of(p, "mit_threshold", &pat)?,
                 stack: u64_of(regions, "stack", &pat)?,
                 peripherals: strings_of(p, "peripherals", &pat)?,
+                pins: strings_of(p, "pins", &pat)?,
                 code: region_of(field(mpu, "code", &pat)?, &pat)?,
                 ram: region_of(field(mpu, "ram", &pat)?, &pat)?,
                 code_bytes: u64_of(regions, "code", &pat)?,

@@ -2009,16 +2009,16 @@ expect = ["entry.rs", "postcondition not satisfied"]
 id = "dma-write-reaches-a-pointer-register"
 kills = "dma_write_core: dma_reg_unmediated (R17.3: the register-write service never writes a pointer, count or list-mode register of a channel)"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
-find = "        accepted = owned && d.ptr != 0 && !mediated && dma_enable_ok(offset, value);\n"
-replace = "        accepted = owned && d.ptr != 0 && dma_enable_ok(offset, value);\n"
+find = "        accepted = owned && d.ptr != 0 && !mediated && dma_enable_ok(offset, value) && dma_pin_ok(d.pins, offset, value);\n"
+replace = "        accepted = owned && d.ptr != 0 && dma_enable_ok(offset, value) && dma_pin_ok(d.pins, offset, value);\n"
 expect = ["entry.rs", "postcondition not satisfied"]
 
 [[mutation]]
 id = "dma-write-serves-another-partitions-channel"
 kills = "dma_write_core: the channel is the executing Job's own Partition's (R17.3, R16.2)"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
-find = "        accepted = owned && d.ptr != 0 && !mediated && dma_enable_ok(offset, value);\n"
-replace = "        accepted = d.ptr != 0 && !mediated && dma_enable_ok(offset, value);\n"
+find = "        accepted = owned && d.ptr != 0 && !mediated && dma_enable_ok(offset, value) && dma_pin_ok(d.pins, offset, value);\n"
+replace = "        accepted = d.ptr != 0 && !mediated && dma_enable_ok(offset, value) && dma_pin_ok(d.pins, offset, value);\n"
 expect = ["entry.rs", "postcondition not satisfied"]
 
 # 2026-12-04: the audit's low findings closed in the Kernel.
@@ -2027,8 +2027,60 @@ expect = ["entry.rs", "postcondition not satisfied"]
 id = "dma-write-takes-any-enable-value"
 kills = "dma_write_core: ok ==> dma_enable_ok (R17.5, R17.6: the ENABLE register takes 0 or the SPIM mode)"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
-find = "        accepted = owned && d.ptr != 0 && !mediated && dma_enable_ok(offset, value);\n"
-replace = "        accepted = owned && d.ptr != 0 && !mediated;\n"
+find = "        accepted = owned && d.ptr != 0 && !mediated && dma_enable_ok(offset, value) && dma_pin_ok(d.pins, offset, value);\n"
+replace = "        accepted = owned && d.ptr != 0 && !mediated && dma_pin_ok(d.pins, offset, value);\n"
+expect = ["entry.rs", "postcondition not satisfied"]
+
+# 2026-12-29 (audit of 2026-12-22, finding H7: a Partition that owns an SPIM
+# could select another Partition's pins; R15.8, R17.8). The three mutants
+# above quote the acceptance line, which gained the pin test on this date:
+# their text moved with it, the mutations are the same.
+[[mutation]]
+id = "dma-write-takes-any-pin"
+kills = "dma_write_core: ok ==> dma_pin_ok (R17.8; 2026-12-29): a pin-selection register is written only with a disconnect value or a pin of the channel record; without the test, as until this date, the owner of an SPIM connects its outputs to any pin of the Target"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "        accepted = owned && d.ptr != 0 && !mediated && dma_enable_ok(offset, value) && dma_pin_ok(d.pins, offset, value);\n"
+replace = "        accepted = owned && d.ptr != 0 && !mediated && dma_enable_ok(offset, value);\n"
+expect = ["entry.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "dma-pin-ok-takes-any-pin-number"
+kills = "dma_pin_ok == spec_dma_pin_ok (R17.8): a value below 64 is accepted only when its bit is set in the record's words"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "    let bit = value % 32;\n    pins[port] & (1u32 << bit) != 0\n"
+replace = "    let bit = value % 32;\n    let _ = pins[port] & (1u32 << bit);\n    true\n"
+expect = ["entry.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "dma-pin-ok-reads-the-first-port-only"
+kills = "dma_pin_ok == spec_dma_pin_ok (R17.8): the word asked is the one of the value's port (`value / 32`); with word 0 for every value, P1.02 is accepted where P0.02 is declared"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "    let port = (value / 32) as usize;\n    let bit = value % 32;\n"
+replace = "    let port = 0usize;\n    let bit = value % 32;\n"
+expect = ["entry.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "dma-pin-ok-takes-a-value-above-the-pins"
+kills = "dma_pin_ok == spec_dma_pin_ok (R17.8): a value from 64 up without bit 31 names no pin and is refused (the register's other bits are not the Partition's to set)"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "    if value >= 64 {\n        return false;\n    }\n    let port = (value / 32) as usize;\n"
+replace = "    if value >= 64 {\n        return true;\n    }\n    let port = (value / 32) as usize;\n"
+expect = ["entry.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "dma-pin-ok-leaves-the-last-selection-out"
+kills = "dma_pin_ok == spec_dma_pin_ok (R17.8): the rule holds for all four pin-selection registers, 0x508 to 0x514; with the last one (PSEL.CSN) outside, any pin is connected through it"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "    if offset < DMA_PSEL_FIRST || offset > DMA_PSEL_LAST {\n        return true;\n    }\n    if value >= DMA_PSEL_DISCONNECT {\n"
+replace = "    if offset < DMA_PSEL_FIRST || offset >= DMA_PSEL_LAST {\n        return true;\n    }\n    if value >= DMA_PSEL_DISCONNECT {\n"
+expect = ["entry.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "dma-write-contract-without-the-pin-clause"
+kills = "svc_served's clause for an accepted register write (svc_abi.rs, `dma_write_value_ok`; 2026-12-29): the supervisor call's contract, which the Partition API is verified against, states the pin rule; it is proven from dma_write_core's clause, without which svc_service_core does not establish it"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "        ok ==> dma_pin_ok(spec_dma_of(tables, i as int).pins, offset, value),\n"
+replace = ""
 expect = ["entry.rs", "postcondition not satisfied"]
 
 [[mutation]]
@@ -5251,6 +5303,35 @@ replace = "                if false {"
 expect = ["own_v.rs"]
 package = "rsk-gen"
 
+# 2026-12-29 (audit of 2026-12-22, finding H7; R15.8): the pins a Partition
+# declares, decided by the same predicate before any file is emitted.
+[[mutation]]
+id = "own-pin-of-two-partitions"
+kills = "pins_accept (R15.8, PR-28; 2026-12-29): a pin is declared by one Partition only (`pin_listing_ok`); with two owners the Kernel's check of a pin selection (R17.8) separates nothing"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "                if str_in(&im.partitions[q].pins, &im.partitions[p].pins[a]) {"
+replace = "                if false {"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-pin-the-target-has-not"
+kills = "pins_accept (R15.8; 2026-12-29): every declared pin is a pin of the Target (`pin_listing_ok`); a name the Target has not gets no bit in the channel record and the declaration would say more than the Kernel enforces"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "            if !str_in(&im.target.pins, &im.partitions[p].pins[a]) {"
+replace = "            if false {"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-pin-listed-twice"
+kills = "pins_accept (R15.8; 2026-12-29): a Partition lists a pin once (`distinct`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "        if !all_distinct(&im.partitions[p].pins) {"
+replace = "        if false {"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
 [[mutation]]
 id = "own-task-binds-a-kernel-interrupt"
 kills = "binding_accept (PR-29; 2026-11-29): a Task is released only by the interrupt of a peripheral that is not the Kernel's (`bindable`)"
@@ -7291,6 +7372,35 @@ file = "proofs/aeneas/lean/Sched/EndedJobFaults.lean"
 find = "    (h : arch.cm4.entry.svc_of_ended_job_core ki (archM li rs lv) k m d = ok m') :\n    m'.1.reg.mem 3758157092 &&& 28672#u32 = 0#u32 ∧"
 replace = "    (h : arch.cm4.entry.svc_of_ended_job_core ki (archM li rs lv) k m d = ok m') :\n    m'.1.reg.mem 3758157092 &&& 487424#u32 = 0#u32 ∧"
 expect = ["Sched/EndedJobFaults.lean"]
+prover = "lean"
+
+# 2026-12-29 (audit of 2026-12-22, finding H7; R17.8): the pin rule of the
+# compiled register-write service (Sched/PinOwned.lean).
+[[mutation]]
+id = "lean-pin-declared-any-pin-below-64"
+kills = "dma_pin_ok_iff (the compiled dma_pin_ok answers true exactly for a value that disconnects the signal or a pin whose bit is set in the record: with `PinDeclared` asking no bit, the statement would say that every pin number below 64 is accepted, which the function refuses)"
+file = "proofs/aeneas/lean/Sched/PinOwned.lean"
+find = "    (value.val < 64 ∧ ∃ w : U32, pins.val[value.val / 32]? = some w ∧\n      w.bv.getLsbD (value.val % 32) = true)"
+replace = "    (value.val < 64 ∧ ∃ w : U32, pins.val[value.val / 32]? = some w)"
+expect = ["Sched/PinOwned.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-pin-rule-leaves-the-last-selection-out"
+kills = "dma_pin_ok_iff (the rule is of all four pin-selection registers, offsets 0x508 to 0x514: stated to 0x510, the equivalence would have dma_pin_ok accept any value at 0x514, PSEL.CSN, where it refuses an undeclared pin)"
+file = "proofs/aeneas/lean/Sched/PinOwned.lean"
+find = "    b = true ↔ (1288 ≤ offset.val → offset.val ≤ 1300 → PinDeclared pins value) := by"
+replace = "    b = true ↔ (1288 ≤ offset.val → offset.val ≤ 1296 → PinDeclared pins value) := by"
+expect = ["Sched/PinOwned.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-undeclared-pin-refused-below-the-selections"
+kills = "dma_write_core_undeclared (a write is refused for its value only at a pin-selection register: stated from 0x504 on, the theorem would have the service refuse a value of the register below them, which it writes)"
+file = "proofs/aeneas/lean/Sched/PinOwned.lean"
+find = "    (hd : ti.dma tables i = ok d) (hlo : 1288 ≤ offset.val) (hhi : offset.val ≤ 1300)\n    (hn : ¬ PinDeclared d.pins value) : b = false ∧ hw' = hw := by"
+replace = "    (hd : ti.dma tables i = ok d) (hlo : 1284 ≤ offset.val) (hhi : offset.val ≤ 1300)\n    (hn : ¬ PinDeclared d.pins value) : b = false ∧ hw' = hw := by"
+expect = ["Sched/PinOwned.lean"]
 prover = "lean"
 
 [[mutation]]

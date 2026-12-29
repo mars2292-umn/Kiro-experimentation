@@ -798,6 +798,20 @@ before `validate` and `init`. A boot that passes its checks (the result
   · exact (WP.spec_ok _).mpr trivial
   · split <;> exact (WP.spec_ok _).mpr trivial
 
+-- FN arch.cm4.entry.dma_pin_ok (2026-12-29)
+@[step] theorem dma_pin_ok_t (pins : Array Std.U32 2#usize) (offset value : Std.U32) :
+    arch.cm4.entry.dma_pin_ok pins offset value ⦃ _ => True ⦄ := by
+  unfold arch.cm4.entry.dma_pin_ok
+  split
+  · exact (WP.spec_ok _).mpr trivial
+  · split
+    · exact (WP.spec_ok _).mpr trivial
+    · split
+      · exact (WP.spec_ok _).mpr trivial
+      · split
+        · exact (WP.spec_ok _).mpr trivial
+        · step*
+
 -- FN arch.cm4.entry.dma_write_core
 @[step] theorem dma_write_core_t [HwT ai] [KOpsT ki okT TN TP] [TabT ti TN TP] [GhostT] (k : K) (hw : A) (tables : T) (i : Std.Usize) (offset : Std.U32) (value : Std.U32) (hk : okT k) :
     arch.cm4.entry.dma_write_core ki ai ti k hw tables i offset value ⦃ r => okT r.2.1 ⦄ := by

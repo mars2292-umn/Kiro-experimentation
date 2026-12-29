@@ -7,7 +7,7 @@
 //!
 //! | Part of `derives` | Says |
 //! |---|---|
-//! | `partition_from` | Partition `i` has the declared name, crate, Criticality_Level, responses, MIT threshold, region sizes, peripherals and Release_Signals, the index `i`, and as its Tasks and Resources the runs of global indices that follow those of the Partitions before it |
+//! | `partition_from` | Partition `i` has the declared name, crate, Criticality_Level, responses, MIT threshold, region sizes, peripherals, pins and Release_Signals, the index `i`, and as its Tasks and Resources the runs of global indices that follow those of the Partitions before it |
 //! | `task_from` | the Task at global index `first_task(i) + k` is Task `k` of Partition `i`: its name and identifier, Priority, FPU flag, raised signals and state; the Target's dispatch line of its index (DD-01); its Budget the declared one in cycles rounded up, its deadline, period or MIT in ticks rounded down, its offset to the nearest tick (R21.2, R29.8; `derive_v::rounded`, `rounded_nearest`); its kind, MIT policy and Release_Source the declared ones, an interrupt with the line of the Target's peripheral of that name; its Resources the global indices of the ones it lists, ascending |
 //! | `resource_from` | the Resource at `first_resource(i) + k` is Resource `k` of Partition `i`, its accessors exactly the Tasks that list it, ascending, and its Ceiling the greatest Priority among them (R23.1, `derive_v::is_ceiling`) |
 //! | `endpoint_from` | each Endpoint has the declared name, type, Protocol, capacity and payload; each role its name, operations and validation functions and the global index of the Task it is bound to; `validates[r][f]` exactly when role `r` declares a validation function for a message it receives from `f` (`received`; on the plain form the payload, from the other role) and `f` is of another Partition of lower Criticality_Level (R42.4; audit of 2026-12-20, M2: what a role of a Protocol-governed Endpoint receives is the derivation's, rendered from the Protocol_Checker's tables, and is not compared with the Protocol here); `release[r]` exactly when the role's Task is released by this role; each role's gates the declared `after`, then at most the Endpoint that releases its Task |
@@ -333,6 +333,7 @@ pub open spec fn partition_from(d: Declaration, i: int, x: GenPartition) -> bool
     &&& x.stack_bytes == p.stack
     &&& x.init_arena == p.init_arena
     &&& same_texts(p.peripherals@, x.peripherals@)
+    &&& same_texts(p.pins@, x.pins@)
     &&& signals_same(p.signals@, x.signals@)
     &&& run_from(x.tasks@, first_task(d, i), p.tasks@.len() as int)
     &&& run_from(x.resources@, first_resource(d, i), p.resources@.len() as int)
@@ -349,7 +350,7 @@ fn partition_check(d: &Declaration, i: usize, x: &GenPartition, ft: usize, fr: u
     {
         return false;
     }
-    if !texts_eq(&p.peripherals, &x.peripherals) || p.signals.len() != x.signals.len() {
+    if !texts_eq(&p.peripherals, &x.peripherals) || !texts_eq(&p.pins, &x.pins) || p.signals.len() != x.signals.len() {
         return false;
     }
     let mut s: usize = 0;

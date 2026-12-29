@@ -350,6 +350,7 @@ pub open spec fn svc_served<K: KernelOps, T: Tables>(k0: &K, tables: &T, s0: Arc
     &&& number == SVC_DMA ==> out == 0 || out == 1
     &&& number == SVC_DMA && !dma_is_write(r0) ==> (out == 0 <==> dma_accepts(k0, tables, r0 as usize as int, r1 as int, r2 as int))
     &&& number == SVC_DMA && dma_is_write(r0) && out == 0 ==> dma_write_accepted(k0, tables, dma_write_channel(r0), r1)
+    &&& number == SVC_DMA && dma_is_write(r0) && out == 0 ==> dma_write_value_ok(tables, dma_write_channel(r0), r1, r2)
     &&& number == SVC_DMA_DISARM ==> out == 0 || out == 1
     &&& number == SVC_DMA_DISARM ==> (out == 0 <==> dma_disarm_accepts(k0, tables, r0 as usize as int))
     &&& number == SVC_RAISE ==> out == 0 || out == 1
@@ -369,6 +370,15 @@ pub open spec fn dma_write_accepted<K: KernelOps, T: Tables>(k0: &K, tables: &T,
     &&& k0.spec_part()[k0.spec_stack(k0.spec_depth() - 1)] == spec_dma_of(tables, i).partition as int
     &&& offset < 0x1000 && offset % 4 == 0
     &&& dma_reg_unmediated(tables, i, dma_write_reg(tables, i, offset))
+}
+
+/// The value of an accepted register write (R17.5, R17.6, R17.8;
+/// 2026-12-29): the ENABLE register takes "disabled" or the SPIM mode, and
+/// a pin-selection register "disconnected" or a pin the channel's
+/// Partition declares.
+pub open spec fn dma_write_value_ok<T: Tables>(tables: &T, i: int, offset: u32, value: u32) -> bool {
+    &&& spec_dma_enable_ok(offset, value)
+    &&& spec_dma_pin_ok(spec_dma_of(tables, i).pins, offset, value)
 }
 
 } // verus!

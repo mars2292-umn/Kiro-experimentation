@@ -123,6 +123,7 @@
       "peripherals": [
         "CMSDK_DUALTIMER"
       ],
+      "pins": [],
       "mpu": {
         "code": {
           "base": 196608,

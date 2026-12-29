@@ -709,6 +709,23 @@ const FPSCR_NOT_CHANGED: u32 = 3_000_000;
 /// Resource `stats`, whose invariant the Critical_Section preserves.
 #[cfg_attr(creusot, rsk::creusot_std::macros::requires(rsk_spec::sampler_pre(&cx)))]
 pub fn sampler(mut cx: rsk_ctx::Sampler) {
+    // R17.8 (conformance case fi-R17-8-undeclared-pin; the audit of
+    // 2026-12-22, H7): the Job released in the first 100 ms disconnects a
+    // signal of the Partition's EasyDMA peripheral in its first
+    // pin-selection register, which the Kernel writes; the Job released in
+    // the second 100 ms selects a pin there. part2 declares no pin, so the
+    // Kernel refuses the selection: a refused EasyDMA request of this
+    // Partition (R17.2), once.
+    #[cfg(feature = "fi-undeclared-pin")]
+    {
+        let (now, period) = (rsk::now(), rsk_target::ms(100));
+        let channel = rsk_target::DMA[0].index();
+        if now < period {
+            let _ = rsk::dma_write(channel, 0x508, 0xFFFF_FFFF);
+        } else if now - period < period {
+            let _ = rsk::dma_write(channel, 0x508, 10);
+        }
+    }
     // The stress configuration (task 7.5, R18.8): every second Job exceeds
     // its 500 µs Budget outside a Critical_Section (END_JOB).
     #[cfg(feature = "stress")]

@@ -222,6 +222,8 @@ pub open spec fn target_is(t: Target, v: TargetO) -> bool {
     &&& v.peripherals@.len() == t.peripherals@.len()
     &&& forall|i: int| 0 <= i < v.peripherals@.len() ==> (#[trigger] v.peripherals@[i]).name@ == t.peripherals@[i].name@
         && v.peripherals@[i].irq == t.peripherals@[i].irq && v.peripherals@[i].kernel_owned == t.peripherals@[i].kernel_owned
+    &&& v.pins@.len() == t.pins@.len()
+    &&& forall|i: int| 0 <= i < v.pins@.len() ==> (#[trigger] v.pins@[i])@ == t.pins@[i]@
 }
 
 fn target_of(t: &Target) -> (v: TargetO)
@@ -251,7 +253,16 @@ fn target_of(t: &Target) -> (v: TargetO)
         i += 1;
     }
     assert(dispatch@ =~= t.dispatch_irqs@);
-    TargetO { peripherals, dispatch, timer_irq: t.timer_irq, priority_bits: t.priority_bits, tick_hz: t.tick_hz, cpu_hz: t.cpu_hz }
+    let mut pins: Vec<String> = Vec::new();
+    i = 0;
+    while i < t.pins.len()
+        invariant i <= t.pins@.len(), pins@.len() == i, forall|j: int| 0 <= j < i ==> (#[trigger] pins@[j])@ == t.pins@[j]@,
+        decreases t.pins@.len() - i,
+    {
+        pins.push(t.pins[i].to_owned());
+        i += 1;
+    }
+    TargetO { peripherals, pins, dispatch, timer_irq: t.timer_irq, priority_bits: t.priority_bits, tick_hz: t.tick_hz, cpu_hz: t.cpu_hz }
 }
 
 pub open spec fn source_is(s: Option<ReleaseSource>, v: SrcO) -> bool {
@@ -334,6 +345,7 @@ pub open spec fn partition_is(p: GenPartition, v: PartO) -> bool {
     &&& v.ram == p.ram_bytes
     &&& v.stack == p.stack_bytes
     &&& same_texts(p.peripherals@, v.peripherals@)
+    &&& same_texts(p.pins@, v.pins@)
     &&& same_texts(p.signals@, v.signals@)
 }
 
@@ -350,6 +362,7 @@ fn partition_of(p: &GenPartition) -> (v: PartO)
         ram: p.ram_bytes,
         stack: p.stack_bytes,
         peripherals: texts(&p.peripherals),
+        pins: texts(&p.pins),
         signals: texts(&p.signals),
     }
 }

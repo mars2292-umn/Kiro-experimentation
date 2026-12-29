@@ -51,9 +51,10 @@ structure rsk_kernel.arch.cm4.plan.DmaCfg where
   stops : Array Std.U32 2#usize
   lists : Array Std.U32 2#usize
   shorts : Std.U32
+  pins : Array Std.U32 2#usize
 
 /-- [rsk_kernel::arch::cm4::plan::SignalCfg]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 63:0-63:20
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 69:0-69:20
     Name pattern: [rsk_kernel::arch::cm4::plan::SignalCfg]
     Visibility: public -/
 @[rust_type "rsk_kernel::arch::cm4::plan::SignalCfg"]
@@ -62,7 +63,7 @@ structure rsk_kernel.arch.cm4.plan.SignalCfg where
   task : Std.U8
 
 /-- [rsk_kernel::arch::cm4::plan::EndpointCfg]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 123:0-123:22
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 129:0-129:22
     Name pattern: [rsk_kernel::arch::cm4::plan::EndpointCfg]
     Visibility: public -/
 @[rust_type "rsk_kernel::arch::cm4::plan::EndpointCfg"]
@@ -77,7 +78,7 @@ structure rsk_kernel.arch.cm4.plan.EndpointCfg where
   validates : Array (Array Bool 4#usize) 4#usize
 
 /-- [rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage]
-    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 499:0-499:42
+    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 527:0-527:42
     Name pattern: [rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage]
     Visibility: public -/
 @[reducible, rust_type
@@ -86,7 +87,7 @@ def rsk_kernel.arch.cm4.unsafe_module.hw.EndpointStorage (N : Std.Usize) :=
   core.cell.UnsafeCell (Array Std.U8 N)
 
 /-- [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<N>}::new]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 508:4-508:44
+    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 536:4-536:44
     Name pattern: [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<@N>}::new]
     Visibility: public -/
 @[rust_fun
@@ -100,7 +101,7 @@ def rsk_kernel.arch.cm4.unsafe_module.hw.EndpointStorage.new
   ok uc
 
 /-- [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<N>}::base]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 513:4-513:29
+    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 541:4-541:29
     Name pattern: [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<@N>}::base]
     Visibility: public -/
 @[rust_fun
@@ -110,7 +111,7 @@ axiom rsk_kernel.arch.cm4.unsafe_module.hw.EndpointStorage.base
   rsk_kernel.arch.cm4.unsafe_module.hw.EndpointStorage N → Result Std.U32
 
 /-- [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<N>}::len]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 517:4-517:34
+    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 545:4-545:34
     Name pattern: [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<@N>}::len]
     Visibility: public -/
 @[rust_fun
@@ -282,7 +283,7 @@ structure rsk_logic.logic.mpu.PartitionLayout where
   windows_ro : Array Bool 5#usize
 
 /-- [rsk_logic::logic::mpu::Layout]
-    Source: 'crates/rsk-logic/src/logic/mpu.rs', lines 442:0-442:34
+    Source: 'crates/rsk-logic/src/logic/mpu.rs', lines 446:0-446:34
     Name pattern: [rsk_logic::logic::mpu::Layout]
     Visibility: public -/
 @[rust_type "rsk_logic::logic::mpu::Layout"]
@@ -300,13 +301,15 @@ structure rsk_logic.logic.mpu.Layout (NP1 : Std.Usize) where
 def NO_DMA : rsk_kernel.arch.cm4.plan.DmaCfg :=
   let a := Array.repeat 2#usize 0#u32
   let a1 := Array.repeat 2#usize 0#u32
+  let a2 := Array.repeat 2#usize 0#u32
   {
     partition := 255#u8,
     ptr := 0#u32,
     maxcnt := 0#u32,
     stops := a,
     lists := a1,
-    shorts := 0#u32
+    shorts := 0#u32,
+    pins := a2
   }
 
 /-- [rsk_system::DMA]
@@ -315,6 +318,7 @@ def NO_DMA : rsk_kernel.arch.cm4.plan.DmaCfg :=
 @[global_simps, irreducible]
 def DMA : Array rsk_kernel.arch.cm4.plan.DmaCfg 1#usize :=
   let a := Array.repeat 2#usize 0#u32
+  let a1 := Array.repeat 2#usize 0#u32
   Array.make 1#usize [
     {
       partition := 2#u8,
@@ -322,7 +326,8 @@ def DMA : Array rsk_kernel.arch.cm4.plan.DmaCfg 1#usize :=
       maxcnt := 1073807376#u32,
       stops := (Array.make 2#usize [ 1073807380#u32, 0#u32 ]),
       lists := a,
-      shorts := 0#u32
+      shorts := 0#u32,
+      pins := a1
     }
     ]
 

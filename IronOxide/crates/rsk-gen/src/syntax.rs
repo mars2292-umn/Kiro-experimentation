@@ -62,7 +62,7 @@ impl SpanMap {
             ItemRef::Field(_) => ItemRef::Declaration,
             ItemRef::PartitionField(p, _) => ItemRef::Partition(p.clone()),
             ItemRef::TaskField(p, t, _) => ItemRef::Task(p.clone(), t.clone()),
-            ItemRef::Task(p, _) | ItemRef::Resource(p, _) | ItemRef::Signal(p, _) | ItemRef::Peripheral(p, _) => {
+            ItemRef::Task(p, _) | ItemRef::Resource(p, _) | ItemRef::Signal(p, _) | ItemRef::Peripheral(p, _) | ItemRef::Pin(p, _) => {
                 ItemRef::Partition(p.clone())
             }
             _ => return Span::call_site(),
@@ -567,6 +567,7 @@ impl Parse for Parsed {
             let body;
             braced!(body in input);
             let mut peripherals = Vec::new();
+            let mut pins = Vec::new();
             let mut resources = Vec::new();
             let mut tasks: Vec<TaskDecl> = Vec::new();
             let mut signals = Vec::new();
@@ -585,6 +586,21 @@ impl Parse for Parsed {
                         for (n, s) in items {
                             spans.add(ItemRef::Peripheral(pname.clone(), n.clone()), s);
                             peripherals.push(n);
+                        }
+                        body.parse::<Token![;]>()?;
+                    }
+                    // R15.8 (2026-12-29): the pins of the Target the
+                    // Partition declares, by name (`P0_28`).
+                    "pins" => {
+                        body.parse::<Token![=]>()?;
+                        let v = parse_val(&body)?;
+                        let items = match v {
+                            Val::List(items, _) => items,
+                            v => return err(v.span(), "`pins = [..]` takes a list"),
+                        };
+                        for (n, s) in items {
+                            spans.add(ItemRef::Pin(pname.clone(), n.clone()), s);
+                            pins.push(n);
                         }
                         body.parse::<Token![;]>()?;
                     }
@@ -737,7 +753,7 @@ impl Parse for Parsed {
                             state: vec![],
                         });
                     }
-                    other => return err(kw.span(), format!("unknown item `{other}` in a partition (peripherals, resource, state, task, signal)")),
+                    other => return err(kw.span(), format!("unknown item `{other}` in a partition (peripherals, pins, resource, state, task, signal)")),
                 }
             }
             for (tname, state, span) in states {
@@ -758,6 +774,7 @@ impl Parse for Parsed {
                 deadline_miss,
                 mit_threshold,
                 peripherals,
+                pins,
                 resources,
                 tasks,
                 signals,
@@ -872,6 +889,45 @@ mod tests {
         assert!(via("part0.control -[link, other]-> part1.log").is_err());
         assert!(via("part0.control -[]-> part1.log").is_err());
         assert!(via("part0.control - part1.log").is_err());
+    }
+
+    /// R15.8 (2026-12-29; the audit of 2026-12-22, H7): a Partition
+    /// declares pins of the Target by name; the Generator refuses a name
+    /// the Target does not have, a pin listed twice, and a pin two
+    /// Partitions declare; the Task_Model and the summary carry the list.
+    #[test]
+    fn r15_8_a_partition_declares_pins_and_each_pin_has_one_owner() {
+        let on_board = DEMO.replace("target = qemu_mps2_an386", "target = nrf52840");
+        let with = |first: &str, second: &str| on_board.replace("peripherals = [];", &format!("peripherals = [SPIM0];\n            {first}")).replace("task log (periodic", &format!("{second}\n            task log (periodic"));
+        let src = with("pins = [P0_28, P0_29, P1_10];", "pins = [P0_30];");
+        assert_ne!(src, on_board);
+        let parsed = parse_app(src.parse().unwrap()).unwrap();
+        assert_eq!(parsed.decl.partitions[0].pins, vec!["P0_28".to_string(), "P0_29".to_string(), "P1_10".to_string()]);
+        assert_eq!(parsed.decl.partitions[1].pins, vec!["P0_30".to_string()]);
+        let out = crate::outputs(&parsed.decl, "rsk-system").unwrap_or_else(|e| panic!("{e:?}"));
+        assert!(out.task_model_json.contains(r#""pins": ["#) || out.task_model_json.contains(r#""pins":["#), "{}", out.task_model_json);
+        assert!(out.summary.contains("    pins: P0_28, P0_29, P1_10\n"), "{}", out.summary);
+        assert!(out.summary.contains("    pins: P0_30\n"), "{}", out.summary);
+        assert!(out.summary.contains("pins 0x30000000 0x00000400"), "{}", out.summary);
+        // No `pins` item: no pin, and the summary says so.
+        let none = crate::outputs(&parse_app(on_board.parse().unwrap()).unwrap().decl, "rsk-system").unwrap();
+        assert_eq!(none.summary.matches("    pins: none\n").count(), 2, "{}", none.summary);
+
+        let refused = |first: &str, second: &str, item: &str| {
+            let r = rules(&with(first, second));
+            assert!(r.iter().any(|(rule, at)| rule == "R15.8" && at == item), "{first} {second}: {r:?}");
+        };
+        refused("pins = [P0_32];", "", "pin part0.P0_32");
+        refused("pins = [P1_16];", "", "pin part0.P1_16");
+        refused("pins = [P0_3];", "", "pin part0.P0_3");
+        refused("pins = [LED1];", "", "pin part0.LED1");
+        refused("pins = [P0_28, P0_29, P0_28];", "", "pin part0.P0_28");
+        refused("pins = [P0_28, P1_10];", "pins = [P0_30, P1_10];", "pin part1.P1_10");
+        // The QEMU board models no pin.
+        let r = rules(&DEMO.replace("peripherals = [];", "peripherals = [];\n            pins = [P0_00];"));
+        assert!(r.iter().any(|(rule, at)| rule == "R15.8" && at == "pin part0.P0_00"), "{r:?}");
+        // `pins` takes a list.
+        assert!(parse_app(with("pins = P0_28;", "").parse().unwrap()).is_err());
     }
 
     fn rules(src: &str) -> Vec<(String, String)> {

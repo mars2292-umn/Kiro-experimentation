@@ -148,6 +148,7 @@ pub fn task_model(g: &Generated) -> Value {
                         .with("init_arena", p.init_arena),
                 )
                 .with("peripherals", p.peripherals.clone())
+                .with("pins", p.pins.clone())
                 .with(
                     "mpu",
                     Value::obj()

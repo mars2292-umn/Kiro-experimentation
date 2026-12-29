@@ -18,6 +18,28 @@ pub fn kernel_owned(target: &str) -> &'static [&'static str] {
     }
 }
 
+/// The pins of each Target a Partition may declare (R15.8), as the
+/// number of pins of each port: the nRF52840 has P0.00 to P0.31 and P1.00
+/// to P1.15 (Product Specification, GPIO); the QEMU board models none.
+/// The checker's own table.
+pub fn pin_ports(target: &str) -> &'static [u8] {
+    match target {
+        "nrf52840" | "nrf52840_coverage" => &[32, 16],
+        _ => &[],
+    }
+}
+
+/// Whether `name` is a pin of the Target, written as the declaration
+/// writes it: `P`, the port's digit, `_`, the pin in two digits (`P0_28`).
+pub fn pin_of(target: &str, name: &str) -> bool {
+    let b = name.as_bytes();
+    if b.len() != 5 || b[0] != b'P' || b[2] != b'_' || !b[1].is_ascii_digit() || !b[3].is_ascii_digit() || !b[4].is_ascii_digit() {
+        return false;
+    }
+    let (port, pin) = ((b[1] - b'0') as usize, (b[3] - b'0') * 10 + (b[4] - b'0'));
+    pin_ports(target).get(port).is_some_and(|n| pin < *n)
+}
+
 /// The Kernel peripheral intervals of each Target's layout (R16.2): the
 /// Private Peripheral Bus (Armv7-M, 0xE0000000, 1 MiB: the core
 /// peripherals PR-22 reserves to the Kernel) first, then the register
@@ -446,11 +468,19 @@ pub fn check_model(m: &Model, out: &mut Outcome) {
     let dma = easy_dma(&m.target);
     let bases: Vec<crate::tables_v::PerAddr> = peripheral_bases(&m.target).iter().map(|(n, b)| crate::tables_v::PerAddr { name: n.to_string(), base: *b }).collect();
     let mut seen: Vec<&str> = Vec::new();
+    let mut seen_pins: Vec<&str> = Vec::new();
     for p in &m.partitions {
         for per in &p.peripherals {
             out.require(format!("{}.peripherals ({per})", p.id), !owned_by_kernel.contains(&per.as_str()), "a Partition-assignable peripheral", "Kernel-owned (R15.6)");
             out.require(format!("{}.peripherals ({per})", p.id), !seen.contains(&per.as_str()), "owned by one Partition", "owned twice");
             seen.push(per);
+        }
+        // R15.8 (2026-12-29; the audit of 2026-12-22, H7): a declared pin
+        // is a pin of the Target and has one owner.
+        for pin in &p.pins {
+            out.require(format!("{}.pins ({pin})", p.id), pin_of(&m.target, pin), format!("a pin of the Target `{}`", m.target), "no pin of it (R15.8)");
+            out.require(format!("{}.pins ({pin})", p.id), !seen_pins.contains(&pin.as_str()), "declared by one Partition", "declared twice (R15.8)");
+            seen_pins.push(pin);
         }
         // MPU permissions (DD-07, DD-08, R16.5).
         out.require(format!("{}.mpu.code", p.id), aligned(&p.code), "an aligned power-of-two region", format!("{:?}", p.code));
@@ -1364,6 +1394,40 @@ mod tests {
 
     const TIMER3: &str = include_str!("../fixtures/pm33_6_timer3_task_model.json");
 
+    /// R15.8 (2026-12-29; the audit of 2026-12-22, H7): the pins a
+    /// Task_Model gives its Partitions are pins of the Target, each of one
+    /// Partition. The checker's table of the Target's pins is its own.
+    #[test]
+    fn a_pin_the_target_has_not_or_a_pin_of_two_partitions_is_reported() {
+        for (name, pin) in [("P0_00", true), ("P0_31", true), ("P1_15", true), ("P1_16", false), ("P0_32", false), ("P2_00", false), ("P0_3", false), ("P0_003", false), ("p0_03", false), ("P0-03", false), ("LED1", false), ("", false)] {
+            assert_eq!(pin_of("nrf52840", name), pin, "{name}");
+            assert_eq!(pin_of("nrf52840_coverage", name), pin, "{name}");
+            assert!(!pin_of("qemu-mps2-an386", name), "{name}");
+        }
+        let with = |pins: [&[&str]; 2], target: Option<&str>| {
+            let mut m = Model::parse(&serde_json::from_str(TIMER3).unwrap()).unwrap();
+            assert!(m.partitions.len() >= 2 && m.partitions.iter().all(|p| p.pins.is_empty()));
+            for (p, list) in m.partitions.iter_mut().zip(pins) {
+                p.pins = list.iter().map(|x| x.to_string()).collect();
+            }
+            if let Some(t) = target {
+                m.target = t.to_string();
+            }
+            let mut out = Outcome::default();
+            check_model(&m, &mut out);
+            out.discrepancies.iter().filter(|d| d.item.contains(".pins (")).map(|d| format!("{}: expected {}, found {}", d.item, d.expected, d.found)).collect::<Vec<_>>()
+        };
+        assert!(with([&["P0_28", "P1_10"], &["P0_29"]], None).is_empty());
+        let d = with([&["P0_28", "P1_16"], &[]], None);
+        assert!(d.len() == 1 && d[0].contains(".pins (P1_16): expected a pin of the Target `nrf52840`"), "{d:?}");
+        let d = with([&["P0_28"], &["P0_29", "P0_28"]], None);
+        assert!(d.len() == 1 && d[0].contains(".pins (P0_28): expected declared by one Partition, found declared twice"), "{d:?}");
+        let d = with([&["P0_28", "P0_28"], &[]], None);
+        assert!(d.len() == 1 && d[0].contains("declared twice"), "{d:?}");
+        let d = with([&["P0_28"], &[]], Some("qemu-mps2-an386"));
+        assert!(d.iter().any(|x| x.contains(".pins (P0_28): expected a pin of the Target `qemu-mps2-an386`")), "{d:?}");
+    }
+
     /// Audit of 2026-11-29 (R16.5, DD-07): a window lies on the registers
     /// of the peripherals it names. Until this date a window moved to a
     /// free address, a neighbour's registers among them, was no
@@ -1760,7 +1824,7 @@ mod tests {
             ("\"nesting_depth\": 2,\n      \"slots\": {\n        \"release\": 0", "\"nesting_depth\": 3,\n      \"slots\": {\n        \"release\": 0", "part0.control.nesting_depth"),
             ("\"lock_stack\": 6", "\"lock_stack\": 7", "capacities.lock_stack"),
             ("\"timer_slots\": 23", "\"timer_slots\": 22", "capacities.timer_slots"),
-            ("\"peripherals\": [\n        \"CMSDK_DUALTIMER\"\n      ],\n      \"mpu\"", "\"peripherals\": [\n        \"CMSDK_DUALTIMER\",\n        \"CMSDK_TIMER0\"\n      ],\n      \"mpu\"", "part1.peripherals (CMSDK_TIMER0)"),
+            ("\"peripherals\": [\n        \"CMSDK_DUALTIMER\"\n      ],\n      \"pins\"", "\"peripherals\": [\n        \"CMSDK_DUALTIMER\",\n        \"CMSDK_TIMER0\"\n      ],\n      \"pins\"", "part1.peripherals (CMSDK_TIMER0)"),
             ("\"read_only\": false", "\"read_only\": true", "read_only"),
         ];
         for (from, to, item) in cases {

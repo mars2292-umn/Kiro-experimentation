@@ -75,6 +75,9 @@ rsk::app! {
                      fault = RESTART_PARTITION, overrun = END_JOB, deadline_miss = RECORD_ONLY,
                      mit_threshold = 10) {
         peripherals = [GPIOTE, P0];
+        // R15.8: LED1 (P0.13), the stimulus input (P1.01) and the response
+        // line (P1.10).
+        pins = [P0_13, P1_01, P1_10];
         state log.count: u32 = 0;
         state log.telemetry_rx: u32 = 0;
         state log.telemetry_last: u32 = 0;
@@ -101,6 +104,10 @@ rsk::app! {
         // SPIM1 for the footprint step alone (HW-15 on a second instance of
         // the peripheral; 2026-11-16).
         peripherals = [SPIM0, SPIM1];
+        // R15.8, R17.8: the pins the Kernel connects the Partition's SPI
+        // master to (clock, data out, data in; the measurement build's
+        // traffic), and no other.
+        pins = [P0_14, P0_15, P0_16];
         // A Resource of the Partition's own type with a relational invariant
         // (R46.4, task 17.1): accepted transfers never exceed requested ones.
         resource stats: crate::Stats = crate::Stats::new() invariant |s: crate::Stats| s.ok@ <= s.total@;

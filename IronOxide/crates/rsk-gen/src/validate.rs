@@ -110,6 +110,7 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
     let mut partition_names = BTreeSet::new();
     let mut crate_names = BTreeSet::new();
     let mut peripheral_owner: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut pin_owner: BTreeMap<&str, &str> = BTreeMap::new();
     let mut irq_users: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     let mut signal_owner: BTreeMap<&str, &str> = BTreeMap::new();
     let mut signal_bound: BTreeMap<&str, Vec<String>> = BTreeMap::new();
@@ -251,6 +252,36 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
                         "PR-28",
                         iref,
                         format!("peripheral `{per}` is assigned to Partitions `{other}` and `{}`; every peripheral belongs to exactly one Partition", p.name),
+                    )),
+                    None => {}
+                },
+            }
+        }
+        // R15.8 (2026-12-29; the audit of 2026-12-22, H7): a declared pin
+        // is a pin of the Target, and has one owner. The Kernel connects a
+        // Partition's serial peripherals to the Partition's pins alone
+        // (R17.8).
+        let mut seen = BTreeSet::new();
+        for pin in &p.pins {
+            let iref = ItemRef::Pin(p.name.clone(), pin.clone());
+            if !seen.insert(pin.as_str()) {
+                d.push(Diagnostic::new("R15.8", iref, format!("pin `{pin}` is listed twice")));
+                continue;
+            }
+            match target.pin(pin) {
+                None => d.push(Diagnostic::new(
+                    "R15.8",
+                    iref,
+                    match target.pins.first().zip(target.pins.last()) {
+                        Some((first, last)) => format!("the Target `{}` has no pin `{pin}` (its pins are `{first}` to `{last}`)", target.name),
+                        None => format!("the Target `{}` has no pin `{pin}`: it has no pin a Partition can declare", target.name),
+                    },
+                )),
+                Some(_) => match pin_owner.insert(pin.as_str(), p.name.as_str()) {
+                    Some(other) => d.push(Diagnostic::new(
+                        "R15.8",
+                        iref,
+                        format!("pin `{pin}` is declared by Partitions `{other}` and `{}`; a pin belongs to at most one Partition (PR-28)", p.name),
                     )),
                     None => {}
                 },

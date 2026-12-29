@@ -754,7 +754,7 @@ structure roles.RoleState where
   rec_head : Bool
 
 /-- [rsk_gen::derive::GenEndpoint]
-    Source: 'crates/rsk-gen/src/derive.rs', lines 62:0-111:1
+    Source: 'crates/rsk-gen/src/derive.rs', lines 62:0-116:1
     Visibility: public -/
 structure derive.GenEndpoint where
   «name» : String
@@ -773,6 +773,7 @@ structure derive.GenEndpoint where
   roles : alloc.vec.Vec (String × Std.Usize)
   release : alloc.vec.Vec Bool
   validators : alloc.vec.Vec (alloc.vec.Vec ((Option String) × String))
+  received : alloc.vec.Vec (alloc.vec.Vec ((Option String) × Std.Usize))
   validates : alloc.vec.Vec (alloc.vec.Vec Bool)
   after : alloc.vec.Vec (alloc.vec.Vec String)
   gating_rank : Std.U32
@@ -780,7 +781,7 @@ structure derive.GenEndpoint where
   storage : Std.U32
 
 /-- [rsk_gen::derive::GenTask]
-    Source: 'crates/rsk-gen/src/derive.rs', lines 114:0-143:1
+    Source: 'crates/rsk-gen/src/derive.rs', lines 119:0-148:1
     Visibility: public -/
 structure derive.GenTask where
   id : String
@@ -807,7 +808,7 @@ structure derive.GenTask where
   entry_path : String
 
 /-- [rsk_gen::derive::GenResource]
-    Source: 'crates/rsk-gen/src/derive.rs', lines 152:0-164:1
+    Source: 'crates/rsk-gen/src/derive.rs', lines 157:0-169:1
     Visibility: public -/
 structure derive.GenResource where
   id : String
@@ -821,7 +822,7 @@ structure derive.GenResource where
   invariant : Option String
 
 /-- [rsk_gen::derive::GenPartition]
-    Source: 'crates/rsk-gen/src/derive.rs', lines 167:0-184:1
+    Source: 'crates/rsk-gen/src/derive.rs', lines 172:0-191:1
     Visibility: public -/
 structure derive.GenPartition where
   «name» : String
@@ -837,6 +838,7 @@ structure derive.GenPartition where
   stack_bytes : Std.U64
   init_arena : Std.U64
   peripherals : alloc.vec.Vec String
+  pins : alloc.vec.Vec String
   tasks : alloc.vec.Vec Std.Usize
   resources : alloc.vec.Vec Std.Usize
   signals : alloc.vec.Vec String
@@ -872,7 +874,7 @@ structure target.Peripheral where
   dma : Option target.DmaRegs
 
 /-- [rsk_gen::target::Target]
-    Source: 'crates/rsk-gen/src/target.rs', lines 68:0-101:1
+    Source: 'crates/rsk-gen/src/target.rs', lines 68:0-108:1
     Visibility: public -/
 structure target.Target where
   «name» : Str
@@ -889,6 +891,7 @@ structure target.Target where
   timer_irq : Std.U16
   dispatch_irqs : Slice Std.U16
   peripherals : Slice target.Peripheral
+  pins : Slice Str
   flash : target.MemoryRegion
   ram : target.MemoryRegion
   kernel_flash : Std.U32
@@ -896,7 +899,7 @@ structure target.Target where
   kernel_ram : Std.U32
 
 /-- [rsk_gen::layout::Window]
-    Source: 'crates/rsk-gen/src/layout.rs', lines 53:0-60:1
+    Source: 'crates/rsk-gen/src/layout.rs', lines 56:0-63:1
     Visibility: public -/
 structure layout.Window where
   base : Std.U32
@@ -906,7 +909,7 @@ structure layout.Window where
   read_only : Bool
 
 /-- [rsk_gen::layout::Region]
-    Source: 'crates/rsk-gen/src/layout.rs', lines 37:0-44:1
+    Source: 'crates/rsk-gen/src/layout.rs', lines 40:0-47:1
     Visibility: public -/
 structure layout.Region where
   base : Std.U32
@@ -915,7 +918,7 @@ structure layout.Region where
   usable : Std.U32
 
 /-- [rsk_gen::layout::PartitionRegions]
-    Source: 'crates/rsk-gen/src/layout.rs', lines 63:0-69:1
+    Source: 'crates/rsk-gen/src/layout.rs', lines 66:0-72:1
     Visibility: public -/
 structure layout.PartitionRegions where
   «name» : String
@@ -925,7 +928,7 @@ structure layout.PartitionRegions where
   windows : alloc.vec.Vec layout.Window
 
 /-- [rsk_gen::layout::Plan]
-    Source: 'crates/rsk-gen/src/layout.rs', lines 72:0-82:1
+    Source: 'crates/rsk-gen/src/layout.rs', lines 75:0-85:1
     Visibility: public -/
 structure layout.Plan where
   kernel_flash : layout.Region
@@ -935,7 +938,7 @@ structure layout.Plan where
   partitions : alloc.vec.Vec layout.PartitionRegions
 
 /-- [rsk_gen::derive::GenPpiReg]
-    Source: 'crates/rsk-gen/src/derive.rs', lines 220:0-228:1
+    Source: 'crates/rsk-gen/src/derive.rs', lines 227:0-235:1
     Visibility: public -/
 structure derive.GenPpiReg where
   peripheral : String
@@ -944,7 +947,7 @@ structure derive.GenPpiReg where
   owner : Option Std.Usize
 
 /-- [rsk_gen::derive::GenPpi]
-    Source: 'crates/rsk-gen/src/derive.rs', lines 232:0-238:1
+    Source: 'crates/rsk-gen/src/derive.rs', lines 239:0-245:1
     Visibility: public -/
 structure derive.GenPpi where
   «name» : String
@@ -954,7 +957,7 @@ structure derive.GenPpi where
   fork : Option derive.GenPpiReg
 
 /-- [rsk_gen::derive::Generated]
-    Source: 'crates/rsk-gen/src/derive.rs', lines 187:0-216:1
+    Source: 'crates/rsk-gen/src/derive.rs', lines 194:0-223:1
     Visibility: public -/
 structure derive.Generated where
   target : target.Target
@@ -979,7 +982,7 @@ structure derive.Generated where
   checksum : Std.U32
 
 /-- [rsk_gen::image_v::level_of]:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 165:0-175:1 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 164:0-174:1 -/
 def image_v.level_of (l : decl.Level) : Result Std.U8 := do
   match l with
   | decl.Level.A => ok 0#u8
@@ -989,14 +992,14 @@ def image_v.level_of (l : decl.Level) : Result Std.U8 := do
   | decl.Level.E => ok 4#u8
 
 /-- [rsk_gen::image_v::owner]:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 578:0-585:1 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 679:0-686:1 -/
 def image_v.owner (r : derive.GenPpiReg) : Result Std.Usize := do
   match r.owner with
   | none => ok core.num.Usize.MAX
   | some x => ok x
 
 /-- [rsk_gen::image_v::endpoint_a_of]: loop body 0:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 629:4-635:5 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 730:4-736:5 -/
 @[rust_loop_body]
 def image_v.endpoint_a_of_loop0.body
   (e : derive.GenEndpoint) (roles : alloc.vec.Vec Std.Usize) (r : Std.Usize) :
@@ -1016,7 +1019,7 @@ def image_v.endpoint_a_of_loop0.body
   else ok (done (e.protocol, e.capacity, e.validates, roles))
 
 /-- [rsk_gen::image_v::endpoint_a_of]: loop 0:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 629:4-635:5 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 730:4-736:5 -/
 @[rust_loop]
 def image_v.endpoint_a_of_loop0
   (e : derive.GenEndpoint) (roles : alloc.vec.Vec Std.Usize) (r : Std.Usize) :
@@ -1028,7 +1031,7 @@ def image_v.endpoint_a_of_loop0
     (roles, r)
 
 /-- [rsk_gen::image_v::endpoint_a_of]: loop body 2:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 644:8-650:9 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 745:8-751:9 -/
 @[rust_loop_body]
 def image_v.endpoint_a_of_loop1_loop0.body
   (v : alloc.vec.Vec (alloc.vec.Vec Bool)) (r : Std.Usize)
@@ -1049,7 +1052,7 @@ def image_v.endpoint_a_of_loop1_loop0.body
   else ok (done row)
 
 /-- [rsk_gen::image_v::endpoint_a_of]: loop 2:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 644:8-650:9 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 745:8-751:9 -/
 @[rust_loop]
 def image_v.endpoint_a_of_loop1_loop0
   (v : alloc.vec.Vec (alloc.vec.Vec Bool)) (r : Std.Usize)
@@ -1061,7 +1064,7 @@ def image_v.endpoint_a_of_loop1_loop0
     (row, k)
 
 /-- [rsk_gen::image_v::endpoint_a_of]: loop body 1:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 638:4-654:5 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 739:4-755:5 -/
 @[rust_loop_body]
 def image_v.endpoint_a_of_loop1.body
   (v : alloc.vec.Vec (alloc.vec.Vec Bool)) (r : Std.Usize)
@@ -1080,7 +1083,7 @@ def image_v.endpoint_a_of_loop1.body
   else ok (done validates)
 
 /-- [rsk_gen::image_v::endpoint_a_of]: loop 1:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 638:4-654:5 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 739:4-755:5 -/
 @[rust_loop]
 def image_v.endpoint_a_of_loop1
   (v : alloc.vec.Vec (alloc.vec.Vec Bool)) (r : Std.Usize)
@@ -1092,7 +1095,7 @@ def image_v.endpoint_a_of_loop1
     (r, validates)
 
 /-- [rsk_gen::image_v::endpoint_a_of]:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 624:0-656:1 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 725:0-757:1 -/
 def image_v.endpoint_a_of
   (e : derive.GenEndpoint) : Result accept_v.EndpointA := do
   let (o, i, v, roles) ←
@@ -1104,7 +1107,7 @@ def image_v.endpoint_a_of
   ok { plain := b, capacity := i, roles, validates }
 
 /-- [rsk_gen::image_v::task_a_of]:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 660:0-664:1 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 761:0-765:1 -/
 def image_v.task_a_of (t : derive.GenTask) : Result accept_v.TaskA := do
   ok
     {
@@ -1116,7 +1119,7 @@ def image_v.task_a_of (t : derive.GenTask) : Result accept_v.TaskA := do
     }
 
 /-- [rsk_gen::image_v::ppi_a_of]:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 667:0-675:1 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 768:0-776:1 -/
 def image_v.ppi_a_of (c : derive.GenPpi) : Result accept_v.PpiA := do
   let (fork, fork_offset, fork_owner) ←
     match c.fork with
@@ -1139,7 +1142,7 @@ def image_v.ppi_a_of (c : derive.GenPpi) : Result accept_v.PpiA := do
     }
 
 /-- [rsk_gen::image_v::tasks_a_of]: loop body 0:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 689:4-699:5 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 790:4-800:5 -/
 @[rust_loop_body]
 def image_v.tasks_a_of_loop.body
   (src : alloc.vec.Vec derive.GenTask) (tasks : alloc.vec.Vec accept_v.TaskA)
@@ -1160,7 +1163,7 @@ def image_v.tasks_a_of_loop.body
   else ok (done tasks)
 
 /-- [rsk_gen::image_v::tasks_a_of]: loop 0:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 689:4-699:5 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 790:4-800:5 -/
 @[rust_loop]
 def image_v.tasks_a_of_loop
   (src : alloc.vec.Vec derive.GenTask) (tasks : alloc.vec.Vec accept_v.TaskA)
@@ -1172,7 +1175,7 @@ def image_v.tasks_a_of_loop
     (tasks, i)
 
 /-- [rsk_gen::image_v::tasks_a_of]:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 681:0-701:1 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 782:0-802:1 -/
 @[reducible]
 def image_v.tasks_a_of
   (src : alloc.vec.Vec derive.GenTask) :
@@ -1181,7 +1184,7 @@ def image_v.tasks_a_of
   image_v.tasks_a_of_loop src (alloc.vec.Vec.new accept_v.TaskA) 0#usize
 
 /-- [rsk_gen::image_v::levels_a_of]: loop body 0:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 708:4-714:5 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 809:4-815:5 -/
 @[rust_loop_body]
 def image_v.levels_a_of_loop.body
   (src : alloc.vec.Vec derive.GenPartition) (levels : alloc.vec.Vec Std.U8)
@@ -1202,7 +1205,7 @@ def image_v.levels_a_of_loop.body
   else ok (done levels)
 
 /-- [rsk_gen::image_v::levels_a_of]: loop 0:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 708:4-714:5 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 809:4-815:5 -/
 @[rust_loop]
 def image_v.levels_a_of_loop
   (src : alloc.vec.Vec derive.GenPartition) (levels : alloc.vec.Vec Std.U8)
@@ -1214,7 +1217,7 @@ def image_v.levels_a_of_loop
     (levels, i)
 
 /-- [rsk_gen::image_v::levels_a_of]:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 703:0-716:1 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 804:0-817:1 -/
 @[reducible]
 def image_v.levels_a_of
   (src : alloc.vec.Vec derive.GenPartition) :
@@ -1223,7 +1226,7 @@ def image_v.levels_a_of
   image_v.levels_a_of_loop src (alloc.vec.Vec.new Std.U8) 0#usize
 
 /-- [rsk_gen::image_v::endpoints_a_of]: loop body 0:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 723:4-729:5 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 824:4-830:5 -/
 @[rust_loop_body]
 def image_v.endpoints_a_of_loop.body
   (src : alloc.vec.Vec derive.GenEndpoint)
@@ -1244,7 +1247,7 @@ def image_v.endpoints_a_of_loop.body
   else ok (done endpoints)
 
 /-- [rsk_gen::image_v::endpoints_a_of]: loop 0:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 723:4-729:5 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 824:4-830:5 -/
 @[rust_loop]
 def image_v.endpoints_a_of_loop
   (src : alloc.vec.Vec derive.GenEndpoint)
@@ -1257,7 +1260,7 @@ def image_v.endpoints_a_of_loop
     (endpoints, i)
 
 /-- [rsk_gen::image_v::endpoints_a_of]:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 718:0-731:1 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 819:0-832:1 -/
 @[reducible]
 def image_v.endpoints_a_of
   (src : alloc.vec.Vec derive.GenEndpoint) :
@@ -1267,7 +1270,7 @@ def image_v.endpoints_a_of
     0#usize
 
 /-- [rsk_gen::image_v::ppis_a_of]: loop body 0:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 738:4-744:5 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 839:4-845:5 -/
 @[rust_loop_body]
 def image_v.ppis_a_of_loop.body
   (src : alloc.vec.Vec derive.GenPpi) (ppi : alloc.vec.Vec accept_v.PpiA)
@@ -1288,7 +1291,7 @@ def image_v.ppis_a_of_loop.body
   else ok (done ppi)
 
 /-- [rsk_gen::image_v::ppis_a_of]: loop 0:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 738:4-744:5 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 839:4-845:5 -/
 @[rust_loop]
 def image_v.ppis_a_of_loop
   (src : alloc.vec.Vec derive.GenPpi) (ppi : alloc.vec.Vec accept_v.PpiA)
@@ -1300,7 +1303,7 @@ def image_v.ppis_a_of_loop
     (ppi, i)
 
 /-- [rsk_gen::image_v::ppis_a_of]:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 733:0-746:1 -/
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 834:0-847:1 -/
 @[reducible]
 def image_v.ppis_a_of
   (src : alloc.vec.Vec derive.GenPpi) :
@@ -1309,7 +1312,7 @@ def image_v.ppis_a_of
   image_v.ppis_a_of_loop src (alloc.vec.Vec.new accept_v.PpiA) 0#usize
 
 /-- [rsk_gen::image_v::accept_image]:
-    Source: 'crates/rsk-gen/src/image_v.rs', lines 749:0-753:1
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 850:0-854:1
     Visibility: public -/
 def image_v.accept_image
   (g : derive.Generated) :

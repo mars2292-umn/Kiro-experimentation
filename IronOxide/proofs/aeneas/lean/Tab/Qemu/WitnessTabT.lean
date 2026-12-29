@@ -42,7 +42,7 @@ deriving instance Inhabited for _root_.rsk_kernel.arch.cm4.plan.EndpointCfg
 /-- The table translation's record of a DMA channel as the Kernel's. -/
 def toKDma (d : rsk_kernel.arch.cm4.plan.DmaCfg) : _root_.rsk_kernel.arch.cm4.plan.DmaCfg :=
   { partition := d.partition, ptr := d.ptr, maxcnt := d.maxcnt, stops := d.stops,
-    lists := d.lists, shorts := d.shorts }
+    lists := d.lists, shorts := d.shorts, pins := d.pins }
 
 def toKSignal (s : rsk_kernel.arch.cm4.plan.SignalCfg) : _root_.rsk_kernel.arch.cm4.plan.SignalCfg :=
   { partition := s.partition, task := s.task }

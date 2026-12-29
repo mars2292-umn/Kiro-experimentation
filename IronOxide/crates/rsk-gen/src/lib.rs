@@ -234,6 +234,7 @@ pub(crate) mod tests {
             deadline_miss: Response::RecordOnly,
             mit_threshold: 10,
             peripherals: vec![],
+            pins: vec![],
             resources,
             tasks,
             signals: vec![],

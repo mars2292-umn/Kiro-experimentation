@@ -12,6 +12,7 @@
 //! |---|---|
 //! | `names_ok` | no two Partitions, Endpoints, chains or fixed PPI channels have one name; no two Tasks and no two Resources of one Partition have one name (PR-28) |
 //! | `peripherals_ok` | every peripheral a Partition lists is a peripheral of the Target that the Kernel does not own (R21.5, PR-29, R15.6), and is listed once, by one Partition (PR-28) |
+//! | `pins_ok` | every pin a Partition declares is a pin of the Target, and is declared once, by one Partition (R15.8, PR-28) |
 //! | `interrupts_ok` | a Task released by an interrupt names a peripheral of the Target with that interrupt line, not the Kernel's, which the Task's own Partition lists (R21.5, PR-29, R21.6), does not discard (R19.4), and the line is not the time base's; no two Tasks are released by one line (PR-12, R22.3); Task `i` has the Target's dispatch line `i` (DD-01), the dispatch lines ascend strictly in Task order (A12, DD-03; `lemma_dispatch_ascending`), so no two Tasks have one, and no released line is a dispatch line |
 //! | `resources_ok` | every Resource has a Partition and at least one accessor (R22.5); each accessor is a Task of the Resource's Partition that lists it, and each Resource a Task lists is of its Partition, lists it, and is listed once (PR-30, R15.3, R8.10) |
 //! | `signals_ok` | a Release_Signal is declared once over all Partitions (PR-28); every signal a Task is released by or raises is declared (R21.3); every declared signal releases exactly one Task (R22.5, PR-12, R22.3) |
@@ -49,6 +50,8 @@ pub struct PerT {
 
 pub struct TargetO {
     pub peripherals: Vec<PerT>,
+    /// The names of the pins a Partition may declare (R15.8).
+    pub pins: Vec<String>,
     /// The dispatch lines, in Task order.
     pub dispatch: Vec<u16>,
     pub timer_irq: u16,
@@ -104,6 +107,8 @@ pub struct PartO {
     pub ram: u64,
     pub stack: u64,
     pub peripherals: Vec<String>,
+    /// The pins the Partition declares (R15.8).
+    pub pins: Vec<String>,
     pub signals: Vec<String>,
 }
 
@@ -497,6 +502,74 @@ fn peripherals_accept(im: &ImageO) -> (r: bool)
             {
                 if str_in(&im.partitions[q].peripherals, &im.partitions[p].peripherals[a]) {
                     assert(!listing_ok(*im, p as int, a as int));
+                    return false;
+                }
+                q += 1;
+            }
+            a += 1;
+        }
+        p += 1;
+    }
+    true
+}
+
+// ----------------------------------------------------------------- pins --
+
+/// Pin `a` of Partition `p`: a pin of the Target, and declared by no
+/// Partition before `p`.
+pub open spec fn pin_listing_ok(im: ImageO, p: int, a: int) -> bool {
+    let name = im.partitions@[p].pins@[a]@;
+    &&& among(im.target.pins@, name)
+    &&& forall|q: int| 0 <= q < p ==> !among((#[trigger] im.partitions@[q]).pins@, name)
+}
+
+/// R15.8, PR-28 (2026-12-29; the audit of 2026-12-22, H7): every declared
+/// pin is a pin of the Target, and is declared once: not twice by its
+/// Partition, and by no other Partition. The Kernel connects a
+/// Partition's serial peripherals to the Partition's pins alone (R17.8),
+/// so no two Partitions can be given one pin.
+pub open spec fn pins_ok(im: ImageO) -> bool {
+    forall|p: int| 0 <= p < im.partitions@.len() ==> distinct((#[trigger] im.partitions@[p]).pins@)
+        && forall|a: int| 0 <= a < im.partitions@[p].pins@.len() ==> #[trigger] pin_listing_ok(im, p, a)
+}
+
+fn pins_accept(im: &ImageO) -> (r: bool)
+    ensures r == pins_ok(*im),
+{
+    let mut p: usize = 0;
+    while p < im.partitions.len()
+        invariant
+            p <= im.partitions@.len(),
+            forall|x: int| 0 <= x < p ==> distinct((#[trigger] im.partitions@[x]).pins@)
+                && forall|a: int| 0 <= a < im.partitions@[x].pins@.len() ==> #[trigger] pin_listing_ok(*im, x, a),
+        decreases im.partitions@.len() - p,
+    {
+        if !all_distinct(&im.partitions[p].pins) {
+            return false;
+        }
+        let mut a: usize = 0;
+        while a < im.partitions[p].pins.len()
+            invariant
+                p < im.partitions@.len(),
+                a <= im.partitions@[p as int].pins@.len(),
+                forall|x: int| 0 <= x < a ==> #[trigger] pin_listing_ok(*im, p as int, x),
+            decreases im.partitions@[p as int].pins@.len() - a,
+        {
+            if !str_in(&im.target.pins, &im.partitions[p].pins[a]) {
+                assert(!pin_listing_ok(*im, p as int, a as int));
+                return false;
+            }
+            let mut q: usize = 0;
+            while q < p
+                invariant
+                    q <= p,
+                    p < im.partitions@.len(),
+                    a < im.partitions@[p as int].pins@.len(),
+                    forall|x: int| 0 <= x < q ==> !among((#[trigger] im.partitions@[x]).pins@, im.partitions@[p as int].pins@[a as int]@),
+                decreases p - q,
+            {
+                if str_in(&im.partitions[q].pins, &im.partitions[p].pins[a]) {
+                    assert(!pin_listing_ok(*im, p as int, a as int));
                     return false;
                 }
                 q += 1;
@@ -2213,6 +2286,7 @@ fn releases_accept(im: &ImageO) -> (ok: bool)
 pub open spec fn owned(im: ImageO) -> bool {
     &&& names_ok(im)
     &&& peripherals_ok(im)
+    &&& pins_ok(im)
     &&& interrupts_ok(im)
     &&& resources_ok(im)
     &&& signals_ok(im)
@@ -2233,7 +2307,7 @@ pub open spec fn owned(im: ImageO) -> bool {
 pub fn own_accept(im: &ImageO) -> (r: bool)
     ensures r == owned(*im),
 {
-    names_accept(im) && peripherals_accept(im) && interrupts_accept(im) && resources_accept(im) && signals_accept(im) && partitions_accept(im)
+    names_accept(im) && peripherals_accept(im) && pins_accept(im) && interrupts_accept(im) && resources_accept(im) && signals_accept(im) && partitions_accept(im)
         && levels_accept(im) && counts_accept(im) && endpoints_accept(im) && gating_accept(im) && chains_accept(im) && contexts_accept(im) && validators_accept(im) && times_accept(im) && releases_accept(im)
 }
 
@@ -2297,7 +2371,7 @@ mod tests {
     /// role `a` (`t0`) receives label `m` from role `b` (`t2`) and
     /// validates it. One chain, `t0` to `t2` over `link`.
     fn base() -> ImageO {
-        let part = |name: &str, level: u8, peripherals: Vec<String>, signals: Vec<String>| PartO { name: s(name), level, fault: 1, overrun: 0, deadline_miss: 1, code: 4096, ram: 4096, stack: 1024, peripherals, signals };
+        let part = |name: &str, level: u8, peripherals: Vec<String>, signals: Vec<String>| PartO { name: s(name), level, fault: 1, overrun: 0, deadline_miss: 1, code: 4096, ram: 4096, stack: 1024, peripherals, pins: vec![], signals };
         let task = |name: &str, partition: usize, priority: u8, source: SrcO, dispatch_irq: u16| TaskO { name: s(name), partition, priority, sporadic: true, discard: false, source, resources: vec![], raises: vec![], states: vec![], dispatch_irq, period: 100, deadline: 100, offset: 0, budget: 400 };
         let mut t0 = task("t0", 0, 3, SrcO::Interrupt(s("UART"), 2), 20);
         t0.resources = vec![0];
@@ -2311,6 +2385,7 @@ mod tests {
                     PerT { name: s("SPI"), irq: Some(3), kernel_owned: false },
                     PerT { name: s("PPI"), irq: None, kernel_owned: false },
                 ],
+                pins: vec![s("P0_00"), s("P0_01"), s("P1_00")],
                 dispatch: vec![20, 21, 22],
                 timer_irq: 8,
                 priority_bits: 3,
@@ -2363,6 +2438,13 @@ mod tests {
     #[test]
     fn the_check_accepts_the_base_and_refuses_each_altered_condition() {
         assert!(own_accept(&base()));
+        {
+            // R15.8: each Partition declares pins of the Target, no pin twice.
+            let mut im = base();
+            im.partitions[0].pins = vec![s("P1_00"), s("P0_00")];
+            im.partitions[1].pins = vec![s("P0_01")];
+            assert!(own_accept(&im));
+        }
         let refused = |what: &str, f: &dyn Fn(&mut ImageO)| {
             let mut im = base();
             f(&mut im);
@@ -2395,6 +2477,17 @@ mod tests {
         refused("a peripheral of the Kernel", &|im| im.partitions[1].peripherals.push(s("TIMER")));
         refused("a peripheral of two Partitions", &|im| im.partitions[1].peripherals.push(s("UART")));
         refused("a peripheral listed twice", &|im| im.partitions[0].peripherals.push(s("UART")));
+        // R15.8 (2026-12-29).
+        refused("a pin the Target has not", &|im| im.partitions[1].pins.push(s("P0_02")));
+        refused("a pin listed twice", &|im| im.partitions[0].pins = vec![s("P0_01"), s("P1_00"), s("P0_01")]);
+        refused("a pin of two Partitions", &|im| {
+            im.partitions[0].pins = vec![s("P0_00"), s("P1_00")];
+            im.partitions[1].pins = vec![s("P0_01"), s("P1_00")];
+        });
+        refused("a pin of a Target without pins", &|im| {
+            im.target.pins = vec![];
+            im.partitions[0].pins = vec![s("P0_00")];
+        });
         // R21.5, R21.6, PR-12, R19.4, DD-01: interrupts.
         refused("another line than the peripheral's", &|im| im.tasks[0].source = SrcO::Interrupt(s("UART"), 3));
         refused("a peripheral without a line", &|im| {

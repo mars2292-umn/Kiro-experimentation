@@ -134,6 +134,7 @@
         "TIMER3",
         "GPIOTE"
       ],
+      "pins": [],
       "mpu": {
         "code": {
           "base": 229376,
@@ -199,6 +200,7 @@
       "peripherals": [
         "P0"
       ],
+      "pins": [],
       "mpu": {
         "code": {
           "base": 196608,

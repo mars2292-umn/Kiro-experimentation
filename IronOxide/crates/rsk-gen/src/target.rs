@@ -92,6 +92,13 @@ pub struct Target {
     /// (DD-03; `hw_model::dispatch_vectors_ok` assumes it).
     pub dispatch_irqs: &'static [u16],
     pub peripherals: &'static [Peripheral],
+    /// The pins a Partition may declare (R15.8), by name, in the order of
+    /// the value that selects each in a pin-selection register of a serial
+    /// peripheral (port in bit 5, pin in bits 0 to 4): the pin at index `k`
+    /// is bit `k % 32` of word `k / 32` of `rsk_kernel::arch::DmaCfg::pins`
+    /// (R17.8). Empty when the Target has no pin a peripheral can be
+    /// connected to through the Kernel.
+    pub pins: &'static [&'static str],
     pub flash: MemoryRegion,
     pub ram: MemoryRegion,
     /// Kernel flash and RAM reservations at the start of each memory.
@@ -126,6 +133,15 @@ const NRF52840_PERIPHERALS: &[Peripheral] = &[
     Peripheral { name: "P0", window_base: 0x5000_0000, window_size: 0x1000, irq: None, kernel_owned: false, easy_dma: false, dma: None },
 ];
 
+/// The pins of the nRF52840 (PS 6.9: P0.00 to P0.31, P1.00 to P1.15), in
+/// the order of their pin-selection values 0 to 47. A name is the pin's
+/// with an underscore for the dot, so that it is an identifier of the
+/// declaration (`pins = [P0_28, P1_10]`).
+const NRF52840_PINS: &[&str] = &[
+    "P0_00", "P0_01", "P0_02", "P0_03", "P0_04", "P0_05", "P0_06", "P0_07", "P0_08", "P0_09", "P0_10", "P0_11", "P0_12", "P0_13", "P0_14", "P0_15", "P0_16", "P0_17", "P0_18", "P0_19", "P0_20", "P0_21", "P0_22", "P0_23", "P0_24", "P0_25", "P0_26", "P0_27", "P0_28", "P0_29", "P0_30", "P0_31",
+    "P1_00", "P1_01", "P1_02", "P1_03", "P1_04", "P1_05", "P1_06", "P1_07", "P1_08", "P1_09", "P1_10", "P1_11", "P1_12", "P1_13", "P1_14", "P1_15",
+];
+
 /// nRF52840 (Cortex-M4F r0p1): 64 MHz CPU, TIMER0 at 16 MHz as the time
 /// base (DD-05), 3 priority bits, 8 MPU regions, 48 interrupt lines, SWI/EGU
 /// lines 20 to 25 and line 40 (UARTE1, unused by the Kernel) as dispatch
@@ -147,6 +163,7 @@ pub const NRF52840: Target = Target {
     timer_irq: 8,
     dispatch_irqs: &[20, 21, 22, 23, 24, 25, 40],
     peripherals: NRF52840_PERIPHERALS,
+    pins: NRF52840_PINS,
     flash: MemoryRegion { name: "FLASH", base: 0x0000_0000, size: 0x10_0000, flash: true },
     ram: MemoryRegion { name: "RAM", base: 0x2000_0000, size: 0x4_0000, flash: false },
     kernel_flash: 0x2_0000,
@@ -178,6 +195,7 @@ pub const NRF52840_COVERAGE: Target = Target {
     timer_irq: 8,
     dispatch_irqs: &[20, 21, 22, 23, 24, 25, 40],
     peripherals: NRF52840_PERIPHERALS,
+    pins: NRF52840_PINS,
     flash: MemoryRegion { name: "FLASH", base: 0x0000_0000, size: 0x10_0000, flash: true },
     ram: MemoryRegion { name: "RAM", base: 0x2000_0000, size: 0x4_0000, flash: false },
     kernel_flash: 0x4_0000,
@@ -226,6 +244,8 @@ pub const QEMU_MPS2_AN386: Target = Target {
     timer_irq: 9,
     dispatch_irqs: &[20, 21, 22, 23, 24, 25, 26],
     peripherals: MPS2_PERIPHERALS,
+    // QEMU models no pins (see `MPS2_PERIPHERALS`).
+    pins: &[],
     flash: MemoryRegion { name: "CODE", base: 0x0000_0000, size: 0x40_0000, flash: true },
     ram: MemoryRegion { name: "RAM", base: 0x2000_0000, size: 0x40_0000, flash: false },
     kernel_flash: 0x2_0000,
@@ -242,6 +262,23 @@ impl Target {
 
     pub fn peripheral(&self, name: &str) -> Option<&'static Peripheral> {
         self.peripherals.iter().find(|p| p.name == name)
+    }
+
+    /// The pin-selection value of the pin of that name, if the Target has it.
+    pub fn pin(&self, name: &str) -> Option<usize> {
+        self.pins.iter().position(|p| *p == name)
+    }
+
+    /// The pin masks of `rsk_kernel::arch::DmaCfg::pins` for a list of pin
+    /// names (R17.8): bit `k % 32` of word `k / 32` for the pin of
+    /// selection value `k`. A name the Target does not have sets no bit
+    /// (validation refuses it, R15.8).
+    pub fn pin_masks(&self, names: &[String]) -> [u32; 2] {
+        let mut masks = [0u32; 2];
+        for k in names.iter().filter_map(|n| self.pin(n)).filter(|k| *k < 64) {
+            masks[k / 32] |= 1 << (k % 32);
+        }
+        masks
     }
 
     /// The Kernel feature of `rsk-kernel` that selects this board.
@@ -261,6 +298,28 @@ mod tests {
     /// dispatch vectors from `dispatch_irqs` in Task order, so the list must
     /// be strictly ascending for equal-Priority Tasks to start in
     /// declaration order.
+    /// R15.8, R17.8: a pin's name is found at its selection value, no name
+    /// is listed twice, the list fits the two words of the Kernel's mask,
+    /// and the masks of a list are the bits of those values.
+    #[test]
+    fn pins_are_named_at_their_selection_values() {
+        for t in TARGETS {
+            assert!(t.pins.len() <= 64, "{}", t.name);
+            for (k, name) in t.pins.iter().enumerate() {
+                assert_eq!(t.pin(name), Some(k), "{}: {name}", t.name);
+                assert_eq!(*name, format!("P{}_{:02}", k / 32, k % 32), "{}", t.name);
+            }
+        }
+        let t = &NRF52840;
+        assert_eq!(t.pins.len(), 48);
+        assert_eq!((t.pin("P0_28"), t.pin("P1_10"), t.pin("P1_16"), t.pin("P0_3")), (Some(28), Some(42), None, None));
+        let list = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        assert_eq!(t.pin_masks(&list(&["P0_28", "P0_29", "P0_30"])), [7 << 28, 0]);
+        assert_eq!(t.pin_masks(&list(&["P1_10", "P0_00", "P1_15"])), [1, 1 << 10 | 1 << 15]);
+        assert_eq!(t.pin_masks(&list(&["P2_00", "LED1"])), [0, 0]);
+        assert_eq!(QEMU_MPS2_AN386.pin_masks(&list(&["P0_00"])), [0, 0]);
+    }
+
     #[test]
     fn dispatch_irqs_ascend_for_dd03() {
         for t in TARGETS {

@@ -2306,8 +2306,9 @@ fn dma_disarm_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A
 /// before any register is written and is a spatial violation of the
 /// Partition (R17.2). Tasks (START, STOP), events, shortcuts, ENABLE
 /// (with the values of `dma_enable_ok` only, since 2026-12-04),
-/// FREQUENCY, CONFIG, and pin selection are what a Partition drives this
-/// way. Returns whether the write was performed.
+/// FREQUENCY, CONFIG, and pin selection (of the pins the Partition
+/// declares only, `dma_pin_ok`, since 2026-12-29) are what a Partition
+/// drives this way. Returns whether the write was performed.
 /// R17.3: the register the write service addresses for channel `i` and
 /// `offset`: that offset in the 4 KiB window of the channel's pointer
 /// register.
@@ -2351,6 +2352,47 @@ fn dma_enable_ok(offset: u32, value: u32) -> (ok: bool)
     offset != DMA_ENABLE_OFFSET || value == 0 || value == DMA_ENABLE_SPIM
 }
 
+/// The pin-selection registers of an nRF serial peripheral: four words
+/// from offset 0x508 (PS 6.26, SPIM: PSEL.SCK 0x508, PSEL.MOSI 0x50C,
+/// PSEL.MISO 0x510, PSEL.CSN 0x514; the other modes of the shared block
+/// select their pins at the same four offsets). Bit 31 of such a register
+/// is CONNECT, 1 for "disconnected" (the reset value); a connected value
+/// names the port in bit 5 and the pin in bits 0 to 4.
+pub const DMA_PSEL_FIRST: u32 = 0x508;
+pub const DMA_PSEL_LAST: u32 = 0x514;
+pub const DMA_PSEL_DISCONNECT: u32 = 0x8000_0000;
+
+/// R17.8 (2026-12-29; the audit of 2026-12-22, H7): what a Partition may
+/// write to a pin-selection register of the window: a value that
+/// disconnects the signal, or the selection of a pin the Partition
+/// declares (`DmaCfg::pins`), with every reserved bit clear. Until this
+/// date any value was written, so a Partition that owns a serial
+/// peripheral could connect it to a pin another Partition drives or
+/// reads. As for ENABLE, the offsets are constants of Kernel_Arch for the
+/// one class the channel tables describe.
+pub open spec fn spec_dma_pin_ok(pins: [u32; 2], offset: u32, value: u32) -> bool {
+    DMA_PSEL_FIRST <= offset <= DMA_PSEL_LAST ==> value >= DMA_PSEL_DISCONNECT
+        || (value < 64 && pins[value as int / 32] & (1u32 << (value % 32)) != 0)
+}
+
+#[verifier::when_used_as_spec(spec_dma_pin_ok)]
+fn dma_pin_ok(pins: [u32; 2], offset: u32, value: u32) -> (ok: bool)
+    ensures ok == spec_dma_pin_ok(pins, offset, value),
+{
+    if offset < DMA_PSEL_FIRST || offset > DMA_PSEL_LAST {
+        return true;
+    }
+    if value >= DMA_PSEL_DISCONNECT {
+        return true;
+    }
+    if value >= 64 {
+        return false;
+    }
+    let port = (value / 32) as usize;
+    let bit = value % 32;
+    pins[port] & (1u32 << bit) != 0
+}
+
 // In a solver instance of its own, as the two functions before it.
 #[verifier::spinoff_prover]
 fn dma_write_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, tables: &T, i: usize, offset: u32, value: u32) -> (ok: bool)
@@ -2372,6 +2414,10 @@ fn dma_write_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
         // 2026-12-04 (the audit's low finding): the ENABLE register takes
         // "disabled" or the SPIM mode and no other value (`dma_enable_ok`).
         ok ==> dma_enable_ok(offset, value),
+        // R17.8 (2026-12-29; the audit of 2026-12-22, H7): a pin-selection
+        // register takes "disconnected" or a pin the channel's Partition
+        // declares, and no other value (`dma_pin_ok`).
+        ok ==> dma_pin_ok(spec_dma_of(tables, i as int).pins, offset, value),
         ok ==> final(hw).hw().dma_writes == old(hw).hw().dma_writes.push((dma_write_reg(tables, i as int, offset) as int, value as int)),
         !ok ==> final(hw).hw().dma_writes == old(hw).hw().dma_writes,
         final(hw).hw().dma == old(hw).hw().dma,
@@ -2412,7 +2458,7 @@ fn dma_write_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
             }
             j += 1;
         }
-        accepted = owned && d.ptr != 0 && !mediated && dma_enable_ok(offset, value);
+        accepted = owned && d.ptr != 0 && !mediated && dma_enable_ok(offset, value) && dma_pin_ok(d.pins, offset, value);
         proof {
             k.lemma_stack_rising();
         }

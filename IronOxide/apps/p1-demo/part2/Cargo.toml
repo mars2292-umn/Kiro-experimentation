@@ -24,6 +24,8 @@ gating = []
 fi-fp-stack-bottom = ["rsk/hw-dt"]
 # Audit of 2026-12-22, H6 (R42.4, R14.9; conformance case fi-R42-4-void-rejection): `filter`'s validation function reports a Protocol violation of its own role on `relay` and then rejects the message, so that the Endpoint is re-initialized between the delivery and the report of the rejection; the report must be void, not API misuse of `filter`. `filter` leaves `triangle` alone in this build (the two Endpoints share the validation function).
 fi-void-rejection = []
+# Audit of 2026-12-22, H7 (R17.8; conformance case fi-R17-8-undeclared-pin): `sampler` disconnects a pin-selection register of its EasyDMA peripheral in its first Job and selects a pin there in its second; part2 declares no pin.
+fi-undeclared-pin = []
 
 [dependencies]
 p1-demo-decl = { path = "../decl" }

@@ -133,6 +133,7 @@
         "init_arena": 0
       },
       "peripherals": [],
+      "pins": [],
       "mpu": {
         "code": {
           "base": 196608,
@@ -186,6 +187,7 @@
       "peripherals": [
         "CMSDK_DUALTIMER"
       ],
+      "pins": [],
       "mpu": {
         "code": {
           "base": 229376,
@@ -243,6 +245,7 @@
       "peripherals": [
         "CMSDK_GPIO0"
       ],
+      "pins": [],
       "mpu": {
         "code": {
           "base": 262144,

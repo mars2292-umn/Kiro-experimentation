@@ -213,13 +213,13 @@ pub fn system_source(g: &Generated) -> String {
         .iter()
         .map(|d| {
             format!(
-                "::rsk_kernel::arch::DmaCfg {{ partition: {}, ptr: 0x{:08x}, maxcnt: 0x{:08x}, stops: [0x{:08x}, 0x{:08x}], lists: [0x{:08x}, 0x{:08x}], shorts: 0x{:08x} }}, // {}",
-                d.partition, d.ptr, d.maxcnt, d.stops[0], d.stops[1], d.lists[0], d.lists[1], d.shorts, d.peripheral
+                "::rsk_kernel::arch::DmaCfg {{ partition: {}, ptr: 0x{:08x}, maxcnt: 0x{:08x}, stops: [0x{:08x}, 0x{:08x}], lists: [0x{:08x}, 0x{:08x}], shorts: 0x{:08x}, pins: [0x{:08x}, 0x{:08x}] }}, // {}",
+                d.partition, d.ptr, d.maxcnt, d.stops[0], d.stops[1], d.lists[0], d.lists[1], d.shorts, d.pins[0], d.pins[1], d.peripheral
             )
         })
         .collect();
     let _ = writeln!(s, "pub const ND: usize = {};", dma.len());
-    let _ = writeln!(s, "const NO_DMA: ::rsk_kernel::arch::DmaCfg = ::rsk_kernel::arch::DmaCfg {{ partition: 0xFF, ptr: 0, maxcnt: 0, stops: [0, 0], lists: [0, 0], shorts: 0 }};");
+    let _ = writeln!(s, "const NO_DMA: ::rsk_kernel::arch::DmaCfg = ::rsk_kernel::arch::DmaCfg {{ partition: 0xFF, ptr: 0, maxcnt: 0, stops: [0, 0], lists: [0, 0], shorts: 0, pins: [0, 0] }};");
     let _ = writeln!(s, "pub const DMA: [::rsk_kernel::arch::DmaCfg; ND] = [");
     for d in &dma {
         let _ = writeln!(s, "    {d}");
@@ -938,6 +938,14 @@ pub(crate) fn stop_work(g: &Generated) -> Vec<[usize; 4]> {
     crate::work_v::stop_work(g)
 }
 
+/// The peripherals of the Target tables through which their owner drives
+/// any pin by a write in its own window: the pin registers of both ports
+/// (`P0`, see `target::NRF52840_PERIPHERALS`) and the pin-event block
+/// (`GPIOTE`, whose channels name a pin each). The summary names them for
+/// every Partition that declares pins (R15.8): the Kernel does not
+/// mediate these windows.
+const PIN_DRIVERS: [&str; 2] = ["P0", "GPIOTE"];
+
 /// One EasyDMA channel of the Kernel's table (DD-08): the registers by
 /// address, 0 where the peripheral has none.
 struct DmaRow {
@@ -948,6 +956,8 @@ struct DmaRow {
     stops: [u32; 2],
     lists: [u32; 2],
     shorts: u32,
+    /// The pin masks of the owning Partition (R15.8, R17.8).
+    pins: [u32; 2],
 }
 
 /// The EasyDMA channels in the table's order: Partition order, then the
@@ -971,6 +981,7 @@ fn dma_rows(g: &Generated) -> Vec<DmaRow> {
                         stops: [stop(0), stop(1)],
                         lists: [list(0), list(1)],
                         shorts: if regs.shorts == 0 { 0 } else { per.window_base + regs.shorts },
+                        pins: g.target.pin_masks(&g.partitions[pi].pins),
                     });
                 }
             }
@@ -1297,8 +1308,8 @@ pub fn summary(g: &Generated) -> String {
     for (i, d) in rows.iter().enumerate() {
         let _ = writeln!(
             s,
-            "EasyDMA channel {i} ({}, Partition {}): pointer 0x{:08x}, count 0x{:08x}, stops 0x{:08x} 0x{:08x}, lists 0x{:08x} 0x{:08x}, shorts 0x{:08x}",
-            d.peripheral, g.partitions[d.partition].name, d.ptr, d.maxcnt, d.stops[0], d.stops[1], d.lists[0], d.lists[1], d.shorts
+            "EasyDMA channel {i} ({}, Partition {}): pointer 0x{:08x}, count 0x{:08x}, stops 0x{:08x} 0x{:08x}, lists 0x{:08x} 0x{:08x}, shorts 0x{:08x}, pins 0x{:08x} 0x{:08x}",
+            d.peripheral, g.partitions[d.partition].name, d.ptr, d.maxcnt, d.stops[0], d.stops[1], d.lists[0], d.lists[1], d.shorts, d.pins[0], d.pins[1]
         );
     }
     let sigs = signals(g);
@@ -1316,6 +1327,23 @@ pub fn summary(g: &Generated) -> String {
         let _ = writeln!(s, "    code {} bytes at 0x{:08x} (region 2^{}, srd 0x{:02x}); ram {} bytes at 0x{:08x} (region 2^{}, srd 0x{:02x}); stack {} bytes; init arena {} bytes", p.code_bytes, r.code.base, r.code.size_log2, r.code.srd, p.ram_bytes, r.ram.base, r.ram.size_log2, r.ram.srd, p.stack_bytes, p.init_arena);
         for w in &r.windows {
             let _ = writeln!(s, "    window 0x{:08x} (2^{}, srd 0x{:02x}, {}): {}", w.base, w.size_log2, w.srd, if w.read_only { "read-only" } else { "read-write" }, w.peripherals.join(", "));
+        }
+        // R15.8, R17.8 (2026-12-29): the pins the Partition declares, and
+        // who else can drive them. A Partition that holds the Target's
+        // pin registers or its pin-event block in a read-write window
+        // writes every pin directly; the Kernel mediates the pin selection
+        // of the serial peripherals alone.
+        let _ = writeln!(s, "    pins: {}", if p.pins.is_empty() { "none".to_string() } else { p.pins.join(", ") });
+        if !p.pins.is_empty() {
+            let direct: Vec<String> = g
+                .partitions
+                .iter()
+                .filter(|q| q.index != p.index)
+                .flat_map(|q| g.plan.partitions[q.index].windows.iter().filter(|w| !w.read_only).flat_map(|w| w.peripherals.iter()).filter(|x| PIN_DRIVERS.contains(&x.as_str())).map(move |x| format!("{} ({x})", q.name)))
+                .collect();
+            if !direct.is_empty() {
+                let _ = writeln!(s, "    pins reachable by another Partition through its own window (not mediated by the Kernel): {}", direct.join(", "));
+            }
         }
         // R14.10, R24.1 (2026-12-03).
         let w = stop_work(g)[p.index];

@@ -354,6 +354,10 @@ pub struct PartitionDecl {
     pub mit_threshold: u32,
     /// Names of owned peripherals of the Target (R15.1).
     pub peripherals: Vec<String>,
+    /// Names of the pins of the Target the Partition declares (R15.8):
+    /// the pins its Kernel-mediated peripherals may be connected to
+    /// (R17.8). Empty when the declaration has no `pins = [..]`.
+    pub pins: Vec<String>,
     pub resources: Vec<ResourceDecl>,
     pub tasks: Vec<TaskDecl>,
     pub signals: Vec<SignalDecl>,
@@ -438,6 +442,8 @@ pub enum ItemRef {
     Resource(String, String),
     Signal(String, String),
     Peripheral(String, String),
+    /// A pin of a Partition's `pins = [..]` (Partition, pin).
+    Pin(String, String),
     Endpoint(String),
     Protocol(String),
     Chain(String),
@@ -460,6 +466,7 @@ impl std::fmt::Display for ItemRef {
             ItemRef::Resource(p, r) => write!(f, "resource {p}.{r}"),
             ItemRef::Signal(p, s) => write!(f, "signal {p}.{s}"),
             ItemRef::Peripheral(p, x) => write!(f, "peripheral {p}.{x}"),
+            ItemRef::Pin(p, x) => write!(f, "pin {p}.{x}"),
         }
     }
 }

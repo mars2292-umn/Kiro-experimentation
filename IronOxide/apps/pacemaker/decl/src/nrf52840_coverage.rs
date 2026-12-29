@@ -23,6 +23,10 @@ rsk::app! {
                        fault = RESTART_PARTITION, overrun = RESTART_PARTITION, deadline_miss = RESTART_PARTITION,
                        mit_threshold = 10) {
         peripherals = [GPIOTE, P0, TIMER1, TIMER2, TIMER3];
+        // R15.8: the sense inputs (P1.01, P1.02), the copies of the pace
+        // pins (P1.03, P1.04), the magnet (P1.07) and the pace pins (P1.10,
+        // P1.11), which no other Partition can declare.
+        pins = [P1_01, P1_02, P1_03, P1_04, P1_07, P1_10, P1_11];
         resource timing: crate::Timing = crate::Timing::new() invariant |t: crate::Timing| !(t.state.pvarp_extended && t.state.pvarp_extended_last_cycle) && crate::reports_inv(t) && crate::paces_inv(t);
         // The record of the arming sweep (task 7.2; feature `sweep` of the
         // Partition crate), read through the debug probe in one access.
@@ -50,6 +54,9 @@ rsk::app! {
                      fault = RESTART_PARTITION, overrun = END_JOB, deadline_miss = RECORD_ONLY,
                      mit_threshold = 10) {
         peripherals = [SPIM1];
+        // R15.8, R17.8: the link's clock, data out and data in. The Kernel
+        // connects SPIM1 to these three pins and to no other.
+        pins = [P0_28, P0_29, P0_30];
         state link.started: u32 = 0;
         // Transfers started, and Jobs that could not start one.
         state link.transfers: u32 = 0;

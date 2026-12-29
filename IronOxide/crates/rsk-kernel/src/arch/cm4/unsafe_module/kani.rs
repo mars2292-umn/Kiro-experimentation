@@ -742,7 +742,7 @@ impl crate::arch::cm4::entry::Tables for SeqTables {
         0
     }
     fn dma(&self, _i: usize) -> crate::arch::DmaCfg {
-        crate::arch::DmaCfg { partition: 0xFF, ptr: 0, maxcnt: 0, stops: [0, 0], lists: [0, 0], shorts: 0 }
+        crate::arch::DmaCfg { partition: 0xFF, ptr: 0, maxcnt: 0, stops: [0, 0], lists: [0, 0], shorts: 0, pins: [0, 0] }
     }
     fn endpoint_count(&self) -> usize {
         0

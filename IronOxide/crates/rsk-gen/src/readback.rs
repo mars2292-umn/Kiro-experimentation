@@ -307,12 +307,23 @@ fn values(line: &str, key: &str) -> Result<Vec<u64>, String> {
 /// The EasyDMA channels the derivation implies, in the table's order
 /// (Partition, then window, then peripheral, then the peripheral's
 /// channels): (Partition, pointer register, count register, stop
-/// registers, list registers, shortcut register), absolute addresses, 0
-/// where the peripheral class has no such register. Written here from the
-/// Target description and the memory plan, apart from the emitter.
-fn derived_dma(g: &Generated) -> Vec<(u64, u64, u64, [u64; 2], [u64; 2], u64)> {
+/// registers, list registers, shortcut register, pin masks), absolute
+/// addresses, 0 where the peripheral class has no such register. The pin
+/// masks (R15.8, R17.8; 2026-12-29) are the owning Partition's: one bit
+/// per declared pin, at the pin's place in the Target's list. Written
+/// here from the Target description, the declared pins and the memory
+/// plan, apart from the emitter.
+fn derived_dma(g: &Generated) -> Vec<(u64, u64, u64, [u64; 2], [u64; 2], u64, [u64; 2])> {
     let mut out = Vec::new();
     for (partition, regions) in g.plan.partitions.iter().enumerate() {
+        let mut pins = [0u64; 2];
+        for declared in &g.partitions[partition].pins {
+            for (place, name) in g.target.pins.iter().enumerate() {
+                if name == declared && place < 64 {
+                    pins[place / 32] |= 1u64 << (place % 32);
+                }
+            }
+        }
         for window in &regions.windows {
             for name in &window.peripherals {
                 let Some(peripheral) = g.target.peripheral(name) else { continue };
@@ -327,6 +338,7 @@ fn derived_dma(g: &Generated) -> Vec<(u64, u64, u64, [u64; 2], [u64; 2], u64)> {
                         [at(registers.stops.first()), at(registers.stops.get(1))],
                         [at(registers.lists.first()), at(registers.lists.get(1))],
                         if registers.shorts == 0 { 0 } else { base + registers.shorts as u64 },
+                        pins,
                     ));
                 }
             }
@@ -353,7 +365,7 @@ pub fn check_dma(text: &str, g: &Generated) -> Result<(), String> {
         same(&format!("{what}: partition"), number(line, "partition")?, d.0)?;
         same(&format!("{what}: ptr"), hex(line, "ptr")?, d.1)?;
         same(&format!("{what}: maxcnt"), hex(line, "maxcnt")?, d.2)?;
-        for (key, expected) in [("stops", d.3), ("lists", d.4)] {
+        for (key, expected) in [("stops", d.3), ("lists", d.4), ("pins", d.6)] {
             let got = values(line, key)?;
             if got != expected {
                 return Err(format!("{what}: {key}: the emitted source says {got:x?}, the derivation {expected:x?}"));
@@ -727,6 +739,44 @@ mod tests {
         // The demo on QEMU has none, and the table says so.
         let plain = crate::generate(&crate::tests::demo()).unwrap();
         check_dma(&crate::emit::system_source(&plain), &plain).expect("an empty table");
+    }
+
+    /// R15.8, R17.8 (2026-12-29; the audit of 2026-12-22, H7): each channel
+    /// of the emitted table carries the pins its Partition declares and no
+    /// other, as one bit per pin at the pin's selection value; the table
+    /// reads back, and one with a pin more, a pin less or another
+    /// Partition's pins is refused.
+    #[test]
+    fn r17_8_the_emitted_dma_table_carries_the_declared_pins_and_an_altered_one_is_refused() {
+        let mut d = crate::tests::demo();
+        d.target = "nrf52840".into();
+        d.partitions[0].peripherals = vec!["SPIM1".into()];
+        d.partitions[0].pins = vec!["P1_10".into(), "P0_00".into()];
+        d.partitions[1].peripherals = vec!["SPIM0".into()];
+        d.partitions[1].pins = vec!["P0_28".into(), "P0_29".into(), "P0_30".into(), "P1_15".into()];
+        let g = crate::generate(&d).unwrap_or_else(|e| panic!("the declaration is valid: {e:?}"));
+        let text = crate::emit::system_source(&g);
+        check_dma(&text, &g).expect("the emitted DMA table matches the derivation");
+        let rows: Vec<&str> = text.lines().filter(|l| l.contains("DmaCfg { partition:") && !l.contains("0xFF")).collect();
+        assert_eq!(rows.len(), 4);
+        for row in &rows {
+            let (own, other) = if row.contains("partition: 0,") { ("pins: [0x00000001, 0x00000400]", "pins: [0x70000000, 0x00008000]") } else { ("pins: [0x70000000, 0x00008000]", "pins: [0x00000001, 0x00000400]") };
+            assert!(row.contains(own), "{row}");
+            // The other Partition's pins, one pin more, one pin less, none.
+            for altered in [other, "pins: [0x70000001, 0x00008400]", "pins: [0x00000000, 0x00000400]", "pins: [0x00000000, 0x00000000]"] {
+                if altered == own {
+                    continue;
+                }
+                let e = check_dma(&text.replacen(row, &row.replace(own, altered), 1), &g).unwrap_err();
+                assert!(e.contains("pins"), "{e}");
+            }
+        }
+        assert!(text.contains("shorts: 0, pins: [0, 0] }"), "the entry beyond the table declares no pin");
+        // A Partition that declares no pin can select none.
+        let g = demo_with_dma_and_an_endpoint();
+        let text = crate::emit::system_source(&g);
+        assert_eq!(text.matches("pins: [0x00000000, 0x00000000]").count(), 2, "{text}");
+        check_dma(&text, &g).expect("a table without pins");
     }
 
     /// R24.1, R40.1, R42 (2026-11-21): the emitted Endpoint table reads back

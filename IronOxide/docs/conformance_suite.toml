@@ -630,6 +630,17 @@ criteria = ["R42.4", "R14.9"]
 note = "Audit of 2026-12-22, H6 (R42.4, R14.9, R42.3): the Endpoint `relay` is re-initialized between the delivery of a message to `filter` (level B) and `filter`'s report that its validation function rejected it. The Kernel then finds no delivery latched and the role's peer-state flag set; the report is of a session of the Endpoint that is over and must change nothing: no API misuse of `filter` (event 22), part2 not restarted (16), and no fault charged to the sending Partition for it (26). Until 2026-12-28 the report was API misuse of `filter` and part2 was restarted. In this build the re-initialization is made by `filter`'s own validation function, which reports a Protocol violation of its role (event 12) before it rejects the message: the only way to place it inside one validation on demand. The orders that cross Partitions (the sender's Partition faults and is stopped, or another role reports a violation, while `filter` validates) are run on the entry cores on the host (`arch/cm4/chain_test.rs`)."
 
 [[case]]
+id = "fi-R17-8-undeclared-pin"
+restriction = "PR-29"
+category = "RT"
+kind = "fault-injection"
+feature = "p1-demo-part2/fi-undeclared-pin"
+event = 13
+once = true
+criteria = ["R17.8", "R17.2"]
+note = "Audit of 2026-12-22, H7 (R17.8, R15.8): `sampler` of part2 writes two values to the first pin-selection register of its EasyDMA peripheral through the Kernel's register-write service, in two Jobs. The first disconnects the signal, which any Partition may do with its own peripheral: the Kernel writes it and records nothing. The second selects pin 10 of port 0; part2 declares no pin, so the Kernel refuses it before any register is written, as a refused EasyDMA request of part2 (R17.2). The log must hold exactly one such event: two would mean the disconnect was refused too, none that the selection was written, as it was until 2026-12-29. That a declared pin is accepted, and that another Partition's pin is not, are host tests on the entry cores (`arch/cm4/chain_test.rs`): the QEMU board has no pin to declare."
+
+[[case]]
 id = "fi-R16-5-stack-window"
 restriction = "PR-22"
 category = "RT"
