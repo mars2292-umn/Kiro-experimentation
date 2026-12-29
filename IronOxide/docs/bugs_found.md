@@ -5,7 +5,7 @@ This document lists the defects found in IronOxide between the first commit (Oct
 ## How to read it
 
 - **What counts.** A defect is something that was wrong and was then changed: flight code that misbehaved, a tool that accepted what it should refuse (or the reverse), a statement that was false or vacuous, a check that passed or failed for a reason other than the code under test. Changes of a configuration's numbers (a Budget, a deadline, a margin) and analysis FAILs the user accepted as margin are not listed.
-- **Entries.** Each entry has an identifier by area (K, HM, API, GEN, CC, LK, AN, PC, LT, PF, VJ, RG, PM), a date, and four parts: *Found by*, *What*, *Corrected*, *Assured now*. Small related defects are grouped under one identifier, so the 120 identifiers cover more than 120 defects.
+- **Entries.** Each entry has an identifier by area (K, HM, API, GEN, CC, LK, AN, PC, LT, PF, VJ, RG, PM), a date, and four parts: *Found by*, *What*, *Corrected*, *Assured now*. Small related defects are grouped under one identifier, so the 126 identifiers cover more than 126 defects.
 - **Assured now** names the proof, mutant, test or rig step that fails if the defect returns. Where there is none, or where the check has not been run again since a later change, the entry says so. Names of theorems, tests and mutants are as the sources had them on the entry's date; a later rename is not tracked here.
 - **Numbers** (counts, times, percentages) are quoted from the records of the date given, not re-measured for this document.
 - **Section 8** lists what was found and is still open.
@@ -21,7 +21,7 @@ Read in full: `docs/verification_plan.md` (its dated history and sections 5 and 
 | 1 | The Kernel (flight code) | K-1 to K-39 |
 | 2 | Hardware_Model, Target tables, layout | HM-1 to HM-7 |
 | 3 | Partition API | API-1 to API-5 |
-| 4 | Build-time tools | GEN-1 to 3, CC-1 to 4, LK-1 to 7, AN-1 to 4, PC-1 to 2, LT-1 to 2 |
+| 4 | Build-time tools | GEN-1 to 3, CC-1 to 4, LK-1 to 7, AN-1 to 4, PC-1 to 2, LT-1 to 3 |
 | 5 | Proofs, models and statements | PF-1 to PF-10 |
 | 6 | Verification job, mutation tool, rig | VJ-1 to VJ-8, RG-1 to RG-13 |
 | 7 | The PACEMAKER application | PM-1 to PM-21 |
@@ -424,6 +424,8 @@ All found by reading unless noted.
 **LT-1. Code the lint did not read.** The pacemaker's Therapy_Partition until it was marked Flight code (PM-15); code under `not(feature = ..)` (2026-11-29); loops inside a macro's tokens and attributes on trait items, match arms and fields (2026-12-03). *Corrected:* each is read. *Assured now:* lint tests with added expectations; Clippy forbids the three deny-list lints so an in-source `allow` is an error.
 
 **LT-2. The conformance runner accepted a case without its evidence (2026-12-05).** It did not require the restriction's identifier in a tool's output, and a compile-fail case could have no expected text. Two link mutations of the suite once found no symbol to alter (the compiler had folded `timer_core` into its caller) and so tested nothing. *Corrected:* required; `#[inline(never)]`.
+
+**LT-3. A loop without an end passed in a Task body (2026-12-29).** *Found by* the audit of 2026-12-22 (H10). *What:* the lint admitted an empty `loop {}` wherever it stood, and the idle loop around `wait_for_interrupt` or `safe_state_idle` likewise; `if stuck { loop {} }` in a Task gave no finding, against R35.1, which has no such exception. No Application in the tree held one. *Corrected:* in Application and generated code such a loop is admitted only in a function that returns `!` (a system crate's safe state), and a function that is to return names no function of the Application that returns `!`, by name over every file of the run; the same inside `verus!`. The Kernel's code is judged as before. *Assured now:* two fixtures with exact expectations (`loop_never.rs`, `verus_loop_never.rs`), a test over three crates in one run, and the conformance case `conf-PR-16-ln-never`; the two fixture tests fail on the old lint with no finding at all. The match is by name, without types.
 
 ## 5. Proofs, models and statements
 

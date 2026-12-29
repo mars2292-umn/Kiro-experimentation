@@ -442,6 +442,17 @@ file = "loops.rs"
 scope = "application"
 expect = ["error[PR-16]"]
 
+# 2026-12-29 (audit of 2026-12-22, H10): `loop {}` in a function that is to
+# return, and a call of an Application function that returns `!` from one.
+[[case]]
+id = "conf-PR-16-ln-never"
+restriction = "PR-16"
+category = "LN"
+kind = "lint"
+file = "loop_never.rs"
+scope = "application"
+expect = ["error[PR-16]", "`loop {}` in `task` never ends", "`caller` names `safe`, a function of the Application that returns `!`"]
+
 [[case]]
 id = "conf-PR-17-ln"
 restriction = "PR-17"

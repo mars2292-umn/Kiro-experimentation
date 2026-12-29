@@ -15,13 +15,98 @@ pub struct VerusLoop {
     pub bounded: bool,
     /// `loop {}` with an empty body.
     pub empty: bool,
+    /// The function the loop stands in returns `!` (audit of 2026-12-22,
+    /// H10).
+    pub diverges: bool,
+}
+
+/// Whether the tokens after `fn NAME`, up to the body or the `;`, hold
+/// `-> !`; with it the index of the body group, if there is one.
+fn fn_header(v: &[TokenTree], from: usize) -> (bool, Option<usize>) {
+    let punct = |k: usize, c: char| matches!(v.get(k), Some(TokenTree::Punct(p)) if p.as_char() == c);
+    let mut never = false;
+    let mut j = from;
+    while j < v.len() {
+        match &v[j] {
+            TokenTree::Group(g) if g.delimiter() == Delimiter::Brace => return (never, Some(j)),
+            TokenTree::Punct(p) if p.as_char() == ';' => return (never, None),
+            TokenTree::Punct(p) if p.as_char() == '-' && punct(j + 1, '>') && punct(j + 2, '!') => never = true,
+            _ => {}
+        }
+        j += 1;
+    }
+    (never, None)
+}
+
+/// The functions written in a token stream that return `!`: `fn NAME ..
+/// -> !` at any depth (audit of 2026-12-22, H10).
+pub fn never_fns(ts: &TokenStream, out: &mut Vec<String>) {
+    let v: Vec<TokenTree> = ts.clone().into_iter().collect();
+    for (i, t) in v.iter().enumerate() {
+        match t {
+            TokenTree::Ident(id) if id == "fn" => {
+                if let Some(TokenTree::Ident(name)) = v.get(i + 1) {
+                    if fn_header(&v, i + 2).0 {
+                        out.push(name.to_string());
+                    }
+                }
+            }
+            TokenTree::Group(g) => never_fns(&g.stream(), out),
+            _ => {}
+        }
+    }
+}
+
+/// Every mention of a name of `never` in a token stream that stands in a
+/// function that is to return: (function, name, line). `outer` is the
+/// function the tokens stand in and whether it returns `!`, or `None`
+/// outside any function; a function written in the tokens is judged by
+/// its own header, and its name where it is defined is no mention.
+pub fn never_named(ts: &TokenStream, never: &[String], outer: Option<(&str, bool)>, out: &mut Vec<(String, String, usize)>) {
+    let v: Vec<TokenTree> = ts.clone().into_iter().collect();
+    let mut i = 0;
+    while i < v.len() {
+        match &v[i] {
+            TokenTree::Ident(id) if id == "fn" => {
+                if let Some(TokenTree::Ident(name)) = v.get(i + 1) {
+                    let (diverges, body) = fn_header(&v, i + 2);
+                    let name = name.to_string();
+                    // The header (parameters, clauses) and the body are
+                    // the function's own.
+                    let end = body.unwrap_or(i + 1);
+                    for t in &v[i + 2..=end.max(i + 1)] {
+                        if let TokenTree::Group(g) = t {
+                            never_named(&g.stream(), never, Some((&name, diverges)), out);
+                        }
+                    }
+                    i = end + 1;
+                    continue;
+                }
+                i += 1;
+            }
+            TokenTree::Ident(id) => {
+                if let Some((function, false)) = outer {
+                    let name = id.to_string();
+                    if never.contains(&name) {
+                        out.push((function.to_string(), name, id.span().start().line));
+                    }
+                }
+                i += 1;
+            }
+            TokenTree::Group(g) => {
+                never_named(&g.stream(), never, outer, out);
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
 }
 
 pub fn loops(ts: &TokenStream, out: &mut Vec<VerusLoop>) {
     scan(ts, None, out);
 }
 
-fn scan(ts: &TokenStream, enclosing: Option<String>, out: &mut Vec<VerusLoop>) {
+fn scan(ts: &TokenStream, enclosing: Option<(String, bool)>, out: &mut Vec<VerusLoop>) {
     let v: Vec<TokenTree> = ts.clone().into_iter().collect();
     let mut current = enclosing;
     let mut i = 0;
@@ -29,7 +114,7 @@ fn scan(ts: &TokenStream, enclosing: Option<String>, out: &mut Vec<VerusLoop>) {
         match &v[i] {
             TokenTree::Ident(id) if id == "fn" => {
                 if let Some(TokenTree::Ident(name)) = v.get(i + 1) {
-                    current = Some(name.to_string());
+                    current = Some((name.to_string(), fn_header(&v, i + 2).0));
                 }
                 i += 1;
             }
@@ -68,7 +153,8 @@ fn scan(ts: &TokenStream, enclosing: Option<String>, out: &mut Vec<VerusLoop>) {
                     continue;
                 }
                 let empty = keyword == "loop" && body.is_some_and(|g| g.stream().is_empty());
-                out.push(VerusLoop { line: id.span().start().line, function: current.clone().unwrap_or_default(), label, keyword, bounded: has_decreases || (keyword == "for" && has_range), empty });
+                let (function, diverges) = current.clone().unwrap_or_default();
+                out.push(VerusLoop { line: id.span().start().line, function, label, keyword, bounded: has_decreases || (keyword == "for" && has_range), empty, diverges });
                 i += 1;
             }
             TokenTree::Group(g) => {

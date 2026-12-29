@@ -122,6 +122,36 @@ fn pr16_verus_decreases() {
     assert!(r.loops.iter().all(|l| l.function == "ok"));
 }
 
+/// PR-16, R35.1 (audit of 2026-12-22, H10): in Application code a loop
+/// without an end (`loop {}`, the two loops exempt by the name of the
+/// Kernel function they call) is admitted only in a function that returns
+/// `!`, the safe state; in a function that is to return it is reported,
+/// whatever stands before it and whatever `#[rsk::bounds]` says of it
+/// (lines 5, 10, 17). And no function that is to return names a function
+/// of the Application that returns `!`: by a call (31), as a value (35),
+/// as a method (53), in a macro's tokens (67), in a closure (71). Until
+/// 2026-12-29 the file had no finding. Not reported: the loops of the
+/// functions that return `!` (three, recorded as exempt), a `!` function
+/// called by another, and a local that has a `!` function's name.
+#[test]
+fn pr16_a_loop_without_an_end_only_where_nothing_returns() {
+    let r = expect("loop_never.rs", &[("PR-16", 5), ("PR-16", 10), ("PR-16", 17), ("PR-16", 31), ("PR-16", 35), ("PR-16", 53), ("PR-16", 67), ("PR-16", 71)]);
+    let exempt: Vec<(usize, &str)> = r.loops.iter().filter(|l| l.kind == "exempt").map(|l| (l.line, l.function.as_str())).collect();
+    assert_eq!(exempt, [(21, "safe"), (25, "halt"), (50, "stop")]);
+    assert_eq!(r.loops.len(), 3);
+}
+
+/// The same inside `verus!` in Application code (the bodies are tokens,
+/// not syntax): the empty loop of a function that is to return (line 7)
+/// and the call of a `!` function from one (16) are reported; the empty
+/// loop of a `!` function is exempt and a `!` function calls another.
+#[test]
+fn pr16_a_loop_without_an_end_inside_verus_in_application_code() {
+    let r = expect("verus_loop_never.rs", &[("PR-16", 7), ("PR-16", 16)]);
+    let exempt: Vec<(usize, &str)> = r.loops.iter().filter(|l| l.kind == "exempt").map(|l| (l.line, l.function.as_str())).collect();
+    assert_eq!(exempt, [(12, "safe")]);
+}
+
 /// R57.2: each use of a core item outside the Core_Subset, in Application
 /// and Kernel_Unsafe_Module scope, is reported naming PR-21.
 #[test]

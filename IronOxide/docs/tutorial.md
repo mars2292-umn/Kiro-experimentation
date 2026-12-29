@@ -528,7 +528,7 @@ The fixtures under `xtask/fixtures/api-misuse/` each break one rule and are chec
 | Locking a Resource again inside its own closure | R8.10 | E0499: `lock` takes `&mut self` |
 | A `static mut` or a `static` cell of your own in the Partition crate | PR-05 | The Profile Lint rejects it; declare `state` or `resource` instead |
 | Declaring a Task twice, or without `priority` | PR-01, PR-03 | Compile error at the span, naming the rule |
-| A `loop {}` or a `while` with no visible bound | PR-16 | The Profile Lint rejects it; add a bound or a `#[rsk::bounds]` |
+| A `loop {}` or a `while` with no visible bound | PR-16 | The Profile Lint rejects it; give the `while` a bound or a `#[rsk::bounds]`. A loop without an end stands only in a function that returns `!` (the safe state), which no Task calls |
 | Calling a function that calls itself | PR-17 | The Link Checker rejects the binary |
 
 Re-run the three commands of Step 1 after each change. `cargo xtask gen --check` tells you when the generated files have drifted from the declaration, which the verification job also enforces.

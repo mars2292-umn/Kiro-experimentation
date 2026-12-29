@@ -16,7 +16,12 @@
 //!   its location and function (R35.3). A `loop {}` after a diverging call,
 //!   the idle loop (`loop { wait_for_interrupt() }`, R7.6), and the
 //!   safe-state loop (`loop { safe_state_idle() }`, ORQ-31) are the
-//!   non-terminating loops the Profile admits, reported as such.
+//!   non-terminating loops the Profile admits, reported as such. In
+//!   Application code (audit of 2026-12-22, H10) such a loop is admitted
+//!   only in a function that returns `!`, a system crate's safe state, and
+//!   a function that is to return names no function of the Application
+//!   that returns `!`: a Task body holds no loop without an end and
+//!   reaches none of the Application's.
 //! - PR-21: every explicit `core::` path (a `use` or an inline path) maps
 //!   to a Core_Subset item of the file's scope (R57.2). Items the prelude
 //!   brings in without a path, and methods resolved by type, are outside
@@ -303,6 +308,22 @@ pub fn run(opts: &Options) -> Result<Report, String> {
     if followed > 0 {
         report.notes.push(format!("{followed} files outside the directories given are brought in by `include!`, `#[path]` or a module of such a file, and are linted in the scope of the file that names them"));
     }
+    // Audit of 2026-12-22, H10: the functions of the Application that
+    // return `!`, over every Application and generated file of the run, so
+    // that one named from another file or crate is known where it is
+    // named. A file that does not parse is reported by the pass below.
+    let mut never: Vec<String> = Vec::new();
+    for (path, scope) in &work {
+        if !matches!(scope, Scope::Application | Scope::Generated) || excluded.iter().any(|e| path == e || path.starts_with(e)) {
+            continue;
+        }
+        let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        if let Ok(file) = syn::parse_file(&text) {
+            never.extend(lints::never_fns(&file));
+        }
+    }
+    never.sort();
+    never.dedup();
     for (path, scope) in &work {
         if excluded.iter().any(|e| path == e || path.starts_with(e)) {
             skipped += 1;
@@ -310,7 +331,7 @@ pub fn run(opts: &Options) -> Result<Report, String> {
         }
         let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
         let name = display(root, path);
-        lint_source(&name, &text, *scope, &items, &mut report)?;
+        lint_source_with(&name, &text, *scope, &items, &never, &mut report)?;
         report.files += 1;
     }
     if skipped > 0 {
@@ -338,8 +359,14 @@ pub fn run(opts: &Options) -> Result<Report, String> {
 
 /// Lints one source text (the unit the fixtures exercise).
 pub fn lint_source(name: &str, text: &str, scope: Scope, items: &[core_subset::Item], report: &mut Report) -> Result<(), String> {
+    lint_source_with(name, text, scope, items, &[], report)
+}
+
+/// As `lint_source`, with the names of the functions of the run's other
+/// Application files that return `!` (`lints::never_fns`).
+pub fn lint_source_with(name: &str, text: &str, scope: Scope, items: &[core_subset::Item], never: &[String], report: &mut Report) -> Result<(), String> {
     let file = syn::parse_file(text).map_err(|e| format!("{name}: cannot parse: {e} (line {})", e.span().start().line))?;
-    let mut linter = lints::Linter::new(name, scope, items);
+    let mut linter = lints::Linter::new(name, scope, items).with_never(never);
     linter.run(&file);
     report.findings.extend(linter.findings);
     report.loops.extend(linter.loops);
@@ -392,6 +419,36 @@ mod source_tests {
         got.sort();
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(got, vec!["gen/hidden.rs", "src/a/benches/hidden.rs", "src/examples/hidden.rs", "src/gen/hidden.rs", "src/lib.rs", "src/tests/hidden.rs"]);
+    }
+
+    /// The audit of 2026-12-22, H10: a function that returns `!` is known
+    /// across the files and crates of one run. A Task body that calls the
+    /// `!` function of a library crate of the Application is reported; the
+    /// library's own loop, in a function that returns `!`, is not; and a
+    /// system crate's safe state calls it freely. A function of that name
+    /// under `cfg(test)` gives no name.
+    #[test]
+    fn a_never_returning_function_of_another_crate_is_not_called_from_a_task() {
+        let root = std::env::temp_dir().join(format!("rsk-lint-never-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let files = [
+            ("lib/src/lib.rs", "#![no_std]\npub fn stuck() -> ! {\n    loop {}\n}\n#[cfg(test)]\nfn only_test() -> ! {\n    loop {}\n}\n"),
+            ("part/src/lib.rs", "#![no_std]\npub fn task(bad: bool) {\n    if bad {\n        lib::stuck()\n    }\n    only_test();\n}\nfn only_test() {}\n"),
+            ("system/src/lib.rs", "#![no_std]\npub fn safe_state() -> ! {\n    lib::stuck()\n}\n"),
+        ];
+        for (f, text) in files {
+            let p = root.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, text).unwrap();
+        }
+        let core = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../profile/core_subset.toml")).unwrap();
+        let opts = Options { app_dirs: vec![root.join("lib"), root.join("part"), root.join("system")], root: Some(root.clone()), core_subset_toml: core, ..Options::default() };
+        let report = run(&opts).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        let found: Vec<(&str, String, usize)> = report.findings.iter().filter(|f| f.rule == "PR-16").map(|f| (f.rule, f.file.replace('\\', "/"), f.line)).collect();
+        assert_eq!(found, [("PR-16", "part/src/lib.rs".to_string(), 4)], "{:#?}", report.findings);
+        assert!(report.findings.iter().any(|f| f.message.contains("`task` names `stuck`")));
+        assert_eq!(report.loops.iter().filter(|l| l.kind == "exempt").count(), 1);
     }
 
     /// The audit of 2026-12-20, H9: a file outside the crate's directory

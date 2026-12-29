@@ -15,6 +15,8 @@ struct FnCtx {
     bounds: Vec<(String, String, bool)>,
     used: Vec<String>,
     is_method: bool,
+    /// The function's return type is `!` (audit of 2026-12-22, H10).
+    diverges: bool,
     /// The names the function binds (parameters, `let`, patterns), and
     /// for each whether every binding of it starts at a value that is
     /// not below zero (`Locals`), with the place of the binding.
@@ -123,6 +125,55 @@ pub struct Linter<'a> {
     /// The types this file defines that hold an interior-mutable type,
     /// directly or through another of them (`interior_types`).
     interior: Vec<String>,
+    /// The functions of the Application that return `!`, by name: those
+    /// the caller gave (the other files of the run) and this file's own
+    /// (`never_fns`). Application and generated code only.
+    never: Vec<String>,
+}
+
+/// Whether a signature's return type is `!`.
+fn returns_never(sig: &syn::Signature) -> bool {
+    matches!(&sig.output, syn::ReturnType::Type(_, t) if matches!(**t, syn::Type::Never(_)))
+}
+
+/// The functions of a file that return `!` (audit of 2026-12-22, H10), by
+/// name: free functions, methods and trait methods outside items the
+/// Flight_Build's cfg excludes, and functions written in a macro's tokens
+/// (`verus!`), found there as `fn NAME .. -> !`.
+pub fn never_fns(file: &syn::File) -> Vec<String> {
+    let mut v = NeverFns::default();
+    for item in &file.items {
+        v.visit_item(item);
+    }
+    v.found.sort();
+    v.found.dedup();
+    v.found
+}
+
+#[derive(Default)]
+struct NeverFns {
+    found: Vec<String>,
+}
+
+impl<'ast> Visit<'ast> for NeverFns {
+    fn visit_item(&mut self, i: &'ast Item) {
+        if !cfg_excludes(item_attrs(i)) {
+            visit::visit_item(self, i);
+        }
+    }
+    fn visit_signature(&mut self, sig: &'ast syn::Signature) {
+        if returns_never(sig) {
+            self.found.push(sig.ident.to_string());
+        }
+    }
+    fn visit_impl_item_fn(&mut self, f: &'ast syn::ImplItemFn) {
+        if !cfg_excludes(&f.attrs) {
+            visit::visit_impl_item_fn(self, f);
+        }
+    }
+    fn visit_macro(&mut self, m: &'ast syn::Macro) {
+        verus::never_fns(&m.tokens, &mut self.found);
+    }
 }
 
 /// The names an interior-mutable type is known by (PR-05).
@@ -645,7 +696,42 @@ impl syn::parse::Parse for Bound {
 
 impl<'a> Linter<'a> {
     pub fn new(file: &str, scope: Scope, items: &'a [CoreItem]) -> Linter<'a> {
-        Linter { file: file.to_string(), scope, items, fns: Vec::new(), findings: Vec::new(), loops: Vec::new(), own_idle: false, interior: Vec::new() }
+        Linter { file: file.to_string(), scope, items, fns: Vec::new(), findings: Vec::new(), loops: Vec::new(), own_idle: false, interior: Vec::new(), never: Vec::new() }
+    }
+
+    /// The functions of the other Application files of the run that return
+    /// `!` (`never_fns`); this file's own are added by `run`.
+    pub fn with_never(mut self, names: &[String]) -> Linter<'a> {
+        self.never = names.to_vec();
+        self
+    }
+
+    /// Application or generated code: where a loop without an end and a
+    /// function that returns `!` are judged by the rule of 2026-12-29.
+    fn app_code(&self) -> bool {
+        matches!(self.scope, Scope::Application | Scope::Generated)
+    }
+
+    /// PR-16 (audit of 2026-12-22, H10): a function of the Application
+    /// that returns `!` is named in a function that is to return. A loop
+    /// without an end is admitted in a `!` function only (`visit_expr_loop`);
+    /// were such a function callable from a Task body, the Job would not
+    /// end all the same. By name, over the files of the run: a call, a use
+    /// as a value, a method call, a mention in a macro's tokens. Not
+    /// reported: inside a function that itself returns `!`, outside any
+    /// function (the declaration names the safe state by its path), and a
+    /// name the function binds itself. Not covered: a `!` function of a
+    /// crate outside the directories linted.
+    fn never_named(&mut self, name: &str, line: usize) {
+        if !self.app_code() || !self.never.iter().any(|n| n == name) {
+            return;
+        }
+        let Some(f) = self.fns.last() else { return };
+        if f.diverges || f.locals.iter().any(|(n, _, _)| n == name) {
+            return;
+        }
+        let function = f.name.clone();
+        self.err("PR-16", line, format!("`{function}` names `{name}`, a function of the Application that returns `!`: a function that is to return calls no function that does not, or its Job would not end (R35.1)"));
     }
 
     pub fn run(&mut self, file: &syn::File) {
@@ -660,6 +746,13 @@ impl<'a> Linter<'a> {
         if matches!(self.scope, Scope::Application) {
             self.kernel_names(file.to_token_stream());
             self.interior_types(file);
+        }
+        if self.app_code() {
+            for n in never_fns(file) {
+                if !self.never.contains(&n) {
+                    self.never.push(n);
+                }
+            }
         }
         for item in &file.items {
             self.visit_item(item);
@@ -753,7 +846,8 @@ impl<'a> Linter<'a> {
         self.fns.last().map(|f| f.name.clone()).unwrap_or_default()
     }
 
-    fn enter_fn(&mut self, name: &str, attrs: &[Attribute], is_method: bool, asyncness: bool, line: usize) {
+    fn enter_fn(&mut self, name: &str, attrs: &[Attribute], is_method: bool, sig: &syn::Signature, line: usize) {
+        let asyncness = sig.asyncness.is_some();
         if asyncness {
             self.err("PR-09", line, format!("`{name}` is an `async` function; a Task body has exactly one Release_Point and no other suspension point (R20)"));
         }
@@ -764,7 +858,7 @@ impl<'a> Linter<'a> {
             }
             bounds.push((label, expr, ok));
         }
-        self.fns.push(FnCtx { name: name.to_string(), bounds, used: Vec::new(), is_method, locals: Vec::new() });
+        self.fns.push(FnCtx { name: name.to_string(), bounds, used: Vec::new(), is_method, diverges: returns_never(sig), locals: Vec::new() });
     }
 
     fn leave_fn(&mut self, line: usize) {
@@ -894,6 +988,22 @@ impl<'a> Linter<'a> {
         for (line, p) in paths {
             self.core_path(line, &p);
         }
+        // Audit of 2026-12-22, H10: a `!` function of the Application
+        // named in a macro's tokens (`never_named`). The tokens' own
+        // functions (`verus!`) are judged each by its return type; tokens
+        // outside them by the function the macro stands in, and a macro
+        // outside any function names what it likes (the declaration).
+        if self.app_code() && !self.never.is_empty() {
+            let outer = self.fns.last().map(|f| (f.name.clone(), f.diverges, f.locals.iter().map(|(n, _, _)| n.clone()).collect::<Vec<_>>()));
+            let mut named = Vec::new();
+            verus::never_named(tokens, &self.never, outer.as_ref().map(|(n, d, _)| (n.as_str(), *d)), &mut named);
+            for (function, name, line) in named {
+                if outer.as_ref().is_some_and(|(n, _, locals)| *n == function && locals.contains(&name)) {
+                    continue;
+                }
+                self.err("PR-16", line, format!("`{function}` names `{name}`, a function of the Application that returns `!`: a function that is to return calls no function that does not, or its Job would not end (R35.1)"));
+            }
+        }
         if !is_verus {
             // PR-16 (audit of 2026-12-03): a loop in another macro's tokens
             // (a `macro_rules!` body, a macro's arguments) reached neither
@@ -909,6 +1019,9 @@ impl<'a> Linter<'a> {
                 let function = l.function.clone();
                 if l.bounded {
                     self.loops.push(LoopRecord { file: self.file.clone(), line: l.line, function, label: l.label, kind: "verus", bound: Some("decreases".into()), proof: None });
+                } else if l.empty && self.app_code() && !l.diverges {
+                    // Audit of 2026-12-22, H10: as `visit_expr_loop`.
+                    self.err("PR-16", l.line, format!("`loop {{}}` in `{function}` inside `verus!` never ends: in Application code a loop without an end is admitted only in a function that returns `!` (the safe state), and `{function}` is to return (R35.1)"));
                 } else if l.empty {
                     self.loops.push(LoopRecord { file: self.file.clone(), line: l.line, function, label: l.label, kind: "exempt", bound: None, proof: None });
                 } else {
@@ -1002,7 +1115,7 @@ impl<'ast, 'a> Visit<'ast> for Linter<'a> {
     }
 
     fn visit_item_fn(&mut self, f: &'ast syn::ItemFn) {
-        self.enter_fn(&f.sig.ident.to_string(), &f.attrs, false, f.sig.asyncness.is_some(), line_of(&f.sig.ident));
+        self.enter_fn(&f.sig.ident.to_string(), &f.attrs, false, &f.sig, line_of(&f.sig.ident));
         let mut locals = Locals::default();
         locals.visit_item_fn(f);
         if let Some(ctx) = self.fns.last_mut() {
@@ -1013,7 +1126,7 @@ impl<'ast, 'a> Visit<'ast> for Linter<'a> {
     }
 
     fn visit_impl_item_fn(&mut self, f: &'ast syn::ImplItemFn) {
-        self.enter_fn(&f.sig.ident.to_string(), &f.attrs, true, f.sig.asyncness.is_some(), line_of(&f.sig.ident));
+        self.enter_fn(&f.sig.ident.to_string(), &f.attrs, true, &f.sig, line_of(&f.sig.ident));
         let mut locals = Locals::default();
         locals.visit_impl_item_fn(f);
         if let Some(ctx) = self.fns.last_mut() {
@@ -1024,7 +1137,7 @@ impl<'ast, 'a> Visit<'ast> for Linter<'a> {
     }
 
     fn visit_trait_item_fn(&mut self, f: &'ast syn::TraitItemFn) {
-        self.enter_fn(&f.sig.ident.to_string(), &f.attrs, true, f.sig.asyncness.is_some(), line_of(&f.sig.ident));
+        self.enter_fn(&f.sig.ident.to_string(), &f.attrs, true, &f.sig, line_of(&f.sig.ident));
         let mut locals = Locals::default();
         locals.visit_trait_item_fn(f);
         if let Some(ctx) = self.fns.last_mut() {
@@ -1073,12 +1186,47 @@ impl<'ast, 'a> Visit<'ast> for Linter<'a> {
         // The exemption by name is not given in a file of Application
         // code that names either function as its own (`kernel_names`;
         // audit of 2026-12-20, M9).
-        let exempt = e.body.stmts.is_empty()
+        let empty = e.body.stmts.is_empty();
+        let endless = empty
             || (!self.own_idle
                 && e.body.stmts.len() == 1
                 && matches!(&e.body.stmts[0], syn::Stmt::Expr(Expr::Call(c), _) if matches!(&*c.func, Expr::Path(p) if p.path.segments.last().is_some_and(|s| s.ident == "wait_for_interrupt" || s.ident == "safe_state_idle"))));
-        self.record_loop("loop", e.label.as_ref(), &e.attrs, None, exempt, line_of(&e.loop_token));
+        // Audit of 2026-12-22, H10: in Application code such a loop is
+        // admitted only in a function that returns `!` (a system crate's
+        // safe state). Until 2026-12-29 it was exempt wherever it stood:
+        // `if stuck { loop {} }` in a Task body had no finding, and nothing
+        // looked for the diverging call the comment above speaks of. In a
+        // function that is to return it is reported, whatever stands
+        // before it; an empty loop also whatever `#[rsk::bounds]` says of
+        // its label, since a loop with nothing in it has no last pass.
+        // Kernel code is judged as before.
+        let line = line_of(&e.loop_token);
+        if self.app_code() && endless && !self.fns.last().is_some_and(|f| f.diverges) {
+            let label = e.label.as_ref().map(|l| l.name.to_string());
+            let annotated = match (&label, self.fns.last_mut()) {
+                (Some(l), Some(f)) if f.bounds.iter().any(|(x, _, _)| x == l) => {
+                    f.used.push(l.clone());
+                    true
+                }
+                _ => false,
+            };
+            if empty || !annotated {
+                let function = self.fn_name();
+                let what = if empty { "`loop {}`" } else { "the idle loop" };
+                self.err("PR-16", line, format!("{what} in `{function}` never ends: in Application code a loop without an end is admitted only in a function that returns `!` (the safe state), and `{function}` is to return (R35.1)"));
+                visit::visit_expr_loop(self, e);
+                return;
+            }
+        }
+        self.record_loop("loop", e.label.as_ref(), &e.attrs, None, endless, line);
         visit::visit_expr_loop(self, e);
+    }
+
+    fn visit_expr_path(&mut self, p: &'ast syn::ExprPath) {
+        if let Some(seg) = p.path.segments.last() {
+            self.never_named(&seg.ident.to_string(), line_of(&seg.ident));
+        }
+        visit::visit_expr_path(self, p);
     }
 
     fn visit_macro(&mut self, m: &'ast syn::Macro) {
@@ -1150,6 +1298,7 @@ impl<'ast, 'a> Visit<'ast> for Linter<'a> {
     }
 
     fn visit_expr_method_call(&mut self, m: &'ast syn::ExprMethodCall) {
+        self.never_named(&m.method.to_string(), line_of(&m.method));
         if let Some(f) = self.fns.last() {
             if f.is_method && m.method == f.name && matches!(&*m.receiver, Expr::Path(p) if p.path.is_ident("self")) {
                 let name = f.name.clone();
