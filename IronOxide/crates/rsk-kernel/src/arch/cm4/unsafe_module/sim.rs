@@ -110,6 +110,24 @@ pub fn seed_timer_inten(v: u32) {
     STORE.timer_inten.set(v);
 }
 
+/// KS-12: sets the fault status as the processor does when it raises a
+/// fault (a harness starts from any status; a write through `write` can
+/// only clear bits of it).
+pub fn seed_cfsr(v: u32) {
+    let a = super::hw::addr::CFSR;
+    match slot(a) {
+        Some(i) => STORE.values[i].set(v),
+        None => {
+            let n = STORE.used.get();
+            if n < SLOTS {
+                STORE.addrs[n].set(a);
+                STORE.values[n].set(v);
+                STORE.used.set(n + 1);
+            }
+        }
+    }
+}
+
 fn slot(a: u32) -> Option<usize> {
     let n = STORE.used.get();
     let mut i = 0;
@@ -230,6 +248,9 @@ pub fn write(a: u32, v: u32) {
     assert!(super::hw::addr::kernel_access_ok(a), "mmio_write of an address outside the Kernel's registers (UJ-002)");
     STORE.writes.set(STORE.writes.get().wrapping_add(1));
     track(a, v);
+    // KS-12: the Configurable Fault Status Register clears the bits written
+    // and keeps the others (write one to clear; Armv7-M B3.2.15).
+    let v = if a == super::hw::addr::CFSR { read(a) & !v } else { v };
     match slot(a) {
         Some(i) => STORE.values[i].set(v),
         None => {

@@ -2235,6 +2235,17 @@ prover = "kani"
 harness = "apply_every_action_is_total"
 
 [[mutation]]
+id = "kani-sim-cfsr-keeps-the-value"
+kills = "stacking_fault_discard_leaves_no_fault_pending (the simulated CFSR clears the bits written, KS-12: on a register that keeps the value written, as the simulator's was until 2026-12-28, the discard leaves the status it read; audit of 2026-12-22, H3 and L18)"
+file = "crates/rsk-kernel/src/arch/cm4/unsafe_module/sim.rs"
+find = "    let v = if a == super::hw::addr::CFSR { read(a) & !v } else { v };"
+replace = "    let v = if a == super::hw::addr::CFSR { v } else { v };"
+expect = ["VERIFICATION:- FAILED"]
+package = "rsk-kernel"
+prover = "kani"
+harness = "stacking_fault_discard_leaves_no_fault_pending"
+
+[[mutation]]
 id = "kani-dma-program-guarded-by-plausible"
 kills = "apply_every_action_is_total (an EasyDMA pointer register is written only inside the peripheral region: guarded by `plausible`, as before 2026-11-06, a word of the PPB is admitted)"
 file = "crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs"
@@ -7166,12 +7177,66 @@ expect = ["Hw/Shcsr.lean"]
 prover = "lean"
 
 [[mutation]]
-id = "lean-stacking-discard-unconditional"
-kills = "stacking_fault_discard_spec (nothing is written when CFSR.MSTKERR is clear)"
+id = "lean-stacking-discard-clears-memmanage-alone"
+kills = "stacking_fault_discard_spec (the three pending bits of SHCSR, 12 to 14, and not bit 13 alone as until 2026-12-28; audit of 2026-12-22, H3). Replaces `lean-stacking-discard-unconditional`, whose statement (nothing written when CFSR.MSTKERR is clear) was the defect"
 file = "proofs/aeneas/lean/Hw/Shcsr.lean"
-find = "(if s.mem 3758157096 &&& 16#u32 != 0#u32\n       then"
-replace = "(if s.mem 3758157096 &&& 16#u32 != 0#u32 || true\n       then"
+find = "    then { s with mem := Function.update s.mem 3758157092 (s.mem 3758157092 &&& ~~~28672#u32) }\n    else s\n  if s.mem 3758157096 != 0#u32"
+replace = "    then { s with mem := Function.update s.mem 3758157092 (s.mem 3758157092 &&& ~~~8192#u32) }\n    else s\n  if s.mem 3758157096 != 0#u32"
 expect = ["Hw/Shcsr.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stacking-discard-asks-the-status"
+kills = "stacking_fault_discard_spec (SHCSR is written whatever CFSR holds: a statement that made the write wait for CFSR.MSTKERR, as the driver did until 2026-12-28, is not the compiled function's)"
+file = "proofs/aeneas/lean/Hw/Shcsr.lean"
+find = "    if s.mem 3758157092 &&& 28672#u32 != 0#u32\n    then { s with mem"
+replace = "    if s.mem 3758157092 &&& 28672#u32 != 0#u32 && s.mem 3758157096 &&& 16#u32 != 0#u32\n    then { s with mem"
+expect = ["Hw/Shcsr.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stacking-discard-clear-claims-the-svcall"
+kills = "stacking_fault_discard_clear (bits 12 to 14 are clear afterwards, and the statement says no more: bit 15, SVCALLPENDED, is `svc_clear_pending`'s and is kept here)"
+file = "proofs/aeneas/lean/Hw/Shcsr.lean"
+find = "    s'.mem 3758157092 &&& 28672#u32 = 0#u32 ∧ s'.mem 3758157096 = 0#u32 := by"
+replace = "    s'.mem 3758157092 &&& 61440#u32 = 0#u32 ∧ s'.mem 3758157096 = 0#u32 := by"
+expect = ["Hw/Shcsr.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-svc-clear-pending-clear-claims-an-enable"
+kills = "svc_clear_pending_clear (bit 15 is clear afterwards and the statement says no more: bit 16, the MemManage enable, is kept as it was)"
+file = "proofs/aeneas/lean/Hw/Shcsr.lean"
+find = "theorem svc_clear_pending_clear {s s' : RegFile} (h : drivers.svc_clear_pending model s = ok s') :\n    s'.mem 3758157092 &&& 32768#u32 = 0#u32 := by"
+replace = "theorem svc_clear_pending_clear {s s' : RegFile} (h : drivers.svc_clear_pending model s = ok s') :\n    s'.mem 3758157092 &&& 98304#u32 = 0#u32 := by"
+expect = ["Hw/Shcsr.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stacking-discard-keeps-svc-claims-the-faults"
+kills = "stacking_fault_discard_keeps_svc (the discard keeps bit 15 and the statement says no more: bits 12 to 14 are the ones it clears)"
+file = "proofs/aeneas/lean/Hw/Shcsr.lean"
+find = "    s'.mem 3758157092 &&& 32768#u32 = s.mem 3758157092 &&& 32768#u32 := by"
+replace = "    s'.mem 3758157092 &&& 61440#u32 = s.mem 3758157092 &&& 61440#u32 := by"
+expect = ["Hw/Shcsr.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-ended-job-no-fault-pending-without-an-ended-job"
+kills = "ended_job_no_fault_pending (the registers are cleared only where the entry left fewer Jobs in progress than before: with as many, svc_of_ended_job_core returns the hardware as it was, and a fault or supervisor call pending there stays)"
+file = "proofs/aeneas/lean/Sched/EndedJobFaults.lean"
+find = "    {k : K} {m m' : MA lv} {d i : Usize} (hd : ki.depth k = ok i) (hlt : i < d)\n    (h : arch.cm4.entry.svc_of_ended_job_core ki (archM li rs lv) k m d = ok m') :"
+replace = "    {k : K} {m m' : MA lv} {d i : Usize} (hd : ki.depth k = ok i) (hlt : i ≤ d)\n    (h : arch.cm4.entry.svc_of_ended_job_core ki (archM li rs lv) k m d = ok m') :"
+expect = ["Sched/EndedJobFaults.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-ended-job-no-fault-pending-claims-the-enables"
+kills = "ended_job_no_fault_pending (bits 12 to 14 of SHCSR are clear afterwards and the statement says no more: bits 16 to 18, the fault enables, stay set)"
+file = "proofs/aeneas/lean/Sched/EndedJobFaults.lean"
+find = "    (h : arch.cm4.entry.svc_of_ended_job_core ki (archM li rs lv) k m d = ok m') :\n    m'.1.reg.mem 3758157092 &&& 28672#u32 = 0#u32 ∧"
+replace = "    (h : arch.cm4.entry.svc_of_ended_job_core ki (archM li rs lv) k m d = ok m') :\n    m'.1.reg.mem 3758157092 &&& 487424#u32 = 0#u32 ∧"
+expect = ["Sched/EndedJobFaults.lean"]
 prover = "lean"
 
 [[mutation]]
@@ -7228,16 +7293,40 @@ replace = "        r.write(addr::SHCSR, v & !(1 << 14));"
 expect = ["drivers.rs", "postcondition not satisfied"]
 
 [[mutation]]
-id = "driver-stacking-discard-cfsr-whole"
-kills = "drivers::stacking_fault_discard (CFSR written with its MemManage byte alone: the bits of that byte cleared and no other)"
+id = "driver-stacking-discard-clears-memmanage-alone"
+kills = "drivers::stacking_fault_discard (SHCSR written without bits 12 to 14: with bit 13 alone cleared, as until 2026-12-28, a pending UsageFault or BusFault of the ended Job is left; audit of 2026-12-22, H3). Replaces `driver-stacking-discard-cfsr-whole`: the driver now writes CFSR whole, on purpose"
 file = "crates/rsk-kernel/src/arch/cm4/drivers.rs"
-find = "        r.write(addr::CFSR, cfsr & 0xFF);"
-replace = "        r.write(addr::CFSR, cfsr);"
+find = "        r.write(addr::SHCSR, v & !FAULTS_PENDED);"
+replace = "        r.write(addr::SHCSR, v & !(1 << 13));"
+expect = ["drivers.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "driver-stacking-discard-asks-the-status"
+kills = "drivers::stacking_fault_discard (the pending faults are cleared whatever CFSR holds: the fault handlers clear CFSR before their core, so a driver that waits for CFSR.MSTKERR, as until 2026-12-28, writes nothing behind them)"
+file = "crates/rsk-kernel/src/arch/cm4/drivers.rs"
+find = "    let v = r.read(addr::SHCSR);\n    if v & FAULTS_PENDED != 0 {"
+replace = "    let v = r.read(addr::SHCSR);\n    let c = r.read(addr::CFSR);\n    if v & FAULTS_PENDED != 0 && c & (1 << 4) != 0 {"
+expect = ["drivers.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "driver-stacking-discard-keeps-the-status"
+kills = "drivers::stacking_fault_discard (no fault status is left: a status kept would be read by the next fault's handler as that fault's)"
+file = "crates/rsk-kernel/src/arch/cm4/drivers.rs"
+find = "    if cfsr != 0 {\n        r.write(addr::CFSR, cfsr);"
+replace = "    if cfsr != 0 {\n        r.write(addr::CFSR, cfsr & 0xFF);"
+expect = ["drivers.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "driver-faults-pended-one-bit"
+kills = "drivers::stacking_fault_discard (its contract names bits 12, 13 and 14 by number: a constant `FAULTS_PENDED` of fewer bits does not meet it)"
+file = "crates/rsk-kernel/src/arch/cm4/drivers.rs"
+find = "pub const FAULTS_PENDED: u32 = 0x7000;"
+replace = "pub const FAULTS_PENDED: u32 = 0x2000;"
 expect = ["drivers.rs", "postcondition not satisfied"]
 
 [[mutation]]
 id = "driver-cfsr-write-keeps-the-value"
-kills = "write_step, drivers::stacking_fault_discard (CFSR clears the bits written: with a register that keeps the value, the discard would leave the MemManage byte alone)"
+kills = "write_step, drivers::stacking_fault_discard (CFSR clears the bits written: with a register that keeps the value, the discard would leave the status as it read it; until 2026-12-28 the text here was of the MemManage byte, the part the driver then wrote)"
 file = "crates/rsk-kernel/src/arch/cm4/drivers.rs"
 find = "        RegState { mem: s.mem.insert(a, s.mem[a] & !v), ..s }"
 replace = "        RegState { mem: s.mem.insert(a, v), ..s }"
@@ -7253,11 +7342,11 @@ expect = ["Hw/Shcsr.lean"]
 prover = "lean"
 
 [[mutation]]
-id = "lean-stacking-discard-keeps-the-byte-alone"
-kills = "stacking_fault_discard_spec (CFSR loses the set bits of its MemManage byte and keeps the BusFault and UsageFault status)"
+id = "lean-stacking-discard-keeps-the-status"
+kills = "stacking_fault_discard_spec (CFSR loses every bit that was set: a statement that kept the status would not be the compiled function's on a register that clears the bits written). Replaces `lean-stacking-discard-keeps-the-byte-alone`, of the driver that wrote the MemManage byte only"
 file = "proofs/aeneas/lean/Hw/Shcsr.lean"
-find = "          3758157096 (s.mem 3758157096 &&& ~~~(s.mem 3758157096 &&& 255#u32))) }"
-replace = "          3758157096 (s.mem 3758157096 &&& 255#u32)) }"
+find = "          (s.mem 3758157096 &&& ~~~(s.mem 3758157096))) }"
+replace = "          (s.mem 3758157096)) }"
 expect = ["Hw/Shcsr.lean"]
 prover = "lean"
 
@@ -7272,10 +7361,10 @@ prover = "lean"
 
 [[mutation]]
 id = "lean-sysok-discard-clears-an-enable"
-kills = "andn13_enables, stacking_fault_discard_sysok (clearing SHCSR bit 13 leaves bits 16 to 18)"
+kills = "andn_faults_enables, stacking_fault_discard_sysok (clearing SHCSR bits 12 to 14 leaves bits 16 to 18; until 2026-12-28 the lemma, `andn13_enables`, was of bit 13 alone and the mutant the same change on it)"
 file = "proofs/aeneas/lean/Hw/SysHandlers.lean"
-find = "theorem andn13_enables (x : U32) : (x &&& ~~~8192#u32) &&& 458752#u32 = x &&& 458752#u32 := by"
-replace = "theorem andn13_enables (x : U32) : (x &&& ~~~65536#u32) &&& 458752#u32 = x &&& 458752#u32 := by"
+find = "theorem andn_faults_enables (x : U32) : (x &&& ~~~28672#u32) &&& 458752#u32 = x &&& 458752#u32 := by"
+replace = "theorem andn_faults_enables (x : U32) : (x &&& ~~~94208#u32) &&& 458752#u32 = x &&& 458752#u32 := by"
 expect = ["Hw/SysHandlers.lean"]
 prover = "lean"
 

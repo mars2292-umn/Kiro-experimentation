@@ -153,7 +153,7 @@ def arch.cm4.drivers.addr.NRF_TIMER0 : Std.U32 := 1073774592#u32
 def arch.cm4.drivers.addr.NVIC_LINES : Std.U32 := 496#u32
 
 /-- Trait declaration: [rsk_kernel::arch::cm4::drivers::Regs]
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 104:0-115:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 135:0-146:1
     Visibility: public -/
 structure arch.cm4.drivers.Regs (Self : Type _) where
   read : Self → Std.U32 → Result (Std.U32 × Self)
@@ -161,13 +161,13 @@ structure arch.cm4.drivers.Regs (Self : Type _) where
   write_u8 : Self → Std.U32 → Std.U8 → Result Self
 
 /-- Trait declaration: [rsk_kernel::arch::cm4::drivers::Extend]
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 126:0-133:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 157:0-164:1
     Visibility: public -/
 structure arch.cm4.drivers.Extend (Self : Type _) where
   extend : Self → Std.U32 → Result (Std.U64 × Self)
 
 /-- [rsk_kernel::arch::cm4::drivers::irq_of]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 219:0-227:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 250:0-258:1
     Visibility: public -/
 def arch.cm4.drivers.irq_of (n : Std.U16) : Result (Option Std.U32) := do
   if n < 16#u16
@@ -183,7 +183,7 @@ def arch.cm4.drivers.irq_of (n : Std.U16) : Result (Option Std.U32) := do
       ok (some i3)
 
 /-- [rsk_kernel::arch::cm4::drivers::nvic_enable]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 247:0-256:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 278:0-287:1
     Visibility: public -/
 def arch.cm4.drivers.nvic_enable
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) (n : Std.U16) :
@@ -201,7 +201,7 @@ def arch.cm4.drivers.nvic_enable
     RegsInst.write r i2 i4
 
 /-- [rsk_kernel::arch::cm4::drivers::nvic_disable]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 260:0-269:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 291:0-300:1
     Visibility: public -/
 def arch.cm4.drivers.nvic_disable
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) (n : Std.U16) :
@@ -219,7 +219,7 @@ def arch.cm4.drivers.nvic_disable
     RegsInst.write r i2 i4
 
 /-- [rsk_kernel::arch::cm4::drivers::nvic_set_pending]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 273:0-282:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 304:0-313:1
     Visibility: public -/
 def arch.cm4.drivers.nvic_set_pending
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) (n : Std.U16) :
@@ -237,7 +237,7 @@ def arch.cm4.drivers.nvic_set_pending
     RegsInst.write r i2 i4
 
 /-- [rsk_kernel::arch::cm4::drivers::nvic_is_pending]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 295:0-302:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 351:0-358:1
     Visibility: public -/
 def arch.cm4.drivers.nvic_is_pending
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) (n : Std.U16) :
@@ -257,7 +257,7 @@ def arch.cm4.drivers.nvic_is_pending
     ok (i6 != 0#u32, r1)
 
 /-- [rsk_kernel::arch::cm4::drivers::nvic_clear_pending]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 306:0-315:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 362:0-371:1
     Visibility: public -/
 def arch.cm4.drivers.nvic_clear_pending
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) (n : Std.U16) :
@@ -275,7 +275,7 @@ def arch.cm4.drivers.nvic_clear_pending
     RegsInst.write r i2 i4
 
 /-- [rsk_kernel::arch::cm4::drivers::nvic_set_priority]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 319:0-328:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 375:0-384:1
     Visibility: public -/
 def arch.cm4.drivers.nvic_set_priority
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) (n : Std.U16)
@@ -290,7 +290,7 @@ def arch.cm4.drivers.nvic_set_priority
     RegsInst.write_u8 r i encoded
 
 /-- [rsk_kernel::arch::cm4::drivers::set_prigroup_all_preempt]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 338:0-344:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 394:0-400:1
     Visibility: public -/
 def arch.cm4.drivers.set_prigroup_all_preempt
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) : Result R := do
@@ -303,7 +303,7 @@ def arch.cm4.drivers.set_prigroup_all_preempt
   RegsInst.write r1 arch.cm4.drivers.addr.AIRCR i4
 
 /-- [rsk_kernel::arch::cm4::drivers::set_nonbasethrdena]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 349:0-355:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 405:0-411:1
     Visibility: public -/
 def arch.cm4.drivers.set_nonbasethrdena
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) (on : Bool) :
@@ -320,7 +320,7 @@ def arch.cm4.drivers.set_nonbasethrdena
     RegsInst.write r1 arch.cm4.drivers.addr.CCR i1
 
 /-- [rsk_kernel::arch::cm4::drivers::set_disdefwbuf]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 359:0-365:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 415:0-421:1
     Visibility: public -/
 def arch.cm4.drivers.set_disdefwbuf
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) (on : Bool) :
@@ -337,7 +337,7 @@ def arch.cm4.drivers.set_disdefwbuf
     RegsInst.write r1 arch.cm4.drivers.addr.ACTLR i1
 
 /-- [rsk_kernel::arch::cm4::drivers::set_kernel_exception_priorities]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 370:0-379:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 426:0-435:1
     Visibility: public -/
 def arch.cm4.drivers.set_kernel_exception_priorities
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) : Result R := do
@@ -354,7 +354,7 @@ def arch.cm4.drivers.set_kernel_exception_priorities
   RegsInst.write r4 arch.cm4.drivers.addr.SHCSR i5
 
 /-- [rsk_kernel::arch::cm4::drivers::svc_clear_pending]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 389:0-400:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 445:0-456:1
     Visibility: public -/
 def arch.cm4.drivers.svc_clear_pending
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) : Result R := do
@@ -368,27 +368,34 @@ def arch.cm4.drivers.svc_clear_pending
     RegsInst.write r1 arch.cm4.drivers.addr.SHCSR i3
   else ok r1
 
+/-- [rsk_kernel::arch::cm4::drivers::FAULTS_PENDED]
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 461:0-461:38
+    Visibility: public -/
+@[global_simps, irreducible]
+def arch.cm4.drivers.FAULTS_PENDED : Std.U32 := 28672#u32
+
 /-- [rsk_kernel::arch::cm4::drivers::stacking_fault_discard]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 409:0-423:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 494:0-516:1
     Visibility: public -/
 def arch.cm4.drivers.stacking_fault_discard
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) : Result R := do
-  let (cfsr, r1) ← RegsInst.read r arch.cm4.drivers.addr.CFSR
-  let i ← 1#u32 <<< 4#i32
-  let i1 ← lift (cfsr &&& i)
-  if i1 != 0#u32
-  then
-    let (v, r2) ← RegsInst.read r1 arch.cm4.drivers.addr.SHCSR
-    let i2 ← 1#u32 <<< 13#i32
-    let i3 ← lift (~~~ i2)
-    let i4 ← lift (v &&& i3)
-    let r3 ← RegsInst.write r2 arch.cm4.drivers.addr.SHCSR i4
-    let i5 ← lift (cfsr &&& 255#u32)
-    RegsInst.write r3 arch.cm4.drivers.addr.CFSR i5
-  else ok r1
+  let (v, r1) ← RegsInst.read r arch.cm4.drivers.addr.SHCSR
+  let i ← lift (v &&& arch.cm4.drivers.FAULTS_PENDED)
+  let r2 ←
+    if i != 0#u32
+    then
+      do
+      let i1 ← lift (~~~ arch.cm4.drivers.FAULTS_PENDED)
+      let i2 ← lift (v &&& i1)
+      RegsInst.write r1 arch.cm4.drivers.addr.SHCSR i2
+    else ok r1
+  let (cfsr, r3) ← RegsInst.read r2 arch.cm4.drivers.addr.CFSR
+  if cfsr != 0#u32
+  then RegsInst.write r3 arch.cm4.drivers.addr.CFSR cfsr
+  else ok r3
 
 /-- [rsk_kernel::arch::cm4::drivers::fpu_configure_eager]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 431:0-442:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 524:0-535:1
     Visibility: public -/
 def arch.cm4.drivers.fpu_configure_eager
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R)
@@ -418,7 +425,7 @@ def arch.cm4.drivers.fpu_configure_eager
     RegsInst.write r4 arch.cm4.drivers.addr.CPACR c
 
 /-- [rsk_kernel::arch::cm4::drivers::mpu_enable_background]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 446:0-450:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 539:0-543:1
     Visibility: public -/
 def arch.cm4.drivers.mpu_enable_background
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) : Result R := do
@@ -427,7 +434,7 @@ def arch.cm4.drivers.mpu_enable_background
   RegsInst.write r arch.cm4.drivers.addr.MPU_CTRL i1
 
 /-- [rsk_kernel::arch::cm4::drivers::dwt_enable]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 454:0-465:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 547:0-558:1
     Visibility: public -/
 def arch.cm4.drivers.dwt_enable
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) : Result R := do
@@ -441,49 +448,49 @@ def arch.cm4.drivers.dwt_enable
   RegsInst.write r4 arch.cm4.drivers.addr.DWT_CTRL i2
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::TASKS_CAPTURE1]
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 479:4-479:42
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 572:4-572:42
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.drivers.timer0.TASKS_CAPTURE1 : Std.U32 := 68#u32
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::EVENTS_COMPARE0]
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 480:4-480:43
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 573:4-573:43
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.drivers.timer0.EVENTS_COMPARE0 : Std.U32 := 320#u32
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::INTENSET]
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 481:4-481:36
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 574:4-574:36
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.drivers.timer0.INTENSET : Std.U32 := 772#u32
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::INTENCLR]
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 482:4-482:36
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 575:4-575:36
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.drivers.timer0.INTENCLR : Std.U32 := 776#u32
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::CC0]
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 483:4-483:31
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 576:4-576:31
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.drivers.timer0.CC0 : Std.U32 := 1344#u32
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::CC1]
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 484:4-484:31
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 577:4-577:31
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.drivers.timer0.CC1 : Std.U32 := 1348#u32
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::TIMER0_VECTOR]
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 486:4-486:42
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 579:4-579:42
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.drivers.timer0.TIMER0_VECTOR : Result Std.U16 := 16#u16 + 8#u16
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::now]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 494:4-504:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 587:4-597:5
     Visibility: public -/
 def arch.cm4.drivers.timer0.now
   {R : Type _} {E : Type _} (RegsInst : arch.cm4.drivers.Regs R) (ExtendInst :
@@ -499,7 +506,7 @@ def arch.cm4.drivers.timer0.now
   ok (i2, r2, e1)
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::arm]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 529:4-548:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 622:4-641:5
     Visibility: public -/
 def arch.cm4.drivers.timer0.arm
   {R : Type _} {E : Type _} (RegsInst : arch.cm4.drivers.Regs R) (ExtendInst :
@@ -522,7 +529,7 @@ def arch.cm4.drivers.timer0.arm
   else ok (post, r3, e1)
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::ack]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 551:4-556:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 644:4-649:5
     Visibility: public -/
 def arch.cm4.drivers.timer0.ack
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) : Result R := do
@@ -531,7 +538,7 @@ def arch.cm4.drivers.timer0.ack
   RegsInst.write r i 0#u32
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::cancel]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 573:4-581:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 666:4-674:5
     Visibility: public -/
 def arch.cm4.drivers.timer0.cancel
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) : Result R := do
@@ -546,7 +553,7 @@ def arch.cm4.drivers.timer0.cancel
   arch.cm4.drivers.nvic_clear_pending RegsInst r3 i3
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::rearm]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 605:4-626:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 698:4-719:5
     Visibility: public -/
 def arch.cm4.drivers.timer0.rearm
   {R : Type _} {E : Type _} (RegsInst : arch.cm4.drivers.Regs R) (ExtendInst :

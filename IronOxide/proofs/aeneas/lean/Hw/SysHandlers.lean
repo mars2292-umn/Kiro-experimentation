@@ -20,7 +20,7 @@ handlers' enables (the supervisor call has none). On the register model:
   `prigroup_sysok`, `nonbasethrdena_sysok`, `disdefwbuf_sysok`,
   `fpu_eager_sysok`, `mpu_background_sysok`, `dwt_sysok`, and the two
   drivers that write SHCSR itself, `svc_clear_pending_sysok` (clears bit
-  15) and `stacking_fault_discard_sysok` (clears bit 13 and writes CFSR).
+  15) and `stacking_fault_discard_sysok` (clears bits 12 to 14 and writes CFSR).
 
 Not here: the drivers of TIMER0 (the Kernel reaches the time base through
 a board's leaves, not through these), and anything that is not a register
@@ -66,10 +66,14 @@ theorem andn15_enables (x : U32) : (x &&& ~~~32768#u32) &&& 458752#u32 = x &&& 4
   have hi' : i < 32 := hi
   interval_cases i <;> simp
 
-theorem andn13_enables (x : U32) : (x &&& ~~~8192#u32) &&& 458752#u32 = x &&& 458752#u32 := by
+/-- Clearing the three pending bits of the configurable faults (bits 12 to
+14: 28672) leaves the three enable bits (16 to 18). Until 2026-12-28 the
+lemma was of bit 13 alone (`andn13_enables`), the one bit the discard
+cleared. -/
+theorem andn_faults_enables (x : U32) : (x &&& ~~~28672#u32) &&& 458752#u32 = x &&& 458752#u32 := by
   rw [U32.eq_equiv_bv_eq]
   simp only [UScalar.bv_and, UScalar.bv_not]
-  rw [c458752, show (8192#u32).bv = 8192#32 from rfl]
+  rw [c458752, show (28672#u32).bv = 28672#32 from rfl]
   generalize x.bv = y
   ext i hi
   have hi' : i < 32 := hi
@@ -181,20 +185,32 @@ theorem svc_clear_pending_sysok {s s' : RegFile}
     exact h4
   · exact hs
 
-/-- **The discard of a stacking fault keeps them too.** -/
+/-- **The discard of the pending faults keeps them too**: bits 12 to 14 of
+SHCSR go, the enable bits and the priorities stay. -/
 theorem stacking_fault_discard_sysok {s s' : RegFile}
     (h : drivers.stacking_fault_discard model s = ok s') (hs : SysOk s) : SysOk s' := by
   rw [stacking_fault_discard_spec] at h
   have e := ok_inj h
   subst e
-  split
-  · obtain ⟨h1, h2, h3, h4⟩ := hs
-    refine ⟨by simpa [Function.update_apply] using h1, by simpa [Function.update_apply] using h2,
+  obtain ⟨h1, h2, h3, h4⟩ := hs
+  unfold discarded
+  dsimp only
+  split <;> split
+  · refine ⟨by simpa [Function.update_apply] using h1, by simpa [Function.update_apply] using h2,
       by simpa [Function.update_apply] using h3, ?_⟩
     simp only [Function.update_apply, show (3758157092 : Nat) ≠ 3758157096 by decide, ite_false,
       ite_true]
-    rw [andn13_enables]
+    rw [andn_faults_enables]
     exact h4
-  · exact hs
+  · refine ⟨by simpa [Function.update_apply] using h1, by simpa [Function.update_apply] using h2,
+      by simpa [Function.update_apply] using h3, ?_⟩
+    simp only [Function.update_apply, show (3758157092 : Nat) ≠ 3758157096 by decide, ite_false]
+    exact h4
+  · refine ⟨by simpa [Function.update_apply] using h1, by simpa [Function.update_apply] using h2,
+      by simpa [Function.update_apply] using h3, ?_⟩
+    simp only [Function.update_self]
+    rw [andn_faults_enables]
+    exact h4
+  · exact ⟨h1, h2, h3, h4⟩
 
 end Hw

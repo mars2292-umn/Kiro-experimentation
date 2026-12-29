@@ -699,14 +699,17 @@ pub fn svc_clear_pending() {
     drivers::svc_clear_pending(&mut Mmio::new());
 }
 
-/// Discards the stacking fault of an exception entry that the entered
-/// handler has already answered as a stack violation (the audit's finding
-/// 9, 2026-11-13): when the entry of an SVC could not stack its frame
-/// (CFSR.MSTKERR, bit 4), MemManage is pending behind the SVC handler, both
-/// being at the Kernel level. The handler's stack check has reported the
-/// violation and ended the Job, so the pending MemManage (SHCSR bit 13) and
-/// its status are cleared; left pending it would be taken on the context
-/// the response resumed and attributed a second time, to the wrong Job.
+/// Discards the faults pending behind a Kernel entry that has ended the
+/// Job that raised them (the audit's finding 9, 2026-11-13; the audit of
+/// 2026-12-22, H3). When an exception entry cannot stack its frame on the
+/// Job's stack, the processor enters one handler and leaves a fault
+/// pending, both being at the Kernel level: MemManage behind the SVC's, an
+/// interrupt's or a fault's handler, or the Job's own UsageFault or
+/// BusFault behind MemManage's. The handler entered has answered for the
+/// Job and ended it, so a pending UsageFault, MemManage and BusFault (SHCSR
+/// bits 12 to 14) and the fault status (CFSR) are cleared; left pending,
+/// the fault would be taken on the context the response resumed and
+/// attributed a second time, to the wrong Job or to the Kernel.
 ///
 /// The accesses are `drivers::stacking_fault_discard` on the memory-mapped
 /// registers since 2026-12-02.

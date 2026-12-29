@@ -595,7 +595,8 @@ fn hil_command(args: &[String]) -> ExitCode {
             "--fpu" => fpu = true,
             "--kernel" => kernel = true,
             // Audit of 2026-12-03: the stacking-fault probe over the response
-            // configuration (`--response --stack-probe intake|spin`).
+            // configuration (`--response --stack-probe intake|spin`); audit of
+            // 2026-12-22, H3: the second-fault probes (`usage|bus`).
             "--stack-probe" => stack_probe = args.next().cloned(),
             "--defer-probe" => defer_probe = true,
             "--defer-nofix" => {
@@ -1355,18 +1356,27 @@ fn analyzer_wcrt(ws: &xtask::workspace::Workspace, model: &std::path::Path, bina
     Some((rep.tasks.iter().enumerate().filter(|(_, t)| t.level == top).map(|(i, t)| (i as u8, t.id.clone(), t.r_cycles)).collect(), timing_used))
 }
 
-/// `cargo xtask hil --response --stack-probe intake|spin` (audit of
-/// 2026-12-03): the response configuration with `log`'s fourth Job moving
+/// `cargo xtask hil --response --stack-probe intake|spin|usage|bus` (audit
+/// of 2026-12-03): the response configuration with `log`'s fourth Job moving
 /// its stack pointer to where no exception frame fits and letting an
-/// interrupt arrive. A witness build: nothing is judged and no record is
-/// written; the events and the trace go under
-/// target/xtask-hil/response-stack-probe-<kind>/run for reading.
+/// interrupt arrive (`intake`, `spin`), or faulting there itself (audit of
+/// 2026-12-22, H3: `usage`, an undefined instruction, and `bus`, an
+/// unprivileged write to the Private Peripheral Bus; the Job then raises
+/// two faults, and the trace shows which handler the processor enters
+/// first and whether the other fault is taken afterwards). A witness
+/// build: nothing is judged and no record is written; the events and the
+/// trace go under target/xtask-hil/response-stack-probe-<kind>/run for
+/// reading.
 fn stack_probe_command(ws: &xtask::workspace::Workspace, rig: &rsk_hil::config::Rig, bin: &str, stimulus_bin: &str, kind: &str, target_dir: &std::path::Path, mut report: Report) -> ExitCode {
-    if kind != "intake" && kind != "spin" {
-        report.error(xtask::diag::Rule::Step, None, "--stack-probe takes `intake` or `spin`".to_string());
-        return print_report(&report, "hil");
-    }
-    let features = format!("{},response,p1-demo-part1/fi-stack-{kind}", xtask::hil::FEATURES);
+    let feature = match kind {
+        "intake" | "spin" => format!("fi-stack-{kind}"),
+        "usage" | "bus" => format!("fi-fault-stack-{kind}"),
+        _ => {
+            report.error(xtask::diag::Rule::Step, None, "--stack-probe takes `intake`, `spin`, `usage` or `bus`".to_string());
+            return print_report(&report, "hil");
+        }
+    };
+    let features = format!("{},response,p1-demo-part1/{feature}", xtask::hil::FEATURES);
     let dir = target_dir.join(format!("response-stack-probe-{kind}"));
     let Some(target) = xtask::hil::build_witness(ws, bin, &features, &dir, &mut report) else {
         return print_report(&report, "hil");

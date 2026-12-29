@@ -12,7 +12,8 @@
 //! so it is run here on the host and not on a board.
 #![forbid(unsafe_code)]
 
-use super::entry::{hold_core, irq_entry_core, start_core, timer_core, Action, DispatchPlan, KernelArch, PendRead};
+use super::drivers::{self, addr, Regs};
+use super::entry::{fault_core, hold_core, irq_entry_core, start_core, timer_core, Action, DispatchPlan, KernelArch, PendRead};
 use super::plan::{ArchState, BootExpect};
 use crate::arch::{BudgetNext, KernelOps};
 use crate::logic::mpu::Interval;
@@ -182,9 +183,9 @@ const PULSE: u8 = 4;
 const FILTER: u8 = 5;
 
 /// The Kernel after `log` (part1, Priority 2) was dispatched from the idle
-/// activity and was preempted by `filter` (part2, Priority 3) with its
-/// stack pointer at `log_psp`; and `filter`'s plan.
-fn preempted_once(log_psp: u32) -> (SeqKernel, SeqHw, ArchState, DispatchPlan) {
+/// activity; and `log`'s plan. (The first half of `preempted_once`, its own
+/// function since 2026-12-28.)
+fn log_dispatched() -> (SeqKernel, SeqHw, ArchState, DispatchPlan) {
     let mut cfg = config();
     cfg.tasks[0].offset = 200_000;
     cfg.tasks[2].offset = 400_000;
@@ -225,6 +226,13 @@ fn preempted_once(log_psp: u32) -> (SeqKernel, SeqHw, ArchState, DispatchPlan) {
     assert!(hop == 0 && !safe);
     let (plan_l, safe) = irq_entry_core(&mut k, &mut hw, &SeqTables, &mut state, 36 + LOG as u32, 0, 0, 0xFFFF_FFF9);
     assert!(!safe && plan_l.psp != 0 && k.top() == Some(LOG));
+    (k, hw, state, plan_l)
+}
+
+/// The same, and then `log` was preempted by `filter` (part2, Priority 3)
+/// with its stack pointer at `log_psp`; and `filter`'s plan.
+fn preempted_once(log_psp: u32) -> (SeqKernel, SeqHw, ArchState, DispatchPlan) {
+    let (mut k, mut hw, mut state, _) = log_dispatched();
     // The time base at 10,000 releases `filter`, which preempts `log` at `log_psp`.
     hw.now = 10_000;
     hw.cycles = 10_000;
@@ -471,4 +479,243 @@ fn an_intake_after_the_operating_duration_leaves_its_source_masked() {
         let (_, safe) = timer_core(&mut k, &mut hw, &SeqTables, &mut state);
         assert!(safe, "the end of the Operating_Duration at {at}");
     }
+}
+
+// ------------------------------------------------ two faults of one Job
+//
+// The audit of 2026-12-22 (H3). A Job that faults where its exception
+// frame does not fit raises two faults at once: its own, and the MemManage
+// fault of the entry that cannot stack. The processor enters one handler
+// and leaves the other fault pending in SHCSR (which of the two is the
+// hardware's: QEMU 9.2 enters MemManage first; for an interrupt's entry
+// the nRF52840 was measured to enter the interrupt's handler first,
+// 2026-12-03). The handler entered ends the Job; the fault left pending is
+// that Job's and must go with it. Until 2026-12-28 it stayed pending and
+// was taken on whatever ran next.
+//
+// The tests below run the real fault core and the real register drivers
+// (`drivers::svc_clear_pending`, `drivers::stacking_fault_discard`) over a
+// register file that keeps SHCSR and CFSR as the processor does, and then
+// let the processor take what is still pending.
+
+const USGFAULTPENDED: u32 = 1 << 12;
+const MEMFAULTPENDED: u32 = 1 << 13;
+const BUSFAULTPENDED: u32 = 1 << 14;
+const SVCALLPENDED: u32 = 1 << 15;
+/// The three fault enables the boot sets (bits 16 to 18).
+const ENABLES: u32 = 7 << 16;
+/// CFSR: MSTKERR (bit 4), PRECISERR with BFARVALID (bits 9 and 15),
+/// UNDEFINSTR (bit 16).
+const MSTKERR: u32 = 1 << 4;
+const PRECISERR: u32 = (1 << 9) | (1 << 15);
+const UNDEFINSTR: u32 = 1 << 16;
+
+/// SHCSR and CFSR as the processor keeps them: SHCSR a plain word, CFSR
+/// cleared by the bits written (Armv7-M B3.2.13, B3.2.15).
+struct FaultRegs {
+    shcsr: u32,
+    cfsr: u32,
+    writes: u32,
+}
+
+impl Regs for FaultRegs {
+    fn read(&mut self, a: u32) -> u32 {
+        if a == addr::SHCSR {
+            self.shcsr
+        } else if a == addr::CFSR {
+            self.cfsr
+        } else {
+            panic!("a read of {a:#x}")
+        }
+    }
+    fn write(&mut self, a: u32, v: u32) {
+        self.writes += 1;
+        if a == addr::SHCSR {
+            self.shcsr = v;
+        } else if a == addr::CFSR {
+            self.cfsr &= !v;
+        } else {
+            panic!("a write of {a:#x}")
+        }
+    }
+    fn write_u8(&mut self, a: u32, _v: u8) {
+        panic!("a byte write of {a:#x}")
+    }
+}
+
+/// The hardware of the entry cores with those two registers behind the
+/// calls that reach them on the Target (`Cm4Hw`: the fault status clear of
+/// `apply`, and the two drivers).
+struct FaultHw {
+    base: SeqHw,
+    regs: FaultRegs,
+}
+
+impl KernelArch for FaultHw {
+    fn apply(&mut self, a: Action) {
+        if let Action::ClearFaultStatus = a {
+            // `hw::clear_fault_status`.
+            let v = self.regs.read(addr::CFSR);
+            self.regs.write(addr::CFSR, v);
+        }
+    }
+    fn svc_clear_pending(&mut self) {
+        drivers::svc_clear_pending(&mut self.regs);
+    }
+    fn stacking_fault_discard(&mut self) {
+        drivers::stacking_fault_discard(&mut self.regs);
+    }
+    fn copy_in(&mut self, _dst: u32, _src: u32, _len: u32) -> u32 {
+        0
+    }
+    fn copy_out(&mut self, _dst: u32, _src: u32, _len: u32) -> u32 {
+        0
+    }
+    fn now(&self) -> u64 {
+        self.base.now
+    }
+    fn cycles(&self) -> u32 {
+        self.base.cycles
+    }
+    fn boot_checks(&self, _expect: &BootExpect) -> u32 {
+        0
+    }
+    fn boot_info(&self) -> u32 {
+        0
+    }
+}
+
+/// A fault handler of `arch::cm4` (`mem_manage`, `bus_fault`,
+/// `usage_fault`) for a fault taken from a Job: the status is cleared, then
+/// the core runs. Returns whether the core asks for the safe state.
+fn fault_handler(k: &mut SeqKernel, hw: &mut FaultHw, state: &mut ArchState, kind: u8) -> bool {
+    hw.apply(Action::ClearFaultStatus);
+    let (_, safe) = fault_core(k, hw, &SeqTables, state, kind, false);
+    safe
+}
+
+/// What the processor does when the handler returns: it takes each fault
+/// still pending, lowest exception number first (HW-05), on the context
+/// the Kernel resumed. Returns how many it took and whether one of them
+/// ended in the safe state.
+fn take_what_is_pending(k: &mut SeqKernel, hw: &mut FaultHw, state: &mut ArchState) -> (u32, bool) {
+    use crate::logic::log::{EV_BUSFAULT, EV_MEMMANAGE, EV_USAGEFAULT};
+    let mut taken = 0;
+    for (bit, kind) in [(MEMFAULTPENDED, EV_MEMMANAGE), (BUSFAULTPENDED, EV_BUSFAULT), (USGFAULTPENDED, EV_USAGEFAULT)] {
+        if hw.regs.shcsr & bit != 0 {
+            hw.regs.shcsr &= !bit;
+            taken += 1;
+            if fault_handler(k, hw, state, kind) {
+                return (taken, true);
+            }
+        }
+    }
+    (taken, false)
+}
+
+/// The pairs: the handler entered (its event kind), the fault left pending
+/// behind it, and the status the two faults set.
+fn pairs() -> [(u8, u32, u32); 4] {
+    use crate::logic::log::{EV_BUSFAULT, EV_MEMMANAGE, EV_USAGEFAULT};
+    [
+        // An undefined instruction, MemManage entered first (QEMU) or the UsageFault.
+        (EV_MEMMANAGE, USGFAULTPENDED, MSTKERR | UNDEFINSTR),
+        (EV_USAGEFAULT, MEMFAULTPENDED, MSTKERR | UNDEFINSTR),
+        // A bus error, in both orders.
+        (EV_MEMMANAGE, BUSFAULTPENDED, MSTKERR | PRECISERR),
+        (EV_BUSFAULT, MEMFAULTPENDED, MSTKERR | PRECISERR),
+    ]
+}
+
+/// `log` of part1 executes alone and faults with no room for the frame.
+/// The handler entered stops part1 (its fault response); nothing is left
+/// pending, so nothing is taken on the idle activity, and the Kernel does
+/// not enter the safe state. Until 2026-12-28 the second fault was taken
+/// with no Job executing: the Kernel's fault, and the safe state.
+#[test]
+fn a_second_fault_of_an_ended_job_is_discarded_with_no_job_below() {
+    for (entered, pending, status) in pairs() {
+        let (mut k, base, mut state, _) = log_dispatched();
+        let mut hw = FaultHw { base, regs: FaultRegs { shcsr: ENABLES | pending, cfsr: status, writes: 0 } };
+        let before = k.log_len();
+        assert!(!fault_handler(&mut k, &mut hw, &mut state, entered), "the first fault is part1's (handler {entered})");
+        assert!(k.partition_stopped(1) && k.depth() == 0);
+        assert_eq!(hw.regs.shcsr, ENABLES, "no fault is pending and the enables are kept (handler {entered})");
+        assert_eq!(hw.regs.cfsr, 0, "no status is left (handler {entered})");
+        let (taken, safe) = take_what_is_pending(&mut k, &mut hw, &mut state);
+        assert_eq!(taken, 0);
+        assert!(!safe && !k.safe_state(), "not the safe state (handler {entered})");
+        // One fault record, of `log` in part1; none of the Kernel's.
+        let mut faults = 0;
+        let mut i = before;
+        while i < k.log_len() {
+            let kind = k.log_kind(i);
+            if kind >= crate::logic::log::EV_MEMMANAGE && kind <= crate::logic::log::EV_HARDFAULT {
+                faults += 1;
+                assert!(kind == entered && k.log_task(i) == LOG && k.log_partition(i) == 1);
+            }
+            assert!(kind != crate::logic::log::EV_SAFE_STATE);
+            i += 1;
+        }
+        assert_eq!(faults, 1);
+    }
+}
+
+/// `filter` of part2 executes above `log` of part1 and faults with no room
+/// for the frame. The handler entered restarts part2; `log` is resumed and
+/// is charged nothing. Until 2026-12-28 the second fault was taken on
+/// `log`'s context and answered with part1's fault response.
+#[test]
+fn a_second_fault_of_an_ended_job_is_not_charged_to_the_job_below() {
+    for (entered, pending, status) in pairs() {
+        let (mut k, base, mut state, _) = preempted_once(SEQ_RAM[1] + 2048);
+        let mut hw = FaultHw { base, regs: FaultRegs { shcsr: ENABLES | pending, cfsr: status, writes: 0 } };
+        assert!(!fault_handler(&mut k, &mut hw, &mut state, entered));
+        assert_eq!(k.top(), Some(LOG), "`log` is resumed (handler {entered})");
+        assert_eq!((hw.regs.shcsr, hw.regs.cfsr), (ENABLES, 0));
+        let (taken, safe) = take_what_is_pending(&mut k, &mut hw, &mut state);
+        assert_eq!(taken, 0);
+        assert!(!safe && !k.safe_state());
+        assert!(!k.partition_stopped(1), "part1 is not stopped (handler {entered})");
+        assert_eq!(k.top(), Some(LOG));
+    }
+}
+
+/// A fault of a Job whose frame was stacked leaves nothing pending and one
+/// status to clear, which the handler has cleared: the two drivers write
+/// nothing. And a pending SVCall of the ended Job is dropped with the
+/// faults (audit finding 4, 2026-11-13), the enables kept.
+#[test]
+fn a_single_fault_writes_nothing_more_and_a_pending_svcall_goes_too() {
+    let (mut k, base, mut state, _) = log_dispatched();
+    let mut hw = FaultHw { base, regs: FaultRegs { shcsr: ENABLES, cfsr: UNDEFINSTR, writes: 0 } };
+    assert!(!fault_handler(&mut k, &mut hw, &mut state, crate::logic::log::EV_USAGEFAULT));
+    assert_eq!((hw.regs.shcsr, hw.regs.cfsr), (ENABLES, 0));
+    assert_eq!(hw.regs.writes, 1, "the handler's clear of the status and no other write");
+
+    let (mut k, base, mut state, _) = log_dispatched();
+    let mut hw = FaultHw { base, regs: FaultRegs { shcsr: ENABLES | SVCALLPENDED | USGFAULTPENDED, cfsr: MSTKERR | UNDEFINSTR, writes: 0 } };
+    assert!(!fault_handler(&mut k, &mut hw, &mut state, crate::logic::log::EV_MEMMANAGE));
+    assert_eq!((hw.regs.shcsr, hw.regs.cfsr), (ENABLES, 0));
+}
+
+/// The case of 2026-12-03 (K-27), which the change of 2026-12-28 must keep:
+/// an interrupt arrives where `log`'s stack has no room for the frame, the
+/// interrupt's handler is entered first and MemManage is pending behind it
+/// with its status not yet cleared by any handler. The intake reports
+/// part1's stack violation and ends the Job; the pending fault and its
+/// status are discarded.
+#[test]
+fn a_stacking_fault_behind_an_interrupts_entry_is_discarded_with_its_status() {
+    let (mut k, base, mut state, _) = log_dispatched();
+    let mut hw = FaultHw { base, regs: FaultRegs { shcsr: ENABLES | MEMFAULTPENDED, cfsr: MSTKERR, writes: 0 } };
+    hw.base.now = 100;
+    hw.base.cycles = 100;
+    // `pulse`'s source (vector 26), taken with `log`'s stack pointer below its stack region.
+    let (plan, safe) = irq_entry_core(&mut k, &mut hw, &SeqTables, &mut state, 26, SEQ_RAM[1] - 16, 1, 0xFFFF_FFFD);
+    assert!(!safe && plan.psp == 0);
+    assert!(k.partition_stopped(1) && k.depth() == 0);
+    assert_eq!((hw.regs.shcsr, hw.regs.cfsr), (ENABLES, 0));
+    let (taken, safe) = take_what_is_pending(&mut k, &mut hw, &mut state);
+    assert!(taken == 0 && !safe && !k.safe_state());
 }

@@ -2572,6 +2572,15 @@ pub mod hw_dt {
     pub fn store_with_sp(sp: u32, addr: u32, value: u32) {
         dt::store_with_sp(sp, addr, value)
     }
+
+    /// The second-fault probe (audit of 2026-12-22, H3): moves the stack
+    /// pointer to `sp` and executes an undefined instruction. The Job does
+    /// not continue.
+    #[inline(always)]
+    #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+    pub fn udf_with_sp(sp: u32) {
+        dt::udf_with_sp(sp)
+    }
 }
 
 /// The access matrix of the HIL isolation suite (task 7.4, R16.8;

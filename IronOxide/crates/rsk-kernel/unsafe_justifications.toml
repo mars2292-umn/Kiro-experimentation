@@ -510,3 +510,11 @@ kind = "review"
 why_no_machine_check = "Three volatile word reads at offsets 20, 24 and 28 of a frame for which the caller has checked `entry::fault_frame_readable` (CFSR.MSTKERR clear, and on the process stack the frame inside the stack region of the executing Job's Partition), the conditions under which frame_pc (UJ-061) reads word 6 of the same frame. Until 2026-12-05 the diagnostic read these words through mmio_read with no check (the audit's low finding 30). Never in a Flight_Build."
 reviewed_by = "rsk kernel review (the audit's low finding 30)"
 reviewed_on = "2026-12-05"
+
+[[justification]]
+id = "UJ-071"
+summary = "dt::udf_with_sp: moves the Job's stack pointer to a given address and executes an undefined instruction (the second-fault probe)"
+kind = "review"
+why_no_machine_check = "Unprivileged test code that invalidates its own stack pointer and then faults; what it can reach is bounded by the Partition's MPU view. The behaviour it provokes (two faults of one Job, of which the processor enters one handler and leaves the other pending) is what the conformance cases and the rig probe exist to observe. Test builds only (hw-dt)."
+reviewed_by = "audit of 2026-12-22 (H3)"
+reviewed_on = "2026-12-28"

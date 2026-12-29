@@ -211,6 +211,26 @@ pub fn log(mut cx: rsk_ctx::Log) {
     if cx.count.get() == 3 {
         rsk::hw_dt::store_with_sp(rsk_target::layout::RAM[rsk_target::layout::SELF].0 + 16, 0x5000_0300 + 0x50C, 0);
     }
+    // The second-fault cases (audit of 2026-12-22, H3; conformance cases
+    // fi-R16-4-usagefault-stack-bottom and fi-R16-4-busfault-stack-bottom):
+    // a fault of this Job with less than a frame's room on its stack. The
+    // fault's exception entry cannot stack, so two faults are raised and the
+    // processor enters one handler with the other fault pending. The Kernel
+    // must answer once, with this Partition's fault response, and the
+    // pending fault must not be taken on the context that runs next.
+    // On QEMU the first Job faults; on the rig the fourth (`--stack-probe
+    // usage|bus`), as the probes above, so that the run before it is the
+    // response configuration's own.
+    #[cfg(feature = "fi-fault-stack-usage")]
+    if cx.count.get() == if cfg!(feature = "nrf52840") { 3 } else { 0 } {
+        rsk::hw_dt::udf_with_sp(rsk_target::layout::RAM[rsk_target::layout::SELF].0 + 16);
+    }
+    #[cfg(feature = "fi-fault-stack-bus")]
+    if cx.count.get() == if cfg!(feature = "nrf52840") { 3 } else { 0 } {
+        // NVIC_ISPR0: an unprivileged access to the Private Peripheral Bus
+        // is a BusFault (HW-08, HW-11).
+        rsk::hw_dt::store_with_sp(rsk_target::layout::RAM[rsk_target::layout::SELF].0 + 16, 0xE000_E200, 0);
+    }
     if cx.count.get() == 0 {
         pulse_source::start();
         // The measurement configurations (task 19.2): the EasyDMA traffic

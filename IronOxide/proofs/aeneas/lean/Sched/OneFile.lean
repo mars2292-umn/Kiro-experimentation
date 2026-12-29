@@ -171,7 +171,7 @@ theorem k_cfsr (m : MFile) (v : U32) : mfile.write m addr.CFSR v =
 macro "ck" : tactic => `(tactic| simp only [mread, sread, swrite, bind_ok, lift, k_aircr, k_ccr,
   k_actlr, k_shpr1, k_shpr2, k_shpr3, k_shcsr, k_fpccr, k_fpdscr, k_cpacr, k_mpu_ctrl, k_demcr,
   k_cyccnt, k_dwt_ctrl, k_cfsr, shl_1_16, shl_1_17, shl_1_18, shl_1_2, shl_1_24, shl_1_30,
-  shl_1_31, shl_15_20, shl_1530_16, shl_4_8, shl_1_15, shl_1_13, shl_1_4,
+  shl_1_31, shl_15_20, shl_1530_16, shl_4_8, shl_1_15,
   Aeneas.Std.uncurry, Bool.false_eq_true, ite_false, ite_true])
 
 theorem prigroup_kept (m : MFile) : set_prigroup_all_preempt mfile m =
@@ -202,7 +202,7 @@ theorem svcclr_kept (m : MFile) : svc_clear_pending mfile m =
 theorem discard_kept (m : MFile) : stacking_fault_discard mfile m =
     (do let r ← stacking_fault_discard model m.rf; ok ⟨r, m.bank⟩) := by
   unfold stacking_fault_discard; ck
-  split <;> ck
+  split <;> ck <;> split <;> ck
 
 /-! ## The time base's drivers -/
 
@@ -819,7 +819,9 @@ theorem discard1_mok {m : MO E lv} {u : Unit} {o' : One E L}
      have h3 := ok_inj h3
      dsimp only
      rw [← h3]
-     split <;> simp [Hw.T_CC0])
+     unfold Hw.discarded
+     dsimp only
+     split <;> split <;> simp [Hw.T_CC0])
 
 theorem copy1_mok {f : L → U32 → U32 → U32 → Result (U32 × L)}
     (hf : ∀ {l a b c x l'}, f l a b c = ok (x, l') → lv l' = lv l) {m : MO E lv} {a b c x : U32}

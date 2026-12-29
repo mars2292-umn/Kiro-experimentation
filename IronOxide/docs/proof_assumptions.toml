@@ -1557,6 +1557,13 @@ item = "store_with_sp"
 why = "App_Prover (Creusot): the stacking-fault probe of the HIL builds; its body is inline assembly that invalidates the stack pointer and never returns, which Creusot does not model. It has no contract."
 evidence = "Test builds only (`hw-dt`); crates/rsk-kernel/unsafe_justifications.toml UJ-064."
 
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "udf_with_sp"
+why = "App_Prover (Creusot): the second-fault probe of the test builds (audit of 2026-12-22, H3); its body is inline assembly that invalidates the stack pointer, executes an undefined instruction and never returns, which Creusot does not model. It has no contract."
+evidence = "Test builds only (`hw-dt`); crates/rsk-kernel/unsafe_justifications.toml UJ-071."
+
 # Audit of 2026-12-03, items 5 and 6 (R17.5): the EasyDMA disarm call and
 # the handles of a Task's EasyDMA buffers.
 

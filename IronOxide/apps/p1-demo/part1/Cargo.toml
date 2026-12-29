@@ -33,6 +33,9 @@ fi-stack-bottom = ["rsk/hw-dt"]
 # Audit of 2026-12-03 (the stacking-fault probe, rig only): `log`'s fourth Job moves its stack pointer 16 bytes above its stack's bottom and then lets its own Partition's GPIOTE interrupt arrive (`intake`), or spins until the time base's next interrupt (`spin`).
 fi-stack-intake = ["rsk/hw-dt"]
 fi-stack-spin = ["rsk/hw-dt"]
+# Audit of 2026-12-22, H3 (R16.4, R14.3): a Job of `log` faults with its stack pointer 16 bytes above its stack's bottom, so that the fault's exception entry cannot stack its frame and the Job raises two faults at once: an undefined instruction (`usage`) or an unprivileged write to the Private Peripheral Bus (`bus`), each with the MemManage fault of the entry (conformance cases fi-R16-4-*-stack-bottom on QEMU; on the rig `--stack-probe usage|bus`, where it is the fourth Job).
+fi-fault-stack-usage = ["rsk/hw-dt"]
+fi-fault-stack-bus = ["rsk/hw-dt"]
 # Task 21.6 (R41.3): the gated Endpoints `relay` and `report` of the QEMU and plain measurement configurations (`log` plays `relay`'s ctl after its `pingpong` receive).
 gating = ["telemetry"]
 

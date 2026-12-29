@@ -50,7 +50,7 @@ Tasks inject each fault of R14.5 at a fixed instant: Budget overruns under each 
 
 Result (2026-11-29): **pass**, 45 events in the expected order. `part0`, the untouched Partition, ran control 190 Jobs (189 or 190 expected), echo 63, sensor 90 by the safe state at 1.9 s.
 
-Two witness builds exist for one audit finding (`--response --stack-probe intake|spin`): a stacking fault left pending behind an entry that ended a Job. The defect was reproduced on the rig with them (the Kernel entered the safe state 0.86 ms after an intake's stack violation) and then fixed; they are not part of the suite.
+Two witness builds exist for one audit finding (`--response --stack-probe intake|spin`): a stacking fault left pending behind an entry that ended a Job. The defect was reproduced on the rig with them (the Kernel entered the safe state 0.86 ms after an intake's stack violation) and then fixed; they are not part of the suite. Two more exist since 2026-12-28 for the other half of the same defect (`--stack-probe usage|bus`, the audit of 2026-12-22, H3): `log` executes an undefined instruction, or writes to the Private Peripheral Bus, with its stack pointer 16 bytes above its stack's bottom, so that the Job raises two faults at once and one stays pending behind the handler that ends the Job. They have not been run on the rig: the defect and its fix were shown on QEMU, and which of the two faults the nRF52840 enters first is not measured.
 
 ### Release timing: `--release-timing [--short]` (task 7.3, R9.10)
 

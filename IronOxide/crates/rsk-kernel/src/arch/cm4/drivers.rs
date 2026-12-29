@@ -455,28 +455,63 @@ pub fn svc_clear_pending<R: Regs>(r: &mut R)
     }
 }
 
-/// Discards the stacking fault of an exception entry the entered handler
-/// has already answered (CFSR.MSTKERR, bit 4): the pending MemManage
-/// (SHCSR bit 13) and the MemManage status byte are cleared, in that
-/// order (the byte is written back and CFSR clears the bits written,
-/// `write_step`; the BusFault and UsageFault status are kept); nothing is
-/// written when the bit is clear. The use is
-/// `unsafe_module::hw::stacking_fault_discard`'s (audit finding 9,
-/// 2026-11-13). A register driver since 2026-12-02, as `svc_clear_pending`.
+/// The pending bits of the three configurable faults in SHCSR
+/// (USGFAULTPENDED, MEMFAULTPENDED, BUSFAULTPENDED: bits 12, 13 and 14;
+/// Armv7-M B3.2.13).
+pub const FAULTS_PENDED: u32 = 0x7000;
+
+/// What `stacking_fault_discard` leaves of a register state: SHCSR without
+/// the three pending bits and CFSR empty, each written only when it has
+/// something to clear.
+pub open spec fn faults_discarded(s: RegState) -> RegState {
+    let t = if s.mem[addr::SHCSR] & FAULTS_PENDED != 0 { with_mem(s, addr::SHCSR, s.mem[addr::SHCSR] & !FAULTS_PENDED) } else { s };
+    if s.mem[addr::CFSR] != 0 { with_mem(t, addr::CFSR, 0) } else { t }
+}
+
+/// Discards the faults pending behind a Kernel entry that has ended the
+/// Job that raised them: a pending UsageFault, MemManage and BusFault are
+/// cleared in one write of SHCSR, the other bits written back as read, and
+/// then the fault status (the value read from CFSR is written back, and
+/// CFSR clears the bits written, `write_step`). A register with nothing to
+/// clear is not written. Whatever the two registers held, no configurable
+/// fault is pending afterwards and no status is left (the last two
+/// clauses). The use is `unsafe_module::hw::stacking_fault_discard`'s
+/// (audit finding 9, 2026-11-13). A register driver since 2026-12-02, as
+/// `svc_clear_pending`.
+///
+/// Until the audit of 2026-12-22 (H3) the driver cleared the pending
+/// MemManage alone, and only where it found CFSR.MSTKERR (bit 4) set. A
+/// Job that faults where its exception frame does not fit raises two
+/// faults at once, its own and the MemManage fault of the entry; the
+/// processor enters one handler and leaves the other fault pending. The
+/// fault handlers clear CFSR before their core, so the driver, called
+/// after it, found the bit clear and wrote nothing; and where the fault
+/// left pending was the UsageFault or the BusFault (QEMU enters MemManage
+/// first), nothing cleared it at all. It was then taken on the context
+/// that ran next: another Partition's Job, or, with none, the Kernel (the
+/// safe state). The driver no longer asks what the status says.
 #[inline(always)]
 pub fn stacking_fault_discard<R: Regs>(r: &mut R)
-    ensures final(r).st() == (if old(r).st().mem[addr::CFSR] & (1u32 << 4) != 0 {
-            with_mem(with_mem(old(r).st(), addr::SHCSR, old(r).st().mem[addr::SHCSR] & !(1u32 << 13)),
-                addr::CFSR, old(r).st().mem[addr::CFSR] & !(old(r).st().mem[addr::CFSR] & 0xFF))
-        } else {
-            old(r).st()
-        }),
+    ensures
+        final(r).st() == faults_discarded(old(r).st()),
+        // Whatever the two registers held: bits 12, 13 and 14 of SHCSR are
+        // clear (the bits written out here, not by the constant's name),
+        // and CFSR is empty.
+        final(r).st().mem[addr::SHCSR] & (7u32 << 12) == 0,
+        final(r).st().mem[addr::CFSR] == 0,
 {
+    let v = r.read(addr::SHCSR);
+    if v & FAULTS_PENDED != 0 {
+        r.write(addr::SHCSR, v & !FAULTS_PENDED);
+    }
     let cfsr = r.read(addr::CFSR);
-    if cfsr & (1 << 4) != 0 {
-        let v = r.read(addr::SHCSR);
-        r.write(addr::SHCSR, v & !(1 << 13));
-        r.write(addr::CFSR, cfsr & 0xFF);
+    if cfsr != 0 {
+        r.write(addr::CFSR, cfsr);
+    }
+    proof {
+        assert(0x7000u32 == 7u32 << 12) by (bit_vector);
+        assert((v & !0x7000u32) & 0x7000u32 == 0) by (bit_vector);
+        assert(cfsr & !cfsr == 0) by (bit_vector);
     }
 }
 

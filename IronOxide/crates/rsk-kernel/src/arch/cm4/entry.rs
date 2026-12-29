@@ -423,9 +423,9 @@ pub trait KernelArch: Sized {
     fn svc_clear_pending(&mut self)
         ensures final(self).hw() == old(self).hw(), final(self).svc_dropped(),
             final(self).stacking_discarded() == old(self).stacking_discarded();
-    /// Audit finding 9: discards the stacking fault of an SVC entry that
-    /// the handler has answered as a stack violation (the pending MemManage
-    /// and its status).
+    /// Audit finding 9; audit of 2026-12-22, H3: discards the faults left
+    /// pending behind an entry that ended the Job that raised them (a
+    /// pending UsageFault, MemManage and BusFault, and the fault status).
     fn stacking_fault_discard(&mut self)
         ensures final(self).hw() == old(self).hw(), final(self).stacking_discarded(),
             final(self).svc_dropped() == old(self).svc_dropped();
@@ -4003,13 +4003,13 @@ pub fn psp_in_stack<T: Tables>(tables: &T, state: &ArchState, psp: u32) -> (ok: 
 ///
 /// Audit of 2026-12-03 (measured on the nRF52840 the same day,
 /// docs/hil/findings/stack_probe_spin_2026-12-03_before.txt): it also
-/// discards a stacking fault pending behind the entry, as the SVC's stack
-/// check does. When the exception entry of an interrupt cannot stack its
-/// frame on the Job's stack, the processor enters the interrupt's handler
-/// first and leaves MemManage pending; if that handler ends the Job (an
-/// intake's stack-violation report, a Budget response), the fault was then
-/// taken on the context resumed and charged to another Partition's Job or
-/// to the Kernel (R16.4, R14.3). The fault can only be the ended Job's.
+/// discards the faults pending behind the entry, as the SVC's stack check
+/// does. When an exception entry cannot stack its frame on the Job's
+/// stack, the processor enters one handler and leaves a fault pending
+/// (MemManage behind an interrupt's or a fault's handler, or the Job's own
+/// UsageFault or BusFault behind MemManage's: audit of 2026-12-22, H3); if
+/// the handler ends the Job, the fault was then taken on the context
+/// resumed, another Partition's Job or the Kernel (R16.4, R14.3).
 #[inline(always)]
 pub fn svc_of_ended_job_core<K: KernelOps, A: KernelArch>(k: &K, hw: &mut A, depth_before: usize)
     ensures

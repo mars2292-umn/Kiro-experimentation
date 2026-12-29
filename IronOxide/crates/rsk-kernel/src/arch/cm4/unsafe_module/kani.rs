@@ -1188,9 +1188,47 @@ fn svc_clear_pending_clears_only_the_pending_bit() {
     let mut cm4 = Cm4Hw::new();
     crate::arch::cm4::entry::svc_of_ended_job_core(&k, &mut cm4, 0);
     assert!(sim::read(addr::SHCSR) == pending && sim::write_count() == before);
-    // One Job fewer than at the entry's start: the pending SVC was the ended Job's.
+    // One Job fewer than at the entry's start: the pending SVC was the ended
+    // Job's, and so is every pending fault (2026-12-28: bits 12 to 14 go
+    // with it, `stacking_fault_discard_leaves_no_fault_pending`; until then
+    // the assertion was that bit 15 alone is cleared, the fault status
+    // being empty here).
     crate::arch::cm4::entry::svc_of_ended_job_core(&k, &mut cm4, 1);
-    assert!(sim::read(addr::SHCSR) == pending & !(1 << 15));
+    assert!(sim::read(addr::SHCSR) == pending & !(0xF << 12));
+}
+
+/// Audit of 2026-12-22 (H3), R45.2: `stacking_fault_discard` leaves no
+/// configurable fault pending and no fault status, for any contents of
+/// SHCSR and CFSR: bits 12 to 14 of SHCSR (USGFAULTPENDED, MEMFAULTPENDED,
+/// BUSFAULTPENDED) are clear and every other bit is as it was read, the
+/// active bits, SVCALLPENDED and the enable bits among them; CFSR is empty
+/// (write one to clear, KS-12); a register with nothing to clear is not
+/// written. The same holds in the fault handlers' order, where the status
+/// was cleared before the core ran: until 2026-12-28 the discard read
+/// CFSR.MSTKERR to decide whether a MemManage fault was pending, found it
+/// cleared, and wrote nothing.
+#[kani::proof]
+#[kani::unwind(48)]
+fn stacking_fault_discard_leaves_no_fault_pending() {
+    sim::reset();
+    let shcsr: u32 = kani::any();
+    let cfsr: u32 = kani::any();
+    sim::write(addr::SHCSR, shcsr);
+    sim::seed_cfsr(cfsr);
+    let before = sim::write_count();
+    hw::stacking_fault_discard();
+    let after = sim::read(addr::SHCSR);
+    assert!(after & (7 << 12) == 0);
+    assert!(after | (7 << 12) == shcsr | (7 << 12));
+    assert!(sim::read(addr::CFSR) == 0);
+    assert!(sim::write_count() == before + (shcsr & (7 << 12) != 0) as u32 + (cfsr != 0) as u32);
+    // The fault handlers: `ClearFaultStatus`, the core, then the discard.
+    sim::write(addr::SHCSR, shcsr);
+    sim::seed_cfsr(cfsr);
+    hw::clear_fault_status();
+    assert!(sim::read(addr::CFSR) == 0);
+    hw::stacking_fault_discard();
+    assert!(sim::read(addr::SHCSR) & (7 << 12) == 0 && sim::read(addr::CFSR) == 0);
 }
 
 // ------------------------------------------------ the drivers against the model's step

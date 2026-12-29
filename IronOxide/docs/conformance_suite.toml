@@ -662,6 +662,40 @@ untagged = true
 note = "The audit's findings 8 and 9 (2026-11-13), R16.5: `log` issues an SVC with its stack pointer 16 bytes above the bottom of its stack, so that the SVC's entry cannot stack its frame and the stacking fault is pending behind the SVC handler; it must not be attributed a second time. The Kernel's stack check reports one stack violation (event 27) of part1 and applies its fault response before anything is read or written through the pointer: no BusFault (3), no Kernel fault (5), and part0 is not restarted (16)."
 
 [[case]]
+id = "fi-R16-4-usagefault-stack-bottom"
+restriction = "PR-22"
+category = "RT"
+kind = "fault-injection"
+feature = "p1-demo-part1/fi-fault-stack-usage"
+event = 2
+# The Job raises two faults at once, the UsageFault of the instruction and the MemManage fault of the
+# entry that cannot stack: which handler runs first at their common priority is the hardware's (QEMU 9.2
+# takes MemManage first and leaves the UsageFault pending); either way the fault is the Partition's,
+# exactly once.
+alternates = [4]
+once = true
+absent = [3, 5, 16]
+untagged = true
+criteria = ["R16.4", "R14.3"]
+note = "Audit of 2026-12-22, H3 (R16.4, R14.3, R14.9): `log` executes an undefined instruction with its stack pointer 16 bytes above the bottom of its stack, so that the UsageFault's entry cannot stack its frame and a MemManage fault is raised with it. The handler entered first ends the Job; the other fault, left pending, must be discarded with it. Until 2026-12-28 it was taken on the context that ran next: with no Job below, as the Kernel's fault, and the system entered the safe state (the run made before the fix shows the Job's MemManage, a UsageFault of the Kernel and the safe state, in that order). The Kernel records one fault of `log` (event 2, or 4 where the hardware enters the UsageFault's handler first) and applies part1's fault response: no second fault event, no BusFault (3), no Kernel fault (5), and part0 is not restarted (16)."
+
+[[case]]
+id = "fi-R16-4-busfault-stack-bottom"
+restriction = "PR-22"
+category = "RT"
+kind = "fault-injection"
+feature = "p1-demo-part1/fi-fault-stack-bus"
+event = 2
+# As fi-R16-4-usagefault-stack-bottom, with the BusFault of an unprivileged write to the Private
+# Peripheral Bus in the UsageFault's place.
+alternates = [3]
+once = true
+absent = [4, 5, 16]
+untagged = true
+criteria = ["R16.4", "R14.3"]
+note = "Audit of 2026-12-22, H3 (R16.4, R14.3, R14.9): `log` writes to the Private Peripheral Bus (NVIC_ISPR0), a BusFault of an unprivileged Job (HW-08, HW-11), with its stack pointer 16 bytes above the bottom of its stack, so that the BusFault's entry cannot stack its frame and a MemManage fault is raised with it. As in the UsageFault case one of the two is left pending behind the handler that ends the Job, and nothing cleared a pending BusFault until 2026-12-28 (the run made before the fix shows the Job's MemManage, a BusFault of the Kernel and the safe state, in that order). The Kernel records one fault of `log` (event 2, or 3 where the hardware enters the BusFault's handler first) and applies part1's fault response: no second fault event, no UsageFault (4), no Kernel fault (5), and part0 is not restarted (16)."
+
+[[case]]
 id = "fi-R11-5-fp-stack-bottom"
 restriction = "PR-22"
 category = "RT"

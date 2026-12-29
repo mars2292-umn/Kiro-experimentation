@@ -1222,3 +1222,36 @@ pub fn store_with_sp(sp: u32, addr: u32, value: u32) {
     #[cfg(not(all(target_arch = "arm", target_os = "none")))]
     let _ = (sp, addr, value);
 }
+
+/// The second-fault probe (audit of 2026-12-22, H3; conformance case
+/// fi-R16-4-usagefault-stack-bottom): moves the process stack pointer to
+/// `sp` and executes an undefined instruction. With `sp` where no exception
+/// frame fits the Job raises two faults at once, the UsageFault of the
+/// instruction and the MemManage fault of the entry that cannot stack its
+/// frame; the processor enters one handler and leaves the other fault
+/// pending. The Kernel must answer once, with the fault response of the
+/// Job's Partition. The Job does not continue. Test builds only (`hw-dt`).
+#[inline(always)]
+#[cfg_attr(feature = "coverage", coverage(off))]
+pub fn udf_with_sp(sp: u32) {
+    #[cfg(all(target_arch = "arm", target_os = "none"))]
+    {
+        // SAFETY (UJ-071): deliberately invalidates the Job's own stack
+        // pointer and executes a permanently undefined instruction, so the
+        // function never returns and nothing of its frame is used
+        // afterwards. Unprivileged code: it can reach only what the
+        // Partition's MPU view grants.
+        unsafe {
+            core::arch::asm!(
+                "mov sp, {0}",
+                "udf #0",
+                "2:",
+                "b 2b",
+                in(reg) sp,
+                options(nostack, noreturn),
+            )
+        }
+    }
+    #[cfg(not(all(target_arch = "arm", target_os = "none")))]
+    let _ = sp;
+}

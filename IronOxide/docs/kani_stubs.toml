@@ -16,7 +16,7 @@ version = 1
 id = "KS-01"
 name = "sim::read / sim::write / sim::write_u8"
 replaces = "hw::mmio_read, hw::mmio_write, hw::mmio_write_u8 (volatile accesses to the PPB and peripherals)"
-behaviour = "A fixed table of (address, value) cells: a read returns the last value written to the address (0 when never written); a byte write merges into the word; NVIC_IPR0 keeps three bits per byte (ASM-03). No side effect, no read-to-clear, no write-one-to-clear. Since 2026-11-06 every access asserts the precondition of the primitive it replaces (`addr::kernel_access_ok` for UJ-001 and UJ-002, `addr::kernel_byte_access_ok` for UJ-009), so a harness that reaches an address outside the Kernel's registers fails; a Partition's accessors (UJ-036, UJ-037) use `partition_read`/`partition_write`, which assert nothing (the MPU view is their guard)."
+behaviour = "A fixed table of (address, value) cells: a read returns the last value written to the address (0 when never written); a byte write merges into the word; NVIC_IPR0 keeps three bits per byte (ASM-03). No side effect, no read-to-clear, and no write-one-to-clear but those of KS-11 and KS-12. Since 2026-11-06 every access asserts the precondition of the primitive it replaces (`addr::kernel_access_ok` for UJ-001 and UJ-002, `addr::kernel_byte_access_ok` for UJ-009), so a harness that reaches an address outside the Kernel's registers fails; a Partition's accessors (UJ-036, UJ-037) use `partition_read`/`partition_write`, which assert nothing (the MPU view is their guard)."
 hardware_rule = "None (the harnesses assert on the written values, not on peripheral behaviour); the register semantics the Kernel relies on are HW-01 to HW-04, HW-09, HW-12."
 harnesses = ["uj_001_mmio_addresses_valid", "apply_every_action_is_total", "mpu_load_writes_every_region", "boot_checks_report_each_failed_check", "boot_info_reports_debugger_and_watchdog"]
 validated = "pending"
@@ -124,3 +124,13 @@ hardware_rule = "HW-05 (the NVIC's set-enable, clear-enable, set-pending and cle
 harnesses = ["nvic_actions_step_the_enabled_and_pending_sets", "mask_and_priority_actions_step_one_field", "compare_actions_leave_the_compare_armed_or_the_time_base_pended", "configuration_actions_set_their_bits_and_keep_the_rest", "ppi_write_sets_exactly_the_declared_channels", "pending_read_follows_the_writes"]
 validated = "pending"
 validation = "The HIL differential tests of HW-05 (pending and enabled lines under BASEPRI and PRIMASK) and HW-12 exercise the registers on the nRF52840-DK; no test reads back that a clear-enable write leaves the other lines enabled."
+
+[[stub]]
+id = "KS-12"
+name = "sim::write at CFSR (sim::seed_cfsr)"
+replaces = "the Configurable Fault Status Register's answer to a write (2026-12-28; audit of 2026-12-22, H3 and L18)"
+behaviour = "A write to CFSR clears the bits written and keeps the others; `seed_cfsr` sets the register as the processor does when it raises a fault. Until 2026-12-28 the register was a KS-01 cell that kept the last word written, the opposite of the hardware's answer: a harness could not tell a status that was cleared from one that was set, and the register model of the proofs (`drivers::write_step`, `Hw.modelR`) has had the rule since 2026-12-22. SHCSR stays a KS-01 cell: its pending and active bits are read-write (Armv7-M B3.2.13), and nothing here raises or takes an exception."
+hardware_rule = "Armv7-M B3.2.15 (CFSR: write one to clear)."
+harnesses = ["stacking_fault_discard_leaves_no_fault_pending", "svc_clear_pending_clears_only_the_pending_bit"]
+validated = "pending"
+validation = "The fault record of the HIL suites shows each fault's status once (a status that was not cleared would be read again by the next fault's handler); no differential test writes CFSR and reads it back."
