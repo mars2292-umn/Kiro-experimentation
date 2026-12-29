@@ -256,7 +256,7 @@ def test_a_missing_artifact_gives_the_fallback_and_one_substitution(
     whole = {technique for technique in lacking if all((technique, kind) in lacking_at for kind in registry.serves(technique))}
     assert not {record.technique for record in result.schema.provenance.values()} & whole
     assert not {entry["name"] for entry in result.report["thresholds"]} & {name for name, state in states.items() if state != "valid"}
-    if "rules.cooccurrence" in lacking and not enabled["groups.fpgrowth_slim"]:  # a Field_Group is written under the same keyword
+    if "rules.cooccurrence" in lacking and not enabled["groups.fpgrowth_slim"] and not enabled["groups.bmf"]:  # a Field_Group is written under the same keyword
         assert b'"dependentRequired"' not in result.schema_bytes
 
 

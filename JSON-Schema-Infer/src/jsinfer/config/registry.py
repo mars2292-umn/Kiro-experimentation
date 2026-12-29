@@ -142,7 +142,7 @@ _ENTRIES: tuple[TechniqueSpec, ...] = (
     technique("variants.bernoulli_mixture", "must", implemented=True),
     # Field groups
     technique("groups.fpgrowth_slim", "should", implemented=True, sample_param="sample.fpgrowth"),
-    technique("groups.bmf", "could", sample_param="sample.bmf"),
+    technique("groups.bmf", "could", implemented=True, sample_param="sample.bmf"),
     # Structure
     # Hybrid partitioning is defined purely as an MDL comparison (4.5), hence the one prerequisite.
     technique("structure.hybrid_record_map", "should", prerequisites=("decide.mdl",), implemented=True),

@@ -336,6 +336,19 @@ def test_presence_terms_with_rules_and_field_groups() -> None:
     assert SCORER.presence_bits(root, [], None, ["a", "never"]) == pytest.approx(CAT([2, 3]) + CAT([0, 5]))
 
 
+def test_the_bits_of_a_factorization_of_a_presence_matrix() -> None:
+    # No factor: each key is coded as an optional property is.
+    assert SCORER.factor_bits(4, 10, [], [(3, 7), (5, 5)]) == pytest.approx(CAT([3, 7]) + CAT([5, 5]))
+    objects = [{"a": 1, "b": 1, "c": 1}, {"a": 1, "b": 1}, {"c": 1}, {}, {"d": 1, "c": 1}]
+    assert SCORER.factor_bits(4, 5, [], [(2, 3), (2, 3), (3, 2), (1, 4)]) == pytest.approx(SCORER.presence_bits(view(objects), []))
+    # A factor of two of the four keys that three of the ten objects have: its key set, its objects, and what it leaves of each key.
+    with_factor = SCORER.factor_bits(4, 10, [(2, 3)], [(0, 7), (2, 5)])
+    assert with_factor == pytest.approx(SUB(2, 4) + CAT([3, 7]) + CAT([0, 7]) + CAT([2, 5]))
+    # The order of the factors and of the keys changes nothing, to the bit.
+    assert SCORER.factor_bits(6, 9, [(2, 3), (3, 4)], [(0, 6), (1, 5), (4, 2)]) == SCORER.factor_bits(6, 9, [(3, 4), (2, 3)], [(4, 2), (0, 6), (1, 5)])
+    assert SCORER.factor_bits(3, 0, [], []) == 0.0
+
+
 def test_presence_bits_are_what_full_scoring_charges() -> None:
     objects = [{"a": 1, "b": 1, "c": 1}, {"a": 1, "b": 1}, {"c": 1}, {}, {"d": 1, "c": 1}]
     root = view(objects)

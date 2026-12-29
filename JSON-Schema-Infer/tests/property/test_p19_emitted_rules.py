@@ -225,7 +225,7 @@ def test_rules_beside_field_groups_hold_and_are_irredundant(
         own = sorted(b for a, b in rules if a == name)
         if name in grouped:
             # One entry and one record for the antecedent, which holds the group's record and the rules'.
-            assert record.technique == "groups.fpgrowth_slim" and name in record.details["group"]
+            assert record.technique in ("groups.fpgrowth_slim", "groups.bmf") and name in record.details["group"]
             assert [rule["consequent"] for rule in record.details.get("cooccurrence", {}).get("rules", [])] == own
         else:
             assert record.technique == "rules.cooccurrence" and [rule["consequent"] for rule in record.details["rules"]] == own
@@ -269,7 +269,7 @@ def test_emitted_exclusion_rules_hold_and_were_selected(
 ) -> None:
     objects, _ = planted
     off = {**PATH_BY_PATH, **KEEP_ALL, **({} if mdl else MDL_OFF)}
-    values = {"model_bundle": exclusion_bundles[least], "workers": 1, **off, **({} if groups else {"techniques.groups.fpgrowth_slim": False})}
+    values = {"model_bundle": exclusion_bundles[least], "workers": 1, **off, **({} if groups else {"techniques.groups.fpgrowth_slim": False, "techniques.groups.bmf": False})}
     result = run(objects, values).result
     document = result.document
     records = json.loads(result.explanation_bytes)["records"]

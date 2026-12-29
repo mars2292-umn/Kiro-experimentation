@@ -865,9 +865,7 @@ Registered but not built:
 ```mermaid
 flowchart LR
     classDef planned stroke-dasharray: 5 5
-    g["groups<br>bmf"]:::planned
     o["robust<br>change_point"]:::planned
-    g ~~~ o
 ```
 
 Source: [registry.py](../src/jsinfer/config/registry.py). The command

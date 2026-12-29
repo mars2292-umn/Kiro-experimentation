@@ -13,9 +13,11 @@ With pattern induction disabled no induced Pattern is emitted, and where the
 step would have run its entry records the Fallback_Behavior, naming the
 Technique and ``disabled``.
 
-With ``groups.fpgrowth_slim`` disabled no Field_Group entry is emitted, no
-record names the Technique, and every ``field_groups`` entry records the
-Fallback_Behavior, which selects no groups.
+With ``groups.fpgrowth_slim`` and ``groups.bmf`` both disabled no Field_Group
+entry is emitted and every ``field_groups`` entry records the
+Fallback_Behavior, which selects no groups. With one of them disabled no
+record and no entry names it, and the entry is resolved among no groups and
+what the other retains.
 
 With ``rules.decision_trees`` disabled no branch is constrained by a
 Discriminator, no record names the Technique, and every ``discriminator``
@@ -75,7 +77,7 @@ from tests.strategies import schema_object_pointers
 
 IMPLEMENTED = sorted(name for name, spec in registry.TECHNIQUES.items() if spec.implemented)
 PATTERN = "values.pattern"
-GROUPS = "groups.fpgrowth_slim"
+GROUPS = ("groups.fpgrowth_slim", "groups.bmf")
 TREES = "rules.decision_trees"
 EXCLUSION = "rules.exclusion"
 SHARED = "structure.shared_defs"
@@ -163,12 +165,15 @@ def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_par
                 serving = registry.decision_point(kind).serving
                 assert details["fallback"]["technique"] == (serving[0] if not any(in_effect(name, kind)[0] for name in serving) else PATTERN)
         if kind == "field_groups":
-            # Selected among no groups and the retained set while the Technique is on, the Fallback_Behavior while it is off.
-            assert (entry["method"] == "fallback" and "candidates" in entry and entry["selected"] == "none") == (GROUPS in disabled), entry
-            if GROUPS in disabled:
-                assert details["fallback"] == {"technique": GROUPS, "reason": "disabled"} and kind in off
+            # Selected among no groups and the retained sets while a Technique is on, the Fallback_Behavior while both are off.
+            assert (entry["method"] == "fallback" and "candidates" in entry and entry["selected"] == "none") == disabled.issuperset(GROUPS), entry
+            if disabled.issuperset(GROUPS):
+                assert details["fallback"] == {"technique": GROUPS[0], "reason": "disabled"} and kind in off
             else:
-                assert GROUPS in {candidate.get("technique") for candidate in entry["candidates"]}
+                offering = {candidate.get("technique") for candidate in entry["candidates"]} - {None}
+                assert offering and offering <= set(GROUPS) - disabled
+                # What each Technique in effect found is under its id, and a disabled one has no part in the entry.
+                assert {name for name in GROUPS if name in details} == set(GROUPS) - disabled
         if kind == "discriminator":
             # Compared by description length while the Technique is on; where no candidate may compete nothing is selected and no fallback is named.
             if TREES in disabled:
@@ -218,7 +223,7 @@ def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_par
     for record in map(to_json, result.schema.provenance.values()):
         assert not disabled & set(named(record)), record
         assert PATTERN not in disabled or not record.get("details", {}).get("pattern_fragment")  # no induced Pattern
-        assert GROUPS not in disabled or "group" not in record.get("details", {})  # no Field_Group entry
+        assert not disabled.issuperset(GROUPS) or "group" not in record.get("details", {})  # no Field_Group entry
         assert TREES not in disabled or "discriminator" not in record.get("details", {})  # no branch of a Discriminator
         assert EXCLUSION not in disabled or "expected_copresence" not in record.get("details", {})  # no Exclusion_Rule
         kind = record["technique"].removeprefix("fallback:")

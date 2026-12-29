@@ -384,6 +384,26 @@ class MDLScorer:
         joint = CAT((n - sum(counts), *counts))
         return joint, math.fsum(CAT((count, n - count)) for count in counts)
 
+    def factor_bits(self, keys: int, objects: int, factors: Sequence[tuple[int, int]], residual: Sequence[tuple[int, int]]) -> float:
+        """The description length of a Boolean factorization of an object-by-key presence matrix (6.4).
+
+        The matrix has ``objects`` rows and ``keys`` columns. ``factors``
+        gives, for each factor, how many keys it has and how many objects
+        hold all of them: the key set costs ``SUB(size, keys)`` and which
+        objects have the factor ``CAT(with, without)``. ``residual`` gives,
+        for each key, the objects that hold it under no factor and the
+        objects that do not hold it, coded as ``CAT`` of the two; an object
+        that holds the key under a factor is not coded again. With no
+        factor this is what the keys cost as optional properties in
+        ``presence_bits``. The sum does not depend on the order of either
+        list.
+        """
+        terms = []
+        for size, using in factors:
+            terms += (SUB(size, keys), CAT((using, objects - using)))
+        terms += [CAT((left, absent)) for left, absent in residual]
+        return math.fsum(terms)
+
     def tree_bits(self, testable: Sequence[int], leaves: Sequence[Sequence[int]], n_features: int) -> float:
         """The description length of a decision tree over categorical features.
 

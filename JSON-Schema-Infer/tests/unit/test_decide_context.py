@@ -62,7 +62,7 @@ def test_make_ctx_without_arguments_uses_the_defaults_and_the_empty_bundle(make_
     assert isinstance(ctx.scorer, MDLScorer) and isinstance(ctx.engine, DecisionEngine) and ctx.engine.ctx is ctx
     assert ctx.scorer.validator is ctx.validator
     assert ctx.thresholds is not None and ctx.resources is not None and callable(ctx.in_effect)
-    assert ctx.enabled("decide.mdl") and ctx.enabled("values.bounds") and not ctx.enabled("groups.bmf")
+    assert ctx.enabled("decide.mdl") and ctx.enabled("values.bounds") and not ctx.enabled("robust.change_point")
     assert ctx.rng("sample", "a").integers(1 << 30) == ctx.rng("sample", "a").integers(1 << 30)
     assert ctx.rng("sample", "a").integers(1 << 30) != ctx.rng("sample", "b").integers(1 << 30)
     assert ctx.report.build()["decisions"] == [] and ctx.report.build()["substitutions"] == []
@@ -102,7 +102,7 @@ def test_a_disabled_technique_is_not_in_effect(make_ctx, all_techniques) -> None
 
 
 def test_without_the_registry_change_an_unimplemented_technique_is_disabled(make_ctx) -> None:
-    assert make_ctx().in_effect("groups.bmf", "field_groups") == (False, DISABLED)
+    assert make_ctx().in_effect("robust.change_point", "version_split") == (False, DISABLED)
 
 
 def test_a_closed_serving_gate_reads_as_disabled(make_ctx, all_techniques) -> None:

@@ -22,6 +22,7 @@ from jsinfer.core.workers import StageError
 from jsinfer.decide.context import every_answer
 from jsinfer.io.emit import SchemaEmitter
 from jsinfer.pipeline.naive_merge import naive_merge
+from jsinfer.structure import field_groups
 from jsinfer.structure.analyzer import STAGE, StructureAnalyzer
 from tests.conftest import write_bundle
 
@@ -193,8 +194,8 @@ RECORDS: list[Any] = [{"a": i, "b": f"s{i}"} for i in range(6)]
 @pytest.mark.parametrize(("technique", "documents"), [
     ("groups.bmf", RECORDS),
 ])  # fmt: skip
-def test_an_implemented_technique_without_its_step_is_not_skipped(make_ctx: Any, implement: Any, technique: str, documents: list[Any]) -> None:
-    implement(technique)
+def test_an_implemented_technique_without_its_step_is_not_skipped(make_ctx: Any, monkeypatch: pytest.MonkeyPatch, technique: str, documents: list[Any]) -> None:
+    monkeypatch.delitem(field_groups.MINERS, technique)  # every Technique of the analyzer has its step now: one is taken away
     with pytest.raises(NotImplementedError, match=technique):
         infer(one_worker(make_ctx), documents)
     infer(one_worker(make_ctx, **{f"techniques__{technique.replace('.', '__')}": False}), documents)
@@ -329,8 +330,8 @@ def test_an_engine_of_another_class_is_asked_in_this_process(make_ctx: Any) -> N
     assert len(asked) >= len(ctx.report.build()["decisions"]) > 20
 
 
-def test_an_error_below_the_root_names_the_stage(make_ctx: Any, implement: Any) -> None:
-    implement("groups.bmf")
+def test_an_error_below_the_root_names_the_stage(make_ctx: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delitem(field_groups.MINERS, "groups.bmf")
     with pytest.raises(StageError) as caught:
         infer(one_worker(make_ctx), [[record] for record in RECORDS])
     assert caught.value.stage == STAGE and isinstance(caught.value.cause, NotImplementedError)
