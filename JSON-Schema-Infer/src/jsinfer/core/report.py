@@ -264,6 +264,10 @@ class ReportBuilder:
             if entry is not None and entry[1] == "document" and entry[2].get("document") == document:
                 entry[2]["loosened"] = list(pointers)
 
+    def outlier_documents(self) -> set[int]:
+        """The documents the entries of the Flagged_Items name."""
+        return {int(entry[2]["document"]) for entry in self._entries["outliers"] if entry is not None}
+
     def forget_outliers(self) -> int:
         """Forget every Flagged_Item recorded so far; returns how many there were. Marks taken earlier stay valid."""
         held = self._entries["outliers"]

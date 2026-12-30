@@ -384,8 +384,12 @@ def _apply(bound: BoundDecision, kw: dict[str, Any], records: dict[str, Provenan
 
 
 def unrecorded(ctx: InferenceContext) -> InferenceContext:
-    """The same context writing to a report of its own, for a decision that is tried and not kept."""
-    shadow = replace(ctx, report=ReportBuilder())
+    """The same context writing to a report of its own, for a decision that is tried and not kept.
+
+    No candidate that rejects rows is built in it. It shares the run's ``FlagSet``, so a row flagged here
+    would stay a Flagged_Item of the run while its report entry went to the report that is thrown away (17.5).
+    """
+    shadow = replace(ctx, report=ReportBuilder(), exceptions_off=True)
     shadow.engine = DecisionEngine(shadow)
     return shadow
 

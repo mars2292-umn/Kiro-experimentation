@@ -29,6 +29,7 @@ from jsinfer.deps.tagged_unions import (
 from jsinfer.learn.fitting import OBJECTIVES, ThresholdRecord, fit_threshold, tagged_union_f1
 from jsinfer.mdl.codes import CAT, UNI
 from jsinfer.pipeline.infer import ValueSource, run_pipeline
+from jsinfer.values.inferrer import unrecorded
 from tests.conftest import write_bundle
 from tests.unit.test_fitting import CONFIG, collection
 
@@ -170,6 +171,15 @@ def test_a_predictive_property_one_object_lacks_is_not_a_candidate(ctx_of) -> No
     assert mined.candidates == () and "type" in {split.feature for split in mined.splits}
     # The object is flagged: the property is in every object that counts.
     assert [candidate.name for candidate in mine_candidates(view(documents, flagged=(4,)), [], ctx_of()).candidates] == ["type"]
+
+
+def test_a_property_with_a_flagged_member_is_not_a_candidate(ctx_of) -> None:
+    # The object holds the key, but its value is set aside and read as absent: it has no value group.
+    objects = view(shapes())
+    (part,) = objects.child_key("type").parts
+    objects.flags.flag_item(part.column, int(part.rows[4]))
+    mined = mine_candidates(objects.refreshed(), [], ctx_of())
+    assert mined.candidates == () and "type" in {split.feature for split in mined.splits}
 
 
 def test_a_property_with_a_non_integral_number_is_not_a_candidate(ctx_of) -> None:
@@ -405,6 +415,42 @@ def test_a_group_of_several_values_is_emitted_with_enum(tmp_path: Path, make_ctx
     assert [branch["required"] for branch in result.document["oneOf"]] == [["kind"], ["a", "kind"], ["b", "kind"]]
     assert exactly_one(result, documents, make_ctx())
     assert records(result)["/oneOf/0/properties/kind/enum"]["details"]["branch"] == ["p", "q"]
+
+
+def coded(extreme: int | None = 10**9) -> list[dict[str, Any]]:
+    """Two record shapes told apart by ``code``: 200, or one of 400 to 419; and one record with an extreme ``code``."""
+    held: list[dict[str, Any]] = [{"code": 200, "body": f"b{number}", "size": number % 50} for number in range(150)]
+    held += [{"code": 400 + number % 20, "error": f"e{number}"} for number in range(150)]
+    return held if extreme is None else [*held, {"code": extreme, "error": "e150"}]
+
+
+def test_the_trial_inference_of_the_discriminator_flags_nothing(ctx_of) -> None:
+    # Its report is thrown away, so a value flagged there would be a Flagged_Item without an entry (17.5).
+    ctx = ctx_of()
+    objects = view(coded())
+    objects = View(objects.path, objects.parts, objects.store, ctx.flags, ctx.flags.epoch)
+    union = discriminator(objects, [objects], ctx)
+    assert union is not None and union.name == "code"
+    assert ctx.flags.n_items() == 0 and ctx.report.build()["outliers"]["items"] == []
+    assert unrecorded(ctx).exceptions_off and not ctx.exceptions_off and unrecorded(ctx).flags is ctx.flags
+
+
+def test_a_flagged_value_of_the_discriminator_leaves_it_required_and_is_not_named(tmp_path: Path) -> None:
+    # The extreme code is set aside inside its branch. The run ended with an AssertionError here: the object
+    # counted as one without the key, so the Discriminator was not required in the branch.
+    documents = coded()
+    result = infer(documents, tmp_path)
+    report = result.report.to_json()
+    assert [(entry["path"], entry["document"]) for entry in report["outliers"]["items"]] == [("$.code", 300)]
+    ok, errors, fallback = result.document["anyOf"]
+    assert ok["properties"]["code"]["const"] == 200 and ok["required"] == ["body", "code", "size"]  # noqa: PLR2004
+    assert errors["required"] == ["code", "error"]
+    assert errors["properties"]["code"]["enum"] == list(range(400, 420))  # without the value only the Flagged_Item holds
+    # The extreme value is among the values the Discriminator is judged on, so it is judged open: the fallback
+    # branch takes what the dedicated branches do not, and refuses the values that were mined.
+    assert fallback["properties"]["code"] == {"not": {"enum": [200, *range(400, 420), 10**9]}} and fallback["required"] == ["code"]
+    plain = infer(coded(None), tmp_path).document["oneOf"]
+    assert [branch["properties"]["code"] for branch in plain] == [ok["properties"]["code"], errors["properties"]["code"]]
 
 
 def test_beside_other_types_the_remaining_branch_takes_the_discriminators_record(tmp_path: Path, make_ctx) -> None:

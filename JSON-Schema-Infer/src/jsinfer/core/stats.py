@@ -27,6 +27,7 @@ from typing import Any
 import numpy as np
 
 from jsinfer.core.jsonvalue import JType
+from jsinfer.core.paths import MAPVAL_STEP
 from jsinfer.core.views import View
 
 Histogram = tuple[np.ndarray, np.ndarray]
@@ -104,18 +105,22 @@ class ViewStats:
         """The key ids that occur, in increasing order, and for each the positions of the objects that hold it.
 
         A position is the index of an object among the objects of the view,
-        part after part. A member whose own row is flagged is not counted.
+        part after part. An object holds a key with any value (9.2), so a
+        member that is a Flagged_Item is counted: flagging a value sets the
+        value aside, not the key of the object that holds it.
         """
         objects = self.view.of_type(JType.OBJECT)
         key_ids: list[np.ndarray] = []
         positions: list[np.ndarray] = []
         offset = 0
         for part in objects.parts:
-            members = View(objects.path, (part,), objects.store, objects.flags, objects.epoch).child_map()
-            for below in members.parts:
-                column = objects.store.column(below.column)
-                key_ids.append(column.key[below.rows])
-                positions.append(np.searchsorted(part.rows, column.parent[below.rows]) + offset)
+            column = objects.store.column((*part.column, MAPVAL_STEP))
+            if len(part.rows) and len(column):
+                parents = column.parent.astype(np.int64, copy=False)
+                at = np.minimum(np.searchsorted(part.rows, parents), len(part.rows) - 1)
+                held = np.flatnonzero(part.rows[at] == parents)
+                key_ids.append(column.key[held])
+                positions.append(at[held] + offset)
             offset += len(part.rows)
         if not key_ids or not sum(len(ids) for ids in key_ids):
             return np.empty(0, dtype=np.int64), []

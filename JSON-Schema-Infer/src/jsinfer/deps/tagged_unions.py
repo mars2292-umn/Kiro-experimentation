@@ -36,16 +36,21 @@ How a tree is grown
 What the search reads
     The search runs before the children of the Path are inferred, so it
     reads sibling values that a value-level flag raised below may later
-    leave out. A member that is flagged already is read as absent. This is
-    the one place where the walk reads values ahead of their own Paths.
+    leave out. A member that is flagged already is read as absent, and a
+    property with such a member is no candidate. This is the one place
+    where the walk reads values ahead of their own Paths. A value of the
+    selected Discriminator that is flagged below keeps its object in its
+    branch, where the Discriminator stays required (the object holds the
+    key); ``finish`` names only the values a non-flagged member holds.
 
 The fallback branch
     It requires the Base_Fields of the Path only, is never closed, and gets
     no Field_Groups or rules: it is the branch that takes what the
     dedicated branches do not. Whether the Discriminator's values are a
     Closed_Enum is asked of the Value_Inferrer over all objects of the Path,
-    in a context that records nothing, since the decisions that are kept are
-    those of the branches' own children.
+    in a context that records nothing and sets no value aside, since the
+    decisions that are kept are those of the branches' own children. So a
+    value that is flagged below, in its branch, is among the values judged.
 """
 
 from __future__ import annotations
@@ -330,9 +335,10 @@ def mine_candidates(objects: View, variants: Sequence[View], ctx: InferenceConte
     splits = tuple(Split(name, code) for name in sorted(tested) for code in sorted(tested[name]))
     candidates = []
     for name in sorted(tested):
-        if held.count(name) < held.n or not set(kinds[name].tolist()) <= set(_DISCRIMINATOR_TYPES):
-            continue
         column = codes[name]
+        # Every object holds it with a value that is read: a member flagged already is read as absent.
+        if bool((column == ABSENT).any()) or not set(kinds[name].tolist()) <= set(_DISCRIMINATOR_TYPES):
+            continue
         observed = np.unique(column).tolist()
         alone = [code for code in observed if code in tested[name]]
         others = [code for code in observed if code not in tested[name]]
@@ -501,6 +507,20 @@ def _constrain(built: Built, child: SchemaNode, keyword: str, value: Any, record
     return child
 
 
+def _kept_values(union: TaggedUnion, held: View, groups: Sequence[ValueGroup]) -> list[Any]:
+    """The values of the groups that a Discriminator of the branch still holds, in the groups' order.
+
+    The children of the branch are inferred by now, and that may have made a value of the Discriminator a
+    Flagged_Item. A value only Flagged_Items hold is not named: it was set aside, and naming it would
+    describe the documents the schema is not inferred from. With no value left (every one flagged, or a
+    branch without objects) the values are those of the groups as they were mined.
+    """
+    ids = set(np.unique(held.refreshed().child_key(union.name).array("value")).tolist())
+    mined = [(code, value) for group in groups for code, value in zip(group.codes, group.values, strict=True)]
+    kept = [value for code, value in mined if code - 1 in ids]
+    return kept or [value for _, value in mined]
+
+
 def finish(built: Built, union: TaggedUnion, base: Sequence[str], total: int) -> None:
     """Complete the branches once their children are inferred.
 
@@ -517,10 +537,11 @@ def finish(built: Built, union: TaggedUnion, base: Sequence[str], total: int) ->
     for node, held, group in zip(union.nodes, union.views, dedicated, strict=False):
         record = _record(union, len(held), total, group)
         child = node.kw["properties"][union.name]
-        if len(group.values) == 1:
-            _constrain(built, child, "const", group.values[0], record)
+        values = _kept_values(union, held, [group])
+        if len(values) == 1:
+            _constrain(built, child, "const", values[0], record)
         else:
-            _constrain(built, child, "enum", list(group.values), record)
+            _constrain(built, child, "enum", values, record)
         assert union.name in node.kw["required"]
     if not union.has_fallback:
         return
@@ -531,7 +552,7 @@ def finish(built: Built, union: TaggedUnion, base: Sequence[str], total: int) ->
         properties[union.name] = SchemaNode()
     child = properties[union.name]
     if union.closed_enum:
-        _constrain(built, child, "enum", [value for group in union.below for value in group.values], record)
+        _constrain(built, child, "enum", _kept_values(union, held, union.below), record)
     else:
         inner = SchemaNode(kw={"enum": [value for group in dedicated for value in group.values]})
         _constrain(built, child, "not", inner, record)

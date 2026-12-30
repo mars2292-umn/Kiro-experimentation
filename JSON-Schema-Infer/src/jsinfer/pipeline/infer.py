@@ -332,6 +332,11 @@ def _analyze(store: ObservationStore, segments: Sequence[Sequence[int]], ctx: Ct
         ctx.report.forget_between(first, ctx.report.mark())
         abandon(ctx)
         models = _walk(store, segments, ctx)
+    # 17.5: no Flagged_Item without its entry. A flag raised where the report is thrown away would set a
+    # document aside that the report does not name.
+    flagged, reported = flagged_documents(store, ctx.flags), ctx.report.outlier_documents()
+    if flagged != reported:
+        raise RuntimeError(f"the Flagged_Documents and the documents of the report's outlier entries differ: {sorted(flagged ^ reported)[:10]}")
     for model in models:
         DependencyMiner().keys_refs_fds(model, root_view(store, ctx.flags), ctx)  # after the Shared_Definition pass, before the soundness check (12)
         _recheck(model, ctx)  # what the passes at these call points change may stand inside a branch

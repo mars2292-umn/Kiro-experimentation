@@ -107,14 +107,20 @@ def test_statistics_of_a_union_of_paths() -> None:
     assert objects.n_objects == 5 and by_key(objects) == {"id": 4, "name": 3, "note": 1, "tags": 3}
 
 
-def test_a_flagged_member_is_not_counted_as_present() -> None:
+def test_the_key_of_a_flagged_member_is_held() -> None:
+    # 9.2: an object holds a key with any value. Flagging the value sets the value aside, not the key.
     store = build_store(DOCS, 2)
     flags = FlagSet()
+    before = view_stats(root_view(store, flags))
     (part,) = root_view(store, flags).child_key("name").parts
     flags.flag_item(part.column, int(part.rows[0]))
     stats = view_stats(root_view(store, flags))
-    assert by_key(stats) == {"id": 4, "name": 2, "note": 1, "tags": 3}
-    assert stats.key_presence(store.key_id("name")).tolist() == [False, True, False, True, False]
+    assert by_key(stats) == by_key(before) == {"id": 4, "name": 3, "note": 1, "tags": 3}
+    assert stats.key_presence(store.key_id("name")).tolist() == before.key_presence(store.key_id("name")).tolist() == [True, True, False, True, False]
+    assert len(root_view(store, flags).child_key("name")) == 2  # the value itself is no longer among the values of the Path  # noqa: PLR2004
+    # An object of a flagged document is not in the view, and its keys are not counted.
+    flags.flag_document(0)
+    assert by_key(view_stats(root_view(store, flags)))["name"] == 2  # noqa: PLR2004
 
 
 def test_the_cache_returns_the_same_result_until_a_flag_is_added() -> None:
@@ -134,4 +140,4 @@ def test_the_cache_returns_the_same_result_until_a_flag_is_added() -> None:
     flags.flag_item(part.column, int(part.rows[0]))
     again = cache.get(root_view(store, flags))
     assert again is not after and again.view.digest() == after.view.digest()
-    assert by_key(again) == {"id": 3, "name": 2, "tags": 3}
+    assert by_key(again) == by_key(after)  # the object still holds the key of the flagged member

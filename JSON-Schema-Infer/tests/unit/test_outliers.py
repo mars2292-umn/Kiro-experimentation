@@ -17,12 +17,13 @@ from jsinfer.config.run_config import RunConfiguration
 from jsinfer.core.determinism import canonical_bytes
 from jsinfer.core.observations import build_store
 from jsinfer.core.paths import ROOT
+from jsinfer.core.report import InferenceError, ReportBuilder
 from jsinfer.core.views import FlagSet, View, root_view
 from jsinfer.io.load import load_schema
 from jsinfer.learn.fitting import OBJECTIVES, ThresholdRecord, fit_thresholds
 from jsinfer.learn.synth import Distribution, GeneratorConfig, SyntheticGenerator
 from jsinfer.learn.trainer import oracle_configuration
-from jsinfer.pipeline.infer import infer
+from jsinfer.pipeline.infer import ValueSource, infer, run_pipeline
 from jsinfer.robust.outliers import (
     ALL_FLAGGED, EXCEPTION_KIND, EXCEPTIONS, IFOREST_SCORE, ISOLATION_FOREST, KIND, LOF, LOF_NEIGHBORS, LOF_SCORE, N_SUMMARIES, OutlierDetector,
     abandon, apply_document_flags, canonical_order, document_features, flagged_documents, robust_z,
@@ -315,6 +316,30 @@ def test_the_bound_candidate_sets_the_extreme_number_aside(ctx_of) -> None:
     assert found.records["maximum"].support.total == 20_000 and found.records["type"].support.total == 20_000  # noqa: PLR2004
     off = ctx_of(None, EXCEPTIONS)
     assert not ValueInferrer().infer_scalar(view(values), off).flagged and not entries(off, "outliers")
+
+
+def test_a_value_set_aside_leaves_its_key_required(tmp_path: Path) -> None:
+    # 9.2: the object holds the key. One extreme age among 300 made `age` optional.
+    documents = [{"id": number, "age": 20 + number % 60} for number in range(300)]
+    documents[150]["age"] = 10**9
+    bundle = write_bundle(tmp_path / "plain")
+    result = run_pipeline(ValueSource(documents), RunConfiguration.resolve({"model_bundle": str(bundle), "workers": 1}))
+    assert result.document["required"] == ["age", "id"]
+    assert (result.document["properties"]["age"]["minimum"], result.document["properties"]["age"]["maximum"]) == (20, 79)
+    (entry,) = result.report.to_json()["outliers"]["items"]
+    assert (entry["path"], entry["document"], entry["loosened"]) == ("$.age", 150, ["maximum"])
+    off = RunConfiguration.resolve({"model_bundle": str(bundle), "workers": 1, f"techniques.{EXCEPTIONS}": False})
+    assert run_pipeline(ValueSource(documents), off).document["required"] == ["age", "id"]
+
+
+def test_a_flag_without_a_report_entry_fails_the_run(tmp_path: Path, monkeypatch) -> None:  # noqa: ANN001
+    # 17.5, checked at the end of the walk: here the entries are thrown away while the flags stay.
+    monkeypatch.setattr(ReportBuilder, "outlier", lambda self, kind, path, body: None)
+    documents = [{"id": number, "age": 20 + number % 60} for number in range(300)]
+    documents[150]["age"] = 10**9
+    config = RunConfiguration.resolve({"model_bundle": str(write_bundle(tmp_path / "plain")), "workers": 1})
+    with pytest.raises(InferenceError, match="Flagged_Documents and the documents of the report's outlier entries differ"):
+        run_pipeline(ValueSource(documents), config)
 
 
 # --- abandonment after the walk (48.6) ------------------------------------------------------------

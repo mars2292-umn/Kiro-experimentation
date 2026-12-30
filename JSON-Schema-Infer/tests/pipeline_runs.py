@@ -21,6 +21,7 @@ from jsinfer.config import resources
 from jsinfer.config.resources import ResourceReader
 from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration
 from jsinfer.config.thresholds import ThresholdReader
+from jsinfer.core.paths import ROOT
 from jsinfer.core.provenance import BASELINE_RULES, ProvenanceRecord, Support, fallback_technique
 from jsinfer.core.schema_model import SchemaModel, definition_name, escape_token
 from jsinfer.core.views import FlagSet
@@ -28,7 +29,7 @@ from jsinfer.decide.context import make_context
 from jsinfer.pipeline import infer
 from jsinfer.pipeline.infer import Emission, InferenceResult, ValueSource, run_pipeline
 from jsinfer.learn.trainer import CROSS_PATH_TECHNIQUES
-from jsinfer.robust.outliers import KIND, SCORE_THRESHOLD, OutlierDetector
+from jsinfer.robust.outliers import DOCUMENT, KIND, SCORE_THRESHOLD, OutlierDetector
 from jsinfer.structure.shared_defs import SharedDefinitionPass
 from tests.strategies import document_collections, json_values, schema_object_pointers, setting_values, shared_collections, tagged_objects, variant_collections
 
@@ -189,9 +190,11 @@ def run(
         return make_context(config, bundle, report, models, **given)
 
     def detect(store: Any, ctx: Any) -> None:
+        # As the Outlier_Detector does it: a Flagged_Item has its report entry (17.5), which the walk checks.
         flags: FlagSet = ctx.flags
-        for index in flagged:
+        for index in sorted(flagged):
             flags.flag_document(index)
+            ctx.report.outlier(DOCUMENT, ROOT, {"document": int(index), "pointer": "", "techniques": [], "loosened": []})
 
     def analyzed(self: Any, model: SchemaModel, views: Any, ctx: Any) -> SchemaModel:
         model = share(self, model, views, ctx)
