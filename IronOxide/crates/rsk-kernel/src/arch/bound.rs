@@ -512,6 +512,12 @@ pub trait KernelOps: Sized {
     /// (`settle`, called by `entry::apply_core`), so a Budget event has no
     /// timer entry of its own ahead of a pending dispatch.
     spec fn spec_dispatch_guard(&self) -> bool;
+    /// 2026-12-29 (R18.2; the audit of 2026-12-22, H4): the executing
+    /// Job's Budget event is armed whenever R7.1 admits no Task
+    /// (`Kernel::budget_covered`). `settle` leaves this state, and so does
+    /// every entry that ends with `entry::apply_core`, the supervisor
+    /// call's lock among them since that day.
+    spec fn spec_budget_covered(&self) -> bool;
     /// Outside the safe state, a timer slot armed with the deadline kind is
     /// the deadline slot of a Task with a Release pending or a Job in
     /// progress (`Kernel::deadline_slots_owned`, 2026-11-25). `init`
@@ -541,6 +547,7 @@ pub trait KernelOps: Sized {
             r.0.is_none() ==> forall|t: int| !#[trigger] old(self).spec_selected(t),
             forall|t: int| #[trigger] final(self).spec_selected(t) == old(self).spec_selected(t),
             final(self).spec_dispatch_guard(),
+            final(self).spec_budget_covered(),
             final(self).spec_safe() == old(self).spec_safe();
     /// `offender`: the Task a threshold response is for (DD-10; audit finding
     /// 11): `t` for an interrupt source, the executing sender for a signal
@@ -596,6 +603,7 @@ pub trait KernelOps: Sized {
         requires old(self).inv(),
         ensures final(self).inv(), old(self).spec_deadline_owned() ==> final(self).spec_deadline_owned(), final(self).top_level() == old(self).top_level(), final(self).ceiling_level() == old(self).ceiling_level(),
             old(self).spec_dispatch_guard() ==> final(self).spec_dispatch_guard(),
+            old(self).spec_budget_covered() ==> final(self).spec_budget_covered(),
             final(self).spec_safe() == old(self).spec_safe(),
             forall|t: int| #[trigger] final(self).spec_selected(t) == old(self).spec_selected(t),
             final(self).spec_prio() == old(self).spec_prio() && final(self).spec_part() == old(self).spec_part() && final(self).task_count_spec() == old(self).task_count_spec(), final(self).spec_depth() <= old(self).spec_depth()
@@ -604,6 +612,7 @@ pub trait KernelOps: Sized {
         requires old(self).inv(),
         ensures final(self).inv(), old(self).spec_deadline_owned() ==> final(self).spec_deadline_owned(), final(self).top_level() == old(self).top_level(), final(self).ceiling_level() == old(self).ceiling_level(),
             old(self).spec_dispatch_guard() ==> final(self).spec_dispatch_guard(),
+            old(self).spec_budget_covered() ==> final(self).spec_budget_covered(),
             final(self).spec_safe() == old(self).spec_safe(),
             forall|t: int| #[trigger] final(self).spec_selected(t) == old(self).spec_selected(t),
             final(self).spec_prio() == old(self).spec_prio() && final(self).spec_part() == old(self).spec_part() && final(self).task_count_spec() == old(self).task_count_spec(), final(self).spec_depth() <= old(self).spec_depth()
@@ -1092,6 +1101,10 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
 
     open spec fn spec_dispatch_guard(&self) -> bool {
         self.kernel.dispatch_guard(&self.cfg)
+    }
+
+    open spec fn spec_budget_covered(&self) -> bool {
+        self.kernel.budget_covered(&self.cfg)
     }
 
     open spec fn spec_deadline_owned(&self) -> bool {

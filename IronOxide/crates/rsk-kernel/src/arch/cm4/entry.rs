@@ -1221,6 +1221,8 @@ pub fn apply_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
         final(state).last_switch == old(state).last_switch,
         // 2026-11-15: no Budget event is left armed with a dispatch pending.
         final(k).spec_dispatch_guard(),
+        // 2026-12-29 (R18.2): and the executing Job's is armed when no Task is admitted.
+        final(k).spec_budget_covered(),
         // The entry reports the safe state exactly when the Kernel is in
         // it, and does not itself enter or leave it.
         safe == final(k).spec_safe(), final(k).spec_safe() == old(k).spec_safe(),
@@ -1339,6 +1341,7 @@ pub fn apply_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
             k.spec_prio() == k1.spec_prio(), k.spec_part() == k1.spec_part(),
             k.task_count_spec() == k1.task_count_spec(),
             k.spec_dispatch_guard(),
+            k.spec_budget_covered(),
             k.spec_safe() == k1.spec_safe(),
             forall|t: int| #[trigger] k.spec_selected(t) == k1.spec_selected(t),
             super::plan::arch_frame(*state, *old(state)),
@@ -5809,6 +5812,8 @@ fn svc_service_core<K: KernelOps, A: KernelArch, T: Tables>(
 /// frame (R0-R3 at words 0 to 3, PC at word 6); `number` the SVC number
 /// the shell read from the instruction. Lock and unlock leave BASEPRI at
 /// the executing Job's level or the (new) System_Ceiling (A1).
+/// Both end with `apply_core` (the lock since 2026-12-29), so both settle
+/// the executing Job's Budget event for the selection they leave.
 // Checked in a solver instance of its own: in the context shared with the
 // functions before it the proof ran out of the default resource limit
 // (2026-11-13); alone it passes well inside it.
@@ -5828,6 +5833,10 @@ pub fn svc_core<K: KernelOps, A: KernelArch, T: Tables>(
         // 2026-11-15: no Budget event is left armed with a dispatch pending (kept by an entry that changes nothing).
         old(k).spec_dispatch_guard() ==> final(k).spec_dispatch_guard(),
         number == SVC_LOCK || number == SVC_UNLOCK ==> !r.1 ==> basepri_matches(final(k), final(hw)),
+        // R18.2 (2026-12-29; the audit of 2026-12-22, H4): a lock or an
+        // unlock leaves the executing Job's Budget event armed whenever it
+        // leaves no Task admitted, whatever the entry before it had left.
+        number == SVC_LOCK || number == SVC_UNLOCK ==> final(k).spec_budget_covered(),
         r.1 ==> final(hw).hw().basepri == 0,
         // A1 (R7, 2026-11-21): BASEPRI stays the value the Kernel's state calls
         // for. Every service that changes the state rewrites it (`apply_core`);
@@ -5872,11 +5881,20 @@ pub fn svc_core<K: KernelOps, A: KernelArch, T: Tables>(
     } else if number == SVC_LOCK {
         let ok = k.svc_lock(frame[0] as u8);
         frame[0] = if ok { 1 } else { 0 };
-        hw.apply(Action::SetBasepri(k.basepri_now()));
+        // 2026-12-29 (audit of 2026-12-22, H4; R18.2): the lock is applied
+        // as the unlock is. Until then only BASEPRI was written here, and
+        // a lock served right behind the entry that had admitted a higher
+        // Task (the interrupt taken between the `svc` instruction and its
+        // handler) masked that Task again with the Job's Budget event
+        // disarmed for its dispatch: the Job went on in its
+        // Critical_Section with no Budget event. `settle` arms the event
+        // again when the lock leaves no Task admitted.
+        let ghost ha = hw.hw();
+        let safe = apply_core(k, hw, tables, state);
         proof {
-            lemma_pends_same(k, tables, old(hw).hw(), hw.hw());
+            lemma_pends_applied_only(k, tables, old(hw).hw(), ha, hw.hw(), hw.hw());
         }
-        (0, false)
+        (0, safe)
     } else if number == SVC_UNLOCK {
         let ok = k.svc_unlock(frame[0] as u8);
         frame[0] = if ok { 1 } else { 0 };

@@ -465,16 +465,18 @@ theorem svc_service_core_sh {k k' : K} {hw hw' : A} {tables : T}
     | exact en_wa (by decide) (.fault _ _ _ _ (by assumption)) (by assumption)
 
 set_option maxHeartbeats 8000000 in
-/-- **An SVC.** The lock alone writes the Kernel without `apply_core` after it. -/
+/-- **An SVC.** Every write of the Kernel is followed by `apply_core`, the
+lock's too (since 2026-12-29; the audit of 2026-12-22, H4: until then the
+lock alone wrote the Kernel without it). -/
 theorem svc_core_sh {k k' : K} {hw hw' : A} {tables : T}
     {state st' : _root_.rsk_kernel.arch.cm4.plan.ArchState} {frame frame' : Array U32 8#usize} {number : U8} {r : _}
     (h : _root_.rsk_kernel.arch.cm4.entry.svc_core ki ai ti k hw tables state frame number = ok (r, k', hw', st', frame')) :
-    En ki [[], [.apply], [.fault, .apply], [.intake, .apply], [.record, .apply], [.fault_of, .apply], [.ret, .apply], [.lock], [.unlock, .apply]] k k' := by
+    En ki [[], [.apply], [.fault, .apply], [.intake, .apply], [.record, .apply], [.fault_of, .apply], [.ret, .apply], [.lock, .apply], [.unlock, .apply]] k k' := by
   unfold _root_.rsk_kernel.arch.cm4.entry.svc_core at h
   peel h
   all_goals first
     | exact en_plain (by decide)
-    | exact en_w (by decide) (.lock _ _ _ _ (by assumption))
+    | exact en_wa (by decide) (.lock _ _ _ _ (by assumption)) (by assumption)
     | exact en_wa (by decide) (.unlock _ _ _ _ (by assumption)) (by assumption)
     | exact (svc_service_core_sh ki ai ti (by assumption)).mono (by decide)
 

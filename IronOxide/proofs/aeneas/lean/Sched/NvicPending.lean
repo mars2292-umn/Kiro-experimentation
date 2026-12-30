@@ -542,16 +542,9 @@ theorem mstep_inv [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val �
         (Or.inl ⟨σ.hw, hw', tables, state, st2, frame, frame', number, (r, false), he⟩) hi.st
     have hen : ∀ n, DV ti tables n → (pv hw').en n = true :=
       fun n hn => (hp.1 n hn).2 (hi.en n hn)
-    rcases hp.2 with e | hla | ⟨r1, v1, hlk⟩
+    rcases hp.2 with e | hla
     · subst e; exact inv_same hi hp.1 ha
     · exact inv_last hb hNT htab hla hstd hen ha
-    · rcases bound_lock_cases hb hlk with e | ⟨k, hk, e⟩
-      · subst e; exact inv_same hi hp.1 ha
-      · subst e
-        have h0 := none_of_quiet hNT w hws hc hl hvo hi hq
-        rw [← hc] at h0
-        have hn := lock_keeps_none hNT (hc ▸ w) (hc ▸ w') hws hws' hk h0
-        exact inv_none ha hen ((svc_lock_safe hk).trans hi.ns) hstd hn
   | fault hs state st2 kind ink r safe b' hw' he =>
     dsimp only at hs' hws'
     subst hs'
@@ -897,7 +890,7 @@ theorem entryq_ok : ∀ ls, ls ∈ ENTRYQ →
 /-- The paths of a supervisor call. -/
 def SVCP : List (List Lbl) :=
   [[], [.apply], [.fault, .apply], [.intake, .apply], [.record, .apply], [.fault_of, .apply],
-   [.ret, .apply], [.lock], [.unlock, .apply]]
+   [.ret, .apply], [.lock, .apply], [.unlock, .apply]]
 
 theorem svcp_ok : ∀ ls, ls ∈ SVCP →
     Lbl.dispatch ∉ ls ∧ Lbl.lock ∉ ls.tail ∧ Lbl.unlock ∉ ls.tail := by decide

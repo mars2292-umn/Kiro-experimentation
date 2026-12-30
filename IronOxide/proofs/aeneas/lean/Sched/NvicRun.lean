@@ -230,7 +230,7 @@ theorem ExecN.exec {tables : T} {vector group : Nat → Nat}
 /-- The paths of an entry that have no dispatch. -/
 def ENTRY0 : List (List Lbl) :=
   [[], [.apply], [.fault, .apply], [.intake, .apply], [.record, .apply], [.fault_of, .apply],
-   [.ret, .apply], [.ret, .apply, .fault, .apply], [.lock], [.unlock, .apply],
+   [.ret, .apply], [.ret, .apply, .fault, .apply], [.lock, .apply], [.unlock, .apply],
    [.fault, .intake, .apply], [.timer, .apply], [.start, .apply]]
 
 theorem entry0_nodispatch : ∀ ls, ls ∈ ENTRY0 → Lbl.dispatch ∉ ls := by decide

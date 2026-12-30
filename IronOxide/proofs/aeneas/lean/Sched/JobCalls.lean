@@ -159,17 +159,26 @@ theorem disp_depth (hb : IsBoundT ki) (hNT : NT.val ≤ 256) (hh : Highest cfg t
   have e := congrArg UScalar.val e
   scalar_tac
 
+/-- The flags and the stack are kept by `apply_core`. -/
+theorem top1_applied {k k' : logic.kernel.Kernel NT NR NP NL NS NE} (ht : Top1 t0 k)
+    (h : KApplied cfg k k') : Top1 t0 k' := by
+  have hf := kapplied_flags h
+  have hs := kapplied_sched h
+  exact ⟨by rw [hf.1]; exact ht.st, by rw [hf.2]; exact ht.safe, by rw [hs]; exact ht.dep,
+    by rw [hs]; exact ht.top⟩
+
 /-- **The lock**: of a Resource the Task may use, with none held, it is
-granted. -/
+granted; and the `apply_core` after it (since 2026-12-29; the audit of
+2026-12-22, H4). -/
 theorem lock_calls (hb : IsBoundT ki) (hNT : NT.val ≤ 256) (hh : Highest cfg t0.val)
-    {b b1 : arch.bound.Bound NT NR NP NL NS NE} {r : U8} {v : Bool} {a : Array Bool NR}
+    {b b1 b2 : arch.bound.Bound NT NR NP NL NS NE} {r : U8} {v : Bool} {a : Array Bool NR}
     (hc : b.cfg = cfg) (hNL : 0 < NL.val) (hrn : r.val < NR.val)
     (ha : cfg.access.val[t0.val]? = some a) (har : a.val[r.val]! = true)
     (ht : Top1 t0 b.kernel) (hl : b.kernel.sched.lock_len.val = 0)
-    (h : ki.svc_lock b r = ok (v, b1)) :
-    GPath (CHw cfg) (JG cfg t0 .lock) b.kernel b1.kernel ∧ Top1 t0 b1.kernel ∧
-    b1.kernel.sched.lock_len.val = 1 ∧ lres b1.kernel.sched 0 = r.val ∧
-    ldep b1.kernel.sched 0 = 0 ∧ b1.cfg = cfg := by
+    (h : ki.svc_lock b r = ok (v, b1)) (hap : Applied ki b1 b2) :
+    GPath (CHw cfg) (JG cfg t0 .lock) b.kernel b2.kernel ∧ Top1 t0 b2.kernel ∧
+    b2.kernel.sched.lock_len.val = 1 ∧ lres b2.kernel.sched 0 = r.val ∧
+    ldep b2.kernel.sched 0 = 0 ∧ b2.cfg = cfg := by
   subst hc
   have hsel := top1_select hNT hh ht.dep ht.top
   rw [hb.svc_lock] at h
@@ -213,25 +222,20 @@ theorem lock_calls (hb : IsBoundT ki) (hNT : NT.val ≤ 256) (hh : Highest cfg t
   have hs := svc_lock_eff hk
   obtain ⟨_, _, n, d, c, hn, hd, _, e⟩ := lock_ok hs
   have hl' := hl
-  refine ⟨.one (.lock _ _ r true hsel hk) (Or.inr ⟨r, hl, hsel, hk⟩),
-    ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, rfl⟩
-  · dsimp only; rw [svc_lock_sk hk]; exact ht.st
-  · dsimp only; rw [svc_lock_safe hk]; exact ht.safe
-  · dsimp only; rw [e]; exact ht.dep
-  · dsimp only; rw [e]; exact ht.top
-  · dsimp only; rw [e]; dsimp only; omega
-  · dsimp only; rw [e]; unfold lres; dsimp only
+  obtain ⟨hcf, hka⟩ := applied_kapplied hb hap
+  have t1 : Top1 t0 k := by
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · rw [svc_lock_sk hk]; exact ht.st
+    · rw [svc_lock_safe hk]; exact ht.safe
+    · rw [e]; exact ht.dep
+    · rw [e]; exact ht.top
+  refine ⟨.step _ _ _ (.lock _ _ r true hsel hk) (Or.inr ⟨r, hl, hsel, hk⟩) (kapplied_jg hka),
+    top1_applied t1 hka, ?_, ?_, ?_, hcf⟩
+  · rw [kapplied_sched hka]; dsimp only; rw [e]; dsimp only; omega
+  · rw [kapplied_sched hka]; dsimp only; rw [e]; unfold lres; dsimp only
     rw [get_set _ _ _ _ (by scalar_tac), ite_eq_left hl.symm]
-  · dsimp only; rw [e]; unfold ldep; dsimp only
+  · rw [kapplied_sched hka]; dsimp only; rw [e]; unfold ldep; dsimp only
     rw [get_set _ _ _ _ (by scalar_tac), ite_eq_left hl.symm, hd, ht.dep]
-
-/-- The flags and the stack are kept by `apply_core`. -/
-theorem top1_applied {k k' : logic.kernel.Kernel NT NR NP NL NS NE} (ht : Top1 t0 k)
-    (h : KApplied cfg k k') : Top1 t0 k' := by
-  have hf := kapplied_flags h
-  have hs := kapplied_sched h
-  exact ⟨by rw [hf.1]; exact ht.st, by rw [hf.2]; exact ht.safe, by rw [hs]; exact ht.dep,
-    by rw [hs]; exact ht.top⟩
 
 /-- `apply_core` with nothing running leaves nothing running. -/
 theorem idle0_applied {k k' : logic.kernel.Kernel NT NR NP NL NS NE} (hi : Idle0 k)

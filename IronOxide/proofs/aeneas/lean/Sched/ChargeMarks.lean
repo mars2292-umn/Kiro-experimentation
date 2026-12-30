@@ -491,8 +491,8 @@ theorem svc_core_mark {k k' : K} {hw hw' : A} {tables : T}
   peel h
   all_goals first
     | exact Exists.em (em_keep .refl (by ls_close)) nr_none
-    | exact Exists.em (em_keep (.single (.plain _ _ _ (.lock _ _ _ _ (by assumption)) rfl))
-        (by ls_close)) nr_none
+    | exact Exists.em (em_keep (.head (.plain _ _ _ (.lock _ _ _ _ (by assumption)) rfl)
+        (q_a (by assumption))) (by ls_close)) nr_none
     | exact Exists.em (em_keep (.head (.plain _ _ _ (.unlock _ _ _ _ (by assumption)) rfl)
         (q_a (by assumption))) (by ls_close)) nr_none
     | exact svc_service_core_mark (by assumption)

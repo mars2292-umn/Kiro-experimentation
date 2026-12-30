@@ -317,10 +317,12 @@ theorem leg_lock (J : JobM ki ai ti tables hv pv vector group cfg t0 r it id st0
   obtain ⟨h1, e1, e2, henv⟩ := env_step J hp.safe (dvOnly ti tables (pv σ.hw))
     (fun n hn => ⟨fun h => by simp [dvOnly, h, hn], fun h => h⟩)
   obtain ⟨v, safe, b', h', st', fr', he, hbx'⟩ := J.tsvc σ.b h1 arch.cm4.entry.SVC_LOCK hp.bx
-  obtain ⟨w, x, hw, hs, hsf⟩ := svc_lock_calls he
+  obtain ⟨w, x, k1, hwa, hwb, s1, s2, hw, hs, hap⟩ := svc_lock_calls he
   rw [J.frame w hw] at hs
   obtain ⟨a, ha, har⟩ := J.acc
   obtain ⟨hpath, htop, g1, g2, g3, hcf'⟩ := lock_calls J.hb J.nt J.high hp.hc J.nl J.rn ha har ht hl hs
+    (apply_core_applied ki ai ti hap)
+  have hsf : safe = false := (apply_core_flag J.hb hap).trans htop.safe
   have hm := MStep.svc (ki := ki) (ai := ai) (ti := ti) (tables := tables) (group := group)
     ⟨σ.b, h1, false⟩ rfl (quiet_top J hp ht e1 e2) st0 st' fr fr' _ v safe b' h' he
   refine ⟨⟨σ.b, h1, false⟩, ⟨b', h', safe⟩, ⟨henv, rfl, hm, ?_,

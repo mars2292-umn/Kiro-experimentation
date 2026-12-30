@@ -13,10 +13,12 @@ extracted which Kernel each returns:
 - `observe_quieted`: the first step of a timer entry keeps it;
 - `*_core_q`: each entry core returns the Kernel it found, one `apply_core`
   returned, or, for the dispatch entry, `KernelOps::dispatch`'s result
-  (`DispLeft`) and, for an SVC, the result of the lock, DMA-request,
-  DMA-write, Endpoint-send or Endpoint-receive service (`SvcLeft`).
+  (`DispLeft`) and, for an SVC, the result of the DMA-request,
+  DMA-write, Endpoint-send or Endpoint-receive service (`SvcLeft`; the
+  lock was among them until 2026-12-29, when it got its `apply_core`:
+  the audit of 2026-12-22, H4).
 
-Not proven here: that the Kernel is quieted after those six calls. -/
+Not proven here: that the Kernel is quieted after those five calls. -/
 
 namespace P18
 open rsk_kernel rsk_kernel.rsk_logic
@@ -162,11 +164,11 @@ def DispLeft (k k' : K) : Prop :=
   k' = k ∨ Q k' ∨ ∃ t n, ki.dispatch k t n = ok k'
 
 /-- The Kernel an SVC leaves: the one it found, one `apply_core` returned,
-or the result on the one it found of the lock SVC, of a DMA request, of a
+or the result on the one it found of a DMA request, of a
 DMA register write, or of an Endpoint send or receive (`Sched/Endpoint.lean` reads what those two do
 to the Kernel): the services that return without `apply_core`. -/
 def SvcLeft (k k' : K) : Prop :=
-  k' = k ∨ Q k' ∨ (∃ res b, ki.svc_lock k res = ok (b, k')) ∨
+  k' = k ∨ Q k' ∨
   (∃ (hw : A) (tables : T) (i : Usize) (p l : U32) (b : Bool) (hw' : A),
     _root_.rsk_kernel.arch.cm4.entry.dma_request_core ki ai ti k hw tables i p l = ok (b, k', hw')) ∨
   (∃ (hw : A) (tables : T) (i : Usize) (p l : U32) (b : Bool) (hw' : A),
@@ -334,11 +336,10 @@ theorem svc_service_core_q (hac : ApplyQ ki ai ti Q)
     | exact Or.inl rfl
     | exact Or.inl (dma_disarm_core_acc ki ai ti (by assumption) (by assumption))
     | exact Or.inr (Or.inl (hac (by assumption)))
-    | exact Or.inr (Or.inr (Or.inl ⟨_, _, by assumption⟩))
+    | exact Or.inr (Or.inr (Or.inl ⟨_, _, _, _, _, _, _, by assumption⟩))
     | exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, _, _, _, _, _, by assumption⟩)))
-    | exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, _, _, _, _, _, by assumption⟩))))
-    | exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, _, _, _, _, _, _, _, by assumption⟩)))))
-    | exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, _, _, _, _, _, _, _, by assumption⟩)))))
+    | exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, _, _, _, _, _, _, _, by assumption⟩))))
+    | exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, _, _, _, _, _, _, _, by assumption⟩))))
 
 set_option maxHeartbeats 8000000 in
 theorem svc_core_q (hac : ApplyQ ki ai ti Q)
@@ -351,11 +352,10 @@ theorem svc_core_q (hac : ApplyQ ki ai ti Q)
   all_goals first
     | exact Or.inl rfl
     | exact Or.inr (Or.inl (hac (by assumption)))
-    | exact Or.inr (Or.inr (Or.inl ⟨_, _, by assumption⟩))
+    | exact Or.inr (Or.inr (Or.inl ⟨_, _, _, _, _, _, _, by assumption⟩))
     | exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, _, _, _, _, _, by assumption⟩)))
-    | exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, _, _, _, _, _, by assumption⟩))))
-    | exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, _, _, _, _, _, _, _, by assumption⟩)))))
-    | exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, _, _, _, _, _, _, _, by assumption⟩)))))
+    | exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, _, _, _, _, _, _, _, by assumption⟩))))
+    | exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, _, _, _, _, _, _, _, by assumption⟩))))
     | exact svc_service_core_q ki ai ti Q hac (by assumption)
 
 end cores

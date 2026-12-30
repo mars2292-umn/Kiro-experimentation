@@ -4249,6 +4249,7 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
             final(self).timing == old(self).timing, final(self).mit_spaced(old(self), cfg),
             final(self).sched == old(self).sched,
             final(self).slots == old(self).slots, final(self).started == old(self).started, final(self).safe_state == old(self).safe_state,
+            final(self).budget == old(self).budget,
     {
         self.reinit_partition[partition as usize] = false;
     }
@@ -4261,6 +4262,7 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
             final(self).timing == old(self).timing, final(self).mit_spaced(old(self), cfg),
             final(self).sched == old(self).sched,
             final(self).slots == old(self).slots, final(self).started == old(self).started, final(self).safe_state == old(self).safe_state,
+            final(self).budget == old(self).budget,
     {
         self.stop_dma[partition as usize] = false;
     }
@@ -4283,6 +4285,21 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
             return None;
         }
         self.sched.select(cfg)
+    }
+
+    /// The executing Job's Budget event is armed whenever R7.1 admits no
+    /// Task (2026-12-29; R18.2; the audit of 2026-12-22, H4 and its P2): a
+    /// Job in progress with no Overrun reported, which goes on executing
+    /// because no Task is admitted, has its Budget event armed. `settle`
+    /// leaves this state, so every Kernel entry that ends with it does.
+    /// The supervisor call's lock did not until that day: served behind
+    /// the entry that had admitted a higher Task, it masked the Task again
+    /// and left the event disarmed.
+    pub open spec fn budget_covered(&self, cfg: &Config<NT, NR, NP>) -> bool {
+        self.started && !self.safe_state && self.sched.depth > 0
+            && self.sched.job[self.sched.top()] == JOB_RUNNING && !self.budget.reported[self.sched.top()]
+            && (forall|t: int| 0 <= t < NT ==> !self.sched.eligible(cfg, t))
+            ==> self.slots.slots[cfg.slot_budget[self.sched.top()] as int].armed
     }
 
     /// No Budget event is armed while a dispatch is pending (2026-11-15,
@@ -4390,6 +4407,8 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
             // No Budget event stays armed with a dispatch pending.
             r.0.is_some() ==> final(self).no_budget_slot_armed(cfg),
             final(self).dispatch_guard(cfg),
+            // 2026-12-29: and the executing Job's is armed with none admitted.
+            final(self).budget_covered(cfg),
             // The slot is disarmed exactly when R7.1 admits a Task.
             (exists|t: int| 0 <= t < NT && old(self).sched.eligible(cfg, t)) ==> final(self).no_budget_slot_armed(cfg),
             // Only the executing Job's Budget slot changes.

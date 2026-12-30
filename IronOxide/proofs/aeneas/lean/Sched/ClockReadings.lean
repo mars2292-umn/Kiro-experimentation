@@ -422,7 +422,7 @@ theorem svc_core_m (hM : ∀ hw t, ai.now hw = ok t → t.val ≤ M) {k k' : K} 
   peel h
   all_goals first
     | exact .refl
-    | exact m_w (wp (.lock _ _ _ _ (by assumption)) rfl)
+    | exact m_wa (wp (.lock _ _ _ _ (by assumption)) rfl) (by assumption)
     | exact m_wa (wp (.unlock _ _ _ _ (by assumption)) rfl) (by assumption)
     | exact svc_service_core_m ki ai ti hM (by assumption)
 

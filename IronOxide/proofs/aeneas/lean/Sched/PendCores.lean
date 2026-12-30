@@ -27,8 +27,9 @@ to a dispatch).
   `selection_pended`).
 - `svc_core_pends`, `irq_entry_core_pends`, `epilogue_core_pends`,
   `fault_core_pends`: the Kernel state a core returns is the one its last
-  `apply_core` returned (`LastApply`), or the state it was called on, or,
-  for the supervisor call, the result of `svc_lock`, or, for the interrupt
+  `apply_core` returned (`LastApply`), or the state it was called on, or
+  (the supervisor call's lock was a case of its own here until 2026-12-29,
+  when it got its `apply_core`), for the interrupt
   entry, the result of the dispatch of the Task its number is bound to,
   which changed the depth. An interrupt entry that leaves the Kernel as it
   was and whose number is bound to a dispatch has pended the number again
@@ -702,16 +703,14 @@ theorem svc_core_pends [PSpec ai pv] {k k' : K} {hw hw' : A}
     {r : U32} {safe : Bool}
     (h : arch.cm4.entry.svc_core ki ai ti k hw tables s frame number
       = ok ((r, safe), k', hw', s', frame')) :
-    PK D pv hw' hw ∧ (k' = k ∨ LastApply ki ai ti D pv tables safe k' hw' ∨
-      ∃ r v, ki.svc_lock k r = ok (v, k')) := by
+    PK D pv hw' hw ∧ (k' = k ∨ LastApply ki ai ti D pv tables safe k' hw') := by
   have hpk : PK D pv hw' hw := svc_core_pk hint h
   refine ⟨hpk, ?_⟩
   unfold arch.cm4.entry.svc_core at h
   peel h
   all_goals first
     | exact Or.inl rfl
-    | exact Or.inr (Or.inl ⟨_, _, _, _, _, by assumption, by pk_close⟩)
-    | exact Or.inr (Or.inr ⟨_, _, by assumption⟩)
-    | exact (svc_service_core_pends hint (by assumption)).2.imp_right Or.inl
+    | exact Or.inr ⟨_, _, _, _, _, by assumption, by pk_close⟩
+    | exact (svc_service_core_pends hint (by assumption)).2
 
 end P18

@@ -498,22 +498,20 @@ theorem svc_service_core_cmp [CSpec ai cv] {k k' : K} {hw hw' : A}
         | exact Or.inr (Or.inr ⟨rfl, by ck_close⟩))
 
 set_option maxHeartbeats 64000000 in
-/-- **A supervisor call**: as `CmpRes`, or the lock service, which leaves
-the compare. -/
+/-- **A supervisor call**: as `CmpRes` (the lock too, since 2026-12-29;
+until then the lock service left the compare, a case of its own). -/
 theorem svc_core_cmp [CSpec ai cv] {k k' : K} {hw hw' : A}
     {s s' : arch.cm4.plan.ArchState} {frame frame' : Array U32 8#usize} {number : U8}
     {x : U32 × Bool}
     (h : arch.cm4.entry.svc_core ki ai ti k hw tables s frame number
       = ok (x, k', hw', s', frame')) :
-    CmpRes ki ai ti cv tables k hw k' hw' ∨
-      ((∃ r v, ki.svc_lock k r = ok (v, k')) ∧ CvK cv hw' hw) := by
+    CmpRes ki ai ti cv tables k hw k' hw' := by
   unfold arch.cm4.entry.svc_core at h
   peel h
   all_goals first
-    | exact Or.inl (Or.inr (Or.inr ⟨rfl, by ck_close⟩))
-    | (left; left; lc_here)
-    | exact Or.inr ⟨⟨_, _, by assumption⟩, by ck_close⟩
-    | exact Or.inl (CmpRes.pre (svc_service_core_cmp (by assumption)) (by ck_close))
+    | exact Or.inr (Or.inr ⟨rfl, by ck_close⟩)
+    | (left; lc_here)
+    | exact CmpRes.pre (svc_service_core_cmp (by assumption)) (by ck_close)
 
 end generic
 

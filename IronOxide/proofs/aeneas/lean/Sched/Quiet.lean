@@ -23,7 +23,9 @@ extracted code:
   `endpoint_recv_core_same`: an accepted EasyDMA request or register write
   and a receive that is not refused return the Kernel they were given.
 - `svc_service_core_left`, `svc_core_left`: so an SVC leaves the Kernel it
-  found, one `apply_core` returned, or the lock service's result.
+  found or one `apply_core` returned (the lock too, since 2026-12-29: the
+  audit of 2026-12-22, H4; until then the lock service's result was a
+  third case, and `bound_svc_lock_q` was what covered it).
 - `svc_core_quieted`, `irq_entry_core_quieted`, `start_core_quieted`,
   `fault_core_quieted`, `epilogue_core_quieted`: for the linked Kernel
   (`QBound`: the five interface functions read are `Bound`'s) every entry
@@ -246,20 +248,19 @@ theorem svc_service_core_left (hac : ApplyQ ki ai ti Q)
     | (exfalso; simp_all [_root_.rsk_kernel.arch.cm4.entry.SVC_SEND, _root_.rsk_kernel.arch.cm4.entry.SVC_RECV])
 
 set_option maxHeartbeats 8000000 in
-/-- The Kernel an SVC leaves is the one it found, one `apply_core`
-returned, or the result of the lock service on the one it found. -/
+/-- The Kernel an SVC leaves is the one it found or one `apply_core`
+returned. -/
 theorem svc_core_left (hac : ApplyQ ki ai ti Q)
     {k k' : K} {hw hw' : A} {tables : T}
     {state st' : _root_.rsk_kernel.arch.cm4.plan.ArchState} {frame frame' : Array U32 8#usize} {number : U8} {r : _}
     (h : _root_.rsk_kernel.arch.cm4.entry.svc_core ki ai ti k hw tables state frame number = ok (r, k', hw', st', frame')) :
-    k' = k ∨ Q k' ∨ ∃ res b, ki.svc_lock k res = ok (b, k') := by
+    k' = k ∨ Q k' := by
   unfold _root_.rsk_kernel.arch.cm4.entry.svc_core at h
   peel h
   all_goals first
     | exact Or.inl rfl
-    | exact Or.inr (Or.inl (hac (by assumption)))
-    | exact Or.inr (Or.inr ⟨_, _, by assumption⟩)
-    | exact (svc_service_core_left ki ai ti Q hac (by assumption)).imp_right Or.inl
+    | exact Or.inr (hac (by assumption))
+    | exact svc_service_core_left ki ai ti Q hac (by assumption)
 
 end cores
 
@@ -289,18 +290,15 @@ theorem qbound_apply (hb : QBound ki) : ApplyQ ki ai ti BQ :=
   apply_core_quieted ki ai ti hb.settle hb.take_stop_dma hb.take_reinit
 
 /-- **An SVC leaves the linked Kernel quieted when it found it so.** Every
-service either ends in `apply_core`, leaves the Kernel untouched, or is
-the lock, which raises the System_Ceiling and so admits no Task. -/
+service either ends in `apply_core` or leaves the Kernel untouched. -/
 theorem svc_core_quieted (hb : QBound ki)
     {k k' : _root_.rsk_kernel.arch.bound.Bound NT NR NP NL NS NE} {hw hw' : A} {tables : T}
     {state st' : _root_.rsk_kernel.arch.cm4.plan.ArchState} {frame frame' : Array U32 8#usize} {number : U8} {r : _}
     (h : _root_.rsk_kernel.arch.cm4.entry.svc_core ki ai ti k hw tables state frame number = ok (r, k', hw', st', frame'))
     (hq : BQ k) : BQ k' := by
-  rcases svc_core_left ki ai ti BQ (qbound_apply ki ai ti hb) h with rfl | hq' | ⟨res, b, hl⟩
+  rcases svc_core_left ki ai ti BQ (qbound_apply ki ai ti hb) h with rfl | hq'
   · exact hq
   · exact hq'
-  · rw [hb.svc_lock] at hl
-    exact bound_svc_lock_q hl hq
 
 /-- **An interrupt entry leaves the linked Kernel quieted when it found it
 so**: the timer, an intake, a dispatch vector (whose `dispatch` ends in

@@ -155,19 +155,21 @@ theorem irq_dispatch_calls {k k' : K} {hw hw' : A} {s s' : arch.cm4.plan.ArchSta
   all_goals exact hv _ _ _ _ _ (irq_entry_core_loop_keeps (by assumption)) (by assumption)
 
 set_option maxHeartbeats 8000000 in
-/-- **The supervisor call of a lock.** -/
+/-- **The supervisor call of a lock**: the lock service, then `apply_core`
+(since 2026-12-29; the audit of 2026-12-22, H4), as for the unlock. -/
 theorem svc_lock_calls {k k' : K} {hw hw' : A} {s s' : arch.cm4.plan.ArchState}
     {frame frame' : Array U32 8#usize} {r : U32} {safe : Bool}
     (h : arch.cm4.entry.svc_core ki ai ti k hw tables s frame arch.cm4.entry.SVC_LOCK
       = ok ((r, safe), k', hw', s', frame')) :
-    ∃ w v, frame.index_usize 0#usize = ok w ∧
-      ki.svc_lock k (UScalar.cast .U8 w) = ok (v, k') ∧ safe = false := by
+    ∃ w v k1 hw1 hw2 s1 s2, frame.index_usize 0#usize = ok w ∧
+      ki.svc_lock k (UScalar.cast .U8 w) = ok (v, k1) ∧
+      arch.cm4.entry.apply_core ki ai ti k1 hw1 tables s1 = ok (safe, k', hw2, s2) := by
   unfold arch.cm4.entry.svc_core at h
   simp only [arch.cm4.entry.SVC_LOCK, arch.cm4.entry.SVC_STALE] at h
   peel h
   all_goals first
     | (exfalso; simp_all; done)
-    | exact ⟨_, _, by assumption, by assumption, rfl⟩
+    | exact ⟨_, _, _, _, _, _, _, by assumption, by assumption, by assumption⟩
 
 set_option maxHeartbeats 8000000 in
 /-- **The supervisor call of an unlock.** -/

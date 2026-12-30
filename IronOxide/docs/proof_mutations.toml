@@ -1333,6 +1333,26 @@ replace = "                    self.slots.disarm(i);\n"
 expect = ["kernel.rs", "postcondition not satisfied"]
 package = "rsk-logic"
 
+# 2026-12-29 (the audit of 2026-12-22, H4; R18.2): the executing Job's
+# Budget event is armed whenever no Task is admitted.
+[[mutation]]
+id = "svc-lock-leaves-the-budget-event-disarmed"
+kills = "svc_core's clause spec_budget_covered for a lock (2026-12-29, R18.2; the audit of 2026-12-22, H4): the lock is applied with apply_core, so the Budget event that the entry before disarmed for a dispatch is armed again when the lock masks that Task; with BASEPRI written and nothing else (the Kernel until this date) the Job goes on with no Budget event"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "        let ghost ha = hw.hw();\n        let safe = apply_core(k, hw, tables, state);\n        proof {\n            lemma_pends_applied_only(k, tables, old(hw).hw(), ha, hw.hw(), hw.hw());\n        }\n        (0, safe)\n    } else if number == SVC_UNLOCK {\n"
+replace = "        hw.apply(Action::SetBasepri(k.basepri_now()));\n        proof {\n            lemma_pends_same(k, tables, old(hw).hw(), hw.hw());\n        }\n        (0, false)\n    } else if number == SVC_UNLOCK {\n"
+expect = ["entry.rs", "postcondition not satisfied"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "settle-arms-no-event-for-a-job-that-goes-on"
+kills = "Kernel::settle's postcondition budget_covered (2026-12-29, R18.2): with no Task admitted, a Job in progress with no Overrun reported has its Budget event armed, also where its slot holds no event kept for a dispatch"
+file = "crates/rsk-logic/src/logic/kernel.rs"
+find = "                    } else {\n                        self.arm_budget(cfg, t);\n                    }\n"
+replace = "                    }\n"
+expect = ["kernel.rs", "postcondition not satisfied"]
+package = "rsk-logic"
+
 [[mutation]]
 id = "settle-recomputes-the-withdrawn-event"
 kills = "Kernel::settle's postcondition (2026-12-16, R18.2): a Budget event whose dispatch was withdrawn is armed for the instant it had, not from the remaining Budget at the last charge, which is late by the cycles run since (the Kernel until this date)"
@@ -6334,7 +6354,7 @@ prover = "lean"
 
 [[mutation]]
 id = "lean-pend-svc-with-a-takeable-vector-pending"
-kills = "`none_of_quiet` as `mstep_inv` and `mstep_follows` use it (Sched/NvicPending.lean; 2026-11-29): a supervisor call executes only when no pending enabled exception has a group priority above the execution priority of Thread mode; with the condition asked against priority 0 (never met by any exception) `Sched::select` need not return none on the state the call finds"
+kills = "`none_of_quiet` as `mstep_follows` uses it (Sched/NvicPending.lean; 2026-11-29; `mstep_inv` used it too until 2026-12-29, for the lock that had no `apply_core`): a supervisor call executes only when no pending enabled exception has a group priority above the execution priority of Thread mode; with the condition asked against priority 0 (never met by any exception) `Sched::select` need not return none on the state the call finds"
 file = "proofs/aeneas/lean/Sched/NvicPending.lean"
 find = "  | svc (σ : MS NT NR NP NL NS NE A) (hs : σ.safe = false)\n      (hq : ∀ m, PE pv σ.hw m → ¬ Nv.nvicTakes (group m) (thrExec hv σ.hw))\n"
 replace = "  | svc (σ : MS NT NR NP NL NS NE A) (hs : σ.safe = false)\n      (hq : ∀ m, PE pv σ.hw m → ¬ Nv.nvicTakes (group m) 0)\n"

@@ -828,7 +828,7 @@ end follows
 /-- The paths of an entry: the methods called and `apply_core`, in order. -/
 def ENTRY : List (List Lbl) :=
   [[], [.apply], [.fault, .apply], [.intake, .apply], [.record, .apply], [.fault_of, .apply],
-   [.ret, .apply], [.ret, .apply, .fault, .apply], [.lock], [.unlock, .apply], [.dispatch],
+   [.ret, .apply], [.ret, .apply, .fault, .apply], [.lock, .apply], [.unlock, .apply], [.dispatch],
    [.dispatch, .fault, .apply], [.fault, .intake, .apply], [.timer, .apply], [.start, .apply],
    -- 2026-12-03: the entry's observation of the time base (`observe_core`),
    -- which is `Kernel::observe` alone: the first function of `.timer`.

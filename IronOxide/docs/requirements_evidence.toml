@@ -743,8 +743,8 @@ reviewed = "a6c55e5dc7b8852e"
 file = "crates/rsk-logic/src/logic/kernel.rs"
 name = "settle"
 tool = "verus"
-says = "The last step of every Kernel entry changes nothing but, at most, the executing Job's Budget slot; it returns the Task the scheduling rule admits, if any; and whenever a Task is admitted, no Budget event is left armed. An event it disarms stays in its slot, and when a later entry admits no Task it is armed again for the same instant."
-reviewed = "5fc9955196349867"
+says = "The last step of every Kernel entry changes nothing but, at most, the executing Job's Budget slot; it returns the Task the scheduling rule admits, if any; and whenever a Task is admitted, no Budget event is left armed. An event it disarms stays in its slot, and when a later entry admits no Task it is armed again for the same instant. Whenever it admits no Task, a Job in progress with no Overrun reported has its Budget event armed afterwards; since 2026-12-29 the supervisor call's lock ends with this step as every other entry that changes the selection does."
+reviewed = "de67e48b7eb363a1"
 
 [[row.statement]]
 file = "proofs/aeneas/lean/Sched/KRun.lean"
@@ -1021,7 +1021,7 @@ file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 name = "svc_core"
 tool = "verus"
 says = "Whatever service a supervisor call asks for, if the Kernel does not enter the safe state and the priority mask held the value the Kernel's state called for at the entry, it holds the value the state calls for at the end; lock and unlock end so unconditionally."
-reviewed = "5b4cbd1b99b2ebfa"
+reviewed = "f5734a3a0f6d52ab"
 
 [[row.statement]]
 file = "crates/rsk-logic/src/logic/sched.rs"

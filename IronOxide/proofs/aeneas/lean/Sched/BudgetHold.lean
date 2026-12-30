@@ -702,14 +702,9 @@ theorem jrb_all [HSpec pr.KernelArchInst hv] [PSpec pr.KernelArchInst pv]
     have hi := inv ih.1 hs
     have hcf : σ.b.cfg = σ1.b.cfg := (J ih.1).1
     refine ⟨hj, C1.cored _ _ _ w0, fun hc1 => ?_⟩
-    have hnw := not_waits (by rw [hcf]; exact hvo) hdvt hi hq
-    rcases svc_core_cmp (cv := cv) he with h | ⟨⟨_, _, h⟩, hc⟩
-    · exact core_c2 hs hi (inv hj) (fun u hu hp => ((svc_core_pends (D := DV ti tables)
-        (pv := pv) (dv_intake htab) he).1 _ (hdvt u hu)).1 hp) (h.linked hbi.ops) (ih.2.2 hc1)
-    · rcases ih.2.2 hc1 hs rfl with h' | h' | ⟨_, e⟩
-      · exact absurd h' hnw
-      · exact fun _ _ => Or.inr (Or.inl (h'.of_slots (svc_lock_slk hbi.ops h) hc))
-      · cases e
+    exact core_c2 hs hi (inv hj) (fun u hu hp => ((svc_core_pends (D := DV ti tables)
+      (pv := pv) (dv_intake htab) he).1 _ (hdvt u hu)).1 hp)
+      ((svc_core_cmp (cv := cv) he).linked hbi.ops) (ih.2.2 hc1)
   | fault σ a a' y y' _ hs state st' kind ink r safe b' hw' he hseg hk hsa hsa' ih =>
     exact ⟨.fault σ a a' y y' ih.1 hs state st' kind ink r safe b' hw' he (hseg.seg idG) hk
       hsa hsa', C1.cored _ _ _ w0,

@@ -5,7 +5,7 @@ This document lists the defects found in IronOxide between the first commit (Oct
 ## How to read it
 
 - **What counts.** A defect is something that was wrong and was then changed: flight code that misbehaved, a tool that accepted what it should refuse (or the reverse), a statement that was false or vacuous, a check that passed or failed for a reason other than the code under test. Changes of a configuration's numbers (a Budget, a deadline, a margin) and analysis FAILs the user accepted as margin are not listed.
-- **Entries.** Each entry has an identifier by area (K, HM, API, GEN, CC, LK, AN, PC, LT, PF, VJ, RG, PM), a date, and four parts: *Found by*, *What*, *Corrected*, *Assured now*. Small related defects are grouped under one identifier, so the 127 identifiers cover more than 127 defects.
+- **Entries.** Each entry has an identifier by area (K, HM, API, GEN, CC, LK, AN, PC, LT, PF, VJ, RG, PM), a date, and four parts: *Found by*, *What*, *Corrected*, *Assured now*. Small related defects are grouped under one identifier, so the 128 identifiers cover more than 128 defects.
 - **Assured now** names the proof, mutant, test or rig step that fails if the defect returns. Where there is none, or where the check has not been run again since a later change, the entry says so. Names of theorems, tests and mutants are as the sources had them on the entry's date; a later rename is not tracked here.
 - **Numbers** (counts, times, percentages) are quoted from the records of the date given, not re-measured for this document.
 - **Section 8** lists what was found and is still open.
@@ -18,7 +18,7 @@ Read in full: `docs/verification_plan.md` (its dated history and sections 5 and 
 
 | Section | Area | Identifiers |
 |---|---|---|
-| 1 | The Kernel (flight code) | K-1 to K-39 |
+| 1 | The Kernel (flight code) | K-1 to K-40 |
 | 2 | Hardware_Model, Target tables, layout | HM-1 to HM-7 |
 | 3 | Partition API | API-1 to API-5 |
 | 4 | Build-time tools | GEN-1 to 3, CC-1 to 4, LK-1 to 7, AN-1 to 5, PC-1 to 2, LT-1 to 3 |
@@ -233,6 +233,12 @@ All found by reading unless noted.
 - *Corrected:* pin ownership, on the user's decision; R15.8 and R17.8 are new. A Partition declares its pins (`pins = [..];`). The Generator refuses a pin the Target has not, a pin listed twice and a pin of two Partitions, and puts the Partition's pins into each of its channel records (`DmaCfg::pins`); the Config_Checker checks the two rules on the Task_Model. `dma_write_core` writes a pin-selection register (offsets 0x508 to 0x514) only with a value that disconnects the signal or names a pin of the record (`dma_pin_ok`); anything else is refused before any write, as the Partition's spatial violation.
 - *Assured now:* on the host, four tests on the entry cores (`a_pin_selection_of_a_pin_the_partition_does_not_declare_is_refused` and three more in `arch/cm4/chain_test.rs`); two fail without the check. On QEMU, the conformance case `fi-R17-8-undeclared-pin` (before: no violation recorded; after: one, of part2). Verus: the contracts of `dma_write_core` and `dma_pin_ok`, the supervisor call's statement (`svc_served`), and the Generator's `pins_ok` inside `owned`. Lean: `dma_pin_ok_iff` and `dma_write_core_undeclared` of the compiled functions (`Sched/PinOwned.lean`). Generator and Config_Checker unit tests, the read-back of the emitted table. Twelve new mutants, and the three on the acceptance line moved. Not run on the rig; every generated table and the flight binaries change.
 - *Left:* a Partition that holds the GPIO block or the GPIOTE in a window of its own drives every pin without the Kernel (the demo's part1, the pacemaker's `therapy`). Stated in the requirements' scope note, the design (implementation note 13) and `docs/partitioning_argument.md`.
+
+**K-40. A lock served right behind the entry that released a higher Task left the Job without a Budget event (high; 2026-12-29).**
+- *Found by:* a randomized run of the entry cores on the host (the audit of 2026-12-22, H4). Not seen on a board; the order itself (an interrupt taken between an `svc` instruction and its handler) was seen there for another call.
+- *What:* an entry that admits a higher Task disarms the executing Job's Budget event for the dispatch (`settle`). The lock's branch of `svc_core` wrote BASEPRI and did not call `apply_core`, the only service that changed the selection without it. A lock served next that raised the System_Ceiling to the admitted Task's Priority masked the Task again, and the Job went on in its Critical_Section with no Budget event until some other timed event: the audit's run reported the Overrun after 760,064 cycles against a Budget of 12,500 (R18.2; the blocking bound of the analysis).
+- *Corrected:* the lock's branch ends with `apply_core`, as the unlock's does. `settle` arms the Budget event again, at the instant it had, when no Task is admitted.
+- *Assured now:* on the host, `a_lock_behind_the_release_of_a_higher_task_keeps_the_budget_event` (`arch/cm4/chain_test.rs`), which fails without the correction, and two tests of the neighbouring orders. Verus: `Kernel::settle`'s clause `budget_covered`, carried by `apply_core` and stated by `svc_core` of a lock and an unlock. Two mutants (`svc-lock-leaves-the-budget-event-disarmed`, `settle-arms-no-event-for-a-job-that-goes-on`). Lean: the regenerated translation and the restated call order of a lock (`svc_core_sh`, `svc_lock_calls`). Not run on the rig; the flight binaries change, and Δ_lock_in is to be measured again.
 
 ## 2. The Hardware_Model, the Target tables and the layout
 

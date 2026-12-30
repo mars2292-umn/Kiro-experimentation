@@ -197,6 +197,19 @@ fn log_dispatched_with(control_offset: u64) -> (SeqKernel, SeqHw, ArchState, Dis
     cfg.tasks[2].offset = 400_000;
     cfg.tasks[6].offset = 300_000;
     cfg.tasks[FILTER as usize].offset = 10_000;
+    let (mut k, mut hw, mut state) = started(cfg);
+    // The time base at instant 0 releases `log`; its dispatch from the idle activity.
+    let (hop, safe) = timer_core(&mut k, &mut hw, &SeqTables, &mut state);
+    assert!(hop == 0 && !safe);
+    let (plan_l, safe) = irq_entry_core(&mut k, &mut hw, &SeqTables, &mut state, 36 + LOG as u32, 0, 0, 0xFFFF_FFF9);
+    assert!(!safe && plan_l.psp != 0 && k.top() == Some(LOG));
+    (k, hw, state, plan_l)
+}
+
+/// The Kernel of configuration `cfg` on the layout of these tests, after
+/// its start, at instant 0 with no Release taken in yet. (The first half
+/// of `log_dispatched_with`, its own function since 2026-12-29.)
+fn started(cfg: Config<NT, NR, NP>) -> (SeqKernel, SeqHw, ArchState) {
     let no_window = Interval { base: 0, size_log2: 5 };
     let part = |code: u32, ram: u32| crate::logic::mpu::PartitionLayout {
         code: Interval { base: code, size_log2: 15 },
@@ -227,12 +240,7 @@ fn log_dispatched_with(control_offset: u64) -> (SeqKernel, SeqHw, ArchState, Dis
     state.floor[2] = SEQ_RAM[2] + SEQ_STACK;
     state.booted = true;
     assert!(!start_core(&mut k, &mut hw, &SeqTables, &mut state));
-    // The time base at instant 0 releases `log`; its dispatch from the idle activity.
-    let (hop, safe) = timer_core(&mut k, &mut hw, &SeqTables, &mut state);
-    assert!(hop == 0 && !safe);
-    let (plan_l, safe) = irq_entry_core(&mut k, &mut hw, &SeqTables, &mut state, 36 + LOG as u32, 0, 0, 0xFFFF_FFF9);
-    assert!(!safe && plan_l.psp != 0 && k.top() == Some(LOG));
-    (k, hw, state, plan_l)
+    (k, hw, state)
 }
 
 /// The same, and then `log` was preempted by `filter` (part2, Priority 3)
@@ -1238,4 +1246,123 @@ fn each_partition_selects_its_own_pins_through_its_own_channel() {
     assert!(hw.written().is_empty());
     assert_eq!(events(&k, before, EV_DMA_REJECTED), 1);
     assert_eq!(events(&k, before, EV_PARTITION_RESTART), 1);
+}
+
+// ---------------------------------------------------------------------------
+// The audit of 2026-12-22, H4 (R18.2): a lock served right behind the entry
+// that admitted a higher Task.
+
+const SAMPLER: u8 = 6;
+/// part2.stats: Ceiling 3, `filter`'s Priority; `sampler` and `filter` may lock it.
+const STATS: u32 = 2;
+
+/// `sampler` (part2, Priority 1) executes from instant 0, `filter` (part2,
+/// Priority 3) has its first Release at tick 1,000, and no other Periodic
+/// Task has a Release before 200,000. Returns also the instant of
+/// `sampler`'s Budget event and the earliest of the other events.
+fn sampler_executes() -> (SeqKernel, HoldHw, ArchState, u64, u64) {
+    let mut cfg = config();
+    cfg.tasks[0].offset = 200_000;
+    cfg.tasks[2].offset = 400_000;
+    cfg.tasks[LOG as usize].offset = 600_000;
+    cfg.tasks[FILTER as usize].offset = 1_000;
+    let (mut k, base, mut state) = started(cfg);
+    let mut hw = HoldHw { base, pending: 0, compare: None };
+    let (hop, safe) = timer_core(&mut k, &mut hw, &SeqTables, &mut state);
+    assert!(hop == 0 && !safe);
+    let (plan, safe) = irq_entry_core(&mut k, &mut hw, &SeqTables, &mut state, 36 + SAMPLER as u32, 0, 0, 0xFFFF_FFF9);
+    assert!(!safe && plan.psp != 0 && k.top() == Some(SAMPLER));
+    let (budget, others) = k.budget_next().unwrap();
+    assert!(budget > 1_000, "the Budget event is after `filter`'s Release");
+    assert_eq!(others, Some(1_000));
+    (k, hw, state, budget, 1_000)
+}
+
+/// The time base's entry at tick `at` after `cycles` cycles of the Job.
+fn time_base(k: &mut SeqKernel, hw: &mut HoldHw, state: &mut ArchState, at: u64, cycles: u32) {
+    hw.base.now = at;
+    hw.base.cycles = cycles;
+    let (hop, safe) = timer_core(k, hw, &SeqTables, state);
+    assert!(hop == 0 && !safe);
+    hold_core(k, hw, &SeqTables, false, false);
+}
+
+/// The executing Job's lock or unlock of `stats`, with the entry's last step.
+fn stats_call(k: &mut SeqKernel, hw: &mut HoldHw, state: &mut ArchState, number: u8) -> u32 {
+    let mut frame = [STATS, 0, 0, 0, 0, 0, 0, 0];
+    let (hop, safe) = svc_core(k, hw, &SeqTables, state, &mut frame, number);
+    assert!(hop == 0 && !safe);
+    hold_core(k, hw, &SeqTables, false, false);
+    frame[0]
+}
+
+/// The order of the finding: the time base's interrupt is taken between
+/// `sampler`'s `svc` instruction and its handler. Its entry releases
+/// `filter`, pends its vector and disarms `sampler`'s Budget event for the
+/// dispatch; the lock, served next, raises the System_Ceiling to `filter`'s
+/// Priority, so the vector waits and `sampler` goes on in its
+/// Critical_Section. Its Budget event is armed again at the instant it had,
+/// and the compare with it; at that instant the Overrun is reported. Until
+/// 2026-12-29 the lock wrote BASEPRI and nothing else: no Budget event was
+/// armed, and the compare stood at the next event of another Task.
+#[test]
+fn a_lock_behind_the_release_of_a_higher_task_keeps_the_budget_event() {
+    let (mut k, mut hw, mut state, budget, release) = sampler_executes();
+    time_base(&mut k, &mut hw, &mut state, release, 400);
+    assert_eq!(k.select(), Some(FILTER));
+    assert_eq!(hw.pending, 36 + FILTER as u16);
+    assert_eq!(k.budget_next(), None, "disarmed for the dispatch");
+    // The lock's entry comes before the vector's (the supervisor call is
+    // above every dispatch vector).
+    assert_eq!(stats_call(&mut k, &mut hw, &mut state, super::entry::SVC_LOCK), 1);
+    assert_eq!(k.select(), None, "`filter` is not admitted under the Ceiling");
+    assert_eq!(k.top(), Some(SAMPLER));
+    assert_eq!(k.budget_next().map(|b| b.0), Some(budget), "the Budget event is armed again, at its instant");
+    assert_eq!(k.next_compare(), Some(budget));
+    assert_eq!(hw.compare, Some(budget), "and the compare is armed for it");
+    // `sampler` stays in its Critical_Section and has used 12,600 cycles
+    // of its 12,500 at the Budget event: the Overrun is reported there,
+    // and part2's response ends the Job.
+    let from = k.log_len();
+    hw.base.now = budget;
+    hw.base.cycles = 12_600;
+    let (hop, safe) = timer_core(&mut k, &mut hw, &SeqTables, &mut state);
+    assert!(!safe && hop != 0, "the Job is ended at its Budget event");
+    assert_eq!(events(&k, from, crate::logic::log::EV_OVERRUN), 1);
+}
+
+/// The other order, as before: the lock first, then the Release. The
+/// Budget event stays armed at the same instant.
+#[test]
+fn a_lock_before_the_release_of_a_higher_task_keeps_the_budget_event() {
+    let (mut k, mut hw, mut state, budget, release) = sampler_executes();
+    assert_eq!(stats_call(&mut k, &mut hw, &mut state, super::entry::SVC_LOCK), 1);
+    assert_eq!(k.budget_next().map(|b| b.0), Some(budget));
+    assert_eq!(hw.compare, Some(release), "the next event is `filter`'s Release");
+    time_base(&mut k, &mut hw, &mut state, release, 400);
+    assert_eq!(k.select(), None);
+    assert_eq!(k.budget_next().map(|b| b.0), Some(budget));
+    assert_eq!(hw.compare, Some(budget));
+    // The unlock admits `filter`: its vector is pended and the Budget
+    // event disarmed for the dispatch.
+    assert_eq!(stats_call(&mut k, &mut hw, &mut state, super::entry::SVC_UNLOCK), 1);
+    assert_eq!(k.select(), Some(FILTER));
+    assert_eq!(hw.pending, 36 + FILTER as u16);
+    assert_eq!(k.budget_next(), None);
+}
+
+/// A lock that masks nothing leaves the dispatch pended and the Budget
+/// event disarmed for it: `sampler`'s refused lock (a Resource of another
+/// Partition) behind `filter`'s Release.
+#[test]
+fn a_refused_lock_behind_a_release_leaves_the_dispatch_pended() {
+    let (mut k, mut hw, mut state, _, release) = sampler_executes();
+    time_base(&mut k, &mut hw, &mut state, release, 400);
+    let mut frame = [0u32; 8];
+    let (hop, safe) = svc_core(&mut k, &mut hw, &SeqTables, &mut state, &mut frame, super::entry::SVC_LOCK);
+    assert!(hop == 0 && !safe);
+    assert_eq!(frame[0], 0, "part0.state is not `sampler`'s to lock");
+    assert_eq!(k.select(), Some(FILTER));
+    assert_eq!(hw.pending, 36 + FILTER as u16);
+    assert_eq!(k.budget_next(), None);
 }
