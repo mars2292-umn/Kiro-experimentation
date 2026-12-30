@@ -51,8 +51,9 @@ PLUS: Final = "plus"
 _ATOMS: Final = re.compile(r"[0-9]+|[a-z]+|[A-Z]+|[\s\S]")
 _SURROGATE: Final = re.compile("[\ud800-\udfff]")
 
-# The exact rung starts from one group per vector of run lengths and merges pairs, which is quadratic in the
-# groups. With more groups than this the rung gives no Pattern; the range rung covers the strings.
+# The exact rung starts from one group per vector of run lengths and merges pairs: the cost of every pair once,
+# quadratic in the groups, and a scan of the pairs in each round. With more groups than this the rung gives no
+# Pattern; the range rung covers the strings.
 MERGE_LIMIT: Final = 64
 
 
@@ -220,45 +221,93 @@ def _cost(group: _Group, scorer: MDLScorer) -> float:
     return bits
 
 
+class Merger:
+    """The greedy merge of the exact rungs for one set of strings, kept from one limit to the next.
+
+    Pairs of one skeleton are merged, the smallest increase in description length first, until at most
+    ``limit`` groups are left. The merge down to a smaller limit goes on from where the one to a larger limit
+    ended, so the groups at every count are kept as they are reached; and the union and the cost of a pair are
+    computed once, when one of the two groups is new, and not again in every round. Both give the groups a
+    merge started afresh for each limit gives, at a fraction of the cost calls.
+    """
+
+    def __init__(self, groups: list[_Group], scorer: MDLScorer) -> None:
+        self._groups, self._scorer = groups, scorer
+        self._skeletons = len({group.skeleton for group in groups})
+        self._held: list[tuple[_Group, float, int]] | None = None  # a group, its cost, its number
+        self._pairs: dict[tuple[int, int], tuple[_Group, float]] = {}  # by the numbers of two groups: their union and its cost
+        self._reached: dict[int, list[_Group]] = {}  # by the number of groups left
+        self._numbers = 0
+
+    def _numbered(self, group: _Group, cost: float) -> tuple[_Group, float, int]:
+        self._numbers += 1
+        return group, cost, self._numbers
+
+    def _pair(self, a: tuple[_Group, float, int], b: tuple[_Group, float, int]) -> tuple[_Group, float]:
+        found = self._pairs.get((a[2], b[2]))
+        if found is None:
+            union = a[0].union(b[0])
+            found = self._pairs[a[2], b[2]] = (union, _cost(union, self._scorer))
+        return found
+
+    def at(self, limit: int) -> list[_Group] | None:
+        """The groups merged down to at most ``limit``; ``None`` when they have more skeletons than that, or are more than ``MERGE_LIMIT``."""
+        if len(self._groups) <= limit:
+            return self._groups
+        if self._skeletons > limit or len(self._groups) > MERGE_LIMIT:
+            return None
+        if self._held is None:
+            self._held = [self._numbered(group, _cost(group, self._scorer)) for group in self._groups]
+        held = self._held
+        while len(held) > limit:
+            best: tuple[float, int, int, _Group, float] | None = None
+            for i, a in enumerate(held):
+                for j in range(i + 1, len(held)):
+                    b = held[j]
+                    if a[0].skeleton != b[0].skeleton:
+                        continue
+                    union, cost = self._pair(a, b)
+                    if best is None or cost - a[1] - b[1] < best[0]:
+                        best = (cost - a[1] - b[1], i, j, union, cost)
+            assert best is not None  # as many skeletons as the limit at most, so two groups share one
+            _, i, j, union, cost = best
+            gone = (held[i][2], held[j][2])
+            self._pairs = {pair: found for pair, found in self._pairs.items() if pair[0] not in gone and pair[1] not in gone}
+            held = [entry for index, entry in enumerate(held) if index not in (i, j)]
+            held.append(self._numbered(union, cost))
+            held.sort(key=lambda entry: entry[0].key)
+            self._held = held
+            self._reached[len(held)] = [group for group, _, _ in held]
+        return self._reached[limit]
+
+
 def _merged(groups: list[_Group], limit: int, scorer: MDLScorer) -> list[_Group] | None:
     """Merge pairs of one skeleton, the smallest increase in description length first, until at most ``limit`` are left."""
-    if len(groups) <= limit:
-        return groups
-    if len({group.skeleton for group in groups}) > limit or len(groups) > MERGE_LIMIT:
-        return None
-    held = [(group, _cost(group, scorer)) for group in groups]
-    while len(held) > limit:
-        best: tuple[float, int, int, _Group, float] | None = None
-        for i, (a, cost_a) in enumerate(held):
-            for j in range(i + 1, len(held)):
-                b, cost_b = held[j]
-                if a.skeleton != b.skeleton:
-                    continue
-                union = a.union(b)
-                cost = _cost(union, scorer)
-                if best is None or cost - cost_a - cost_b < best[0]:
-                    best = (cost - cost_a - cost_b, i, j, union, cost)
-        assert best is not None  # as many skeletons as the limit at most, so two groups share one
-        _, i, j, union, cost = best
-        held = [entry for index, entry in enumerate(held) if index not in (i, j)]
-        held.append((union, cost))
-        held.sort(key=lambda entry: entry[0].key)
-    return [group for group, _ in held]
+    return Merger(groups, scorer).at(limit)
 
 
-def induce_at(strings: Iterable[str], rung: Rung, scorer: MDLScorer) -> Ast | None:
+def induce_at(strings: Iterable[str], rung: Rung, scorer: MDLScorer, mergers: dict[int, Merger] | None = None) -> Ast | None:
     """The Pattern of a rung for the strings, as an AST, or ``None`` when the rung has none.
 
     A rung has no Pattern for no strings, for a string holding a lone
     surrogate, when the strings have more atom-class sequences at its level
     than its limit, and, at the exact rung, for more than ``MERGE_LIMIT``
     vectors of run lengths. The result depends on the set of strings only.
+
+    ``mergers`` is a dict the caller keeps for one set of strings and one
+    scorer: the exact rungs of that set then share one merge (``Merger``)
+    in place of one for each limit. It changes no result.
     """
     distinct = sorted(set(strings))
     if not distinct or any(_SURROGATE.search(text) for text in distinct):
         return None
     if rung.mode == EXACT:
-        groups = _merged(_groups(distinct, rung.level, by_lengths=True), rung.limit, scorer)
+        merger = mergers.get(rung.level) if mergers is not None else None
+        if merger is None:
+            merger = Merger(_groups(distinct, rung.level, by_lengths=True), scorer)
+            if mergers is not None:
+                mergers[rung.level] = merger
+        groups = merger.at(rung.limit)
     else:
         groups = _groups(distinct, rung.level)
         if len(groups) > rung.limit:
@@ -328,8 +377,9 @@ def induce(strings: Collection[str], ctx: InferenceContext, path: Path, *, recor
     chosen, found.sample = sample_indices(len(distinct), size, ctx.rng(TECHNIQUE, render(path)))
     sampled = distinct if found.sample is None else {distinct[index] for index in chosen.tolist()}
     seen: set[str] = set()
+    mergers: dict[int, Merger] = {}  # of the sampled strings
     for rung in rungs(limit):
-        ast = induce_at(sampled, rung, ctx.scorer)  # type: ignore[arg-type]
+        ast = induce_at(sampled, rung, ctx.scorer, mergers)  # type: ignore[arg-type]
         if ast is None:
             continue
         source = print_pattern(ast)

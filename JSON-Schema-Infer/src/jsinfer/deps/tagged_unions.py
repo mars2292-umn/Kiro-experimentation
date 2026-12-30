@@ -30,7 +30,8 @@ How a tree is grown
     and collapses a split unless the tree with it is shorter than the tree
     without it, the cost of the split counted. So every retained split
     lowers the total description length compared with the same tree without
-    it. Splits are scanned in code-point order of the property, then in
+    it. Splits are scanned over the properties every object holds and then
+    over the others, each in code-point order of the property, then in
     canonical order of the value, and the first of equal splits is taken.
 
 What the search reads
@@ -167,7 +168,11 @@ def fit_tree(features: Mapping[str, np.ndarray], target: np.ndarray, ctx: Infere
     deepest, most = int(ctx.resources.read(resources.TREES_MAX_DEPTH)), int(ctx.resources.read(resources.TREES_MAX_VALUES))
     labels = np.unique(np.asarray(target), return_inverse=True)[1].astype(np.int64)
     classes = int(labels.max()) + 1 if len(labels) else 0
-    names = sorted(features)
+    # A property every object holds comes before one some object lacks: of two splits that separate the classes
+    # equally well, the one on the value of a property all objects have is taken, not the one on the absence of
+    # a field. The absence of one optional field of a shape separates the shapes exactly as their tag does, and
+    # with the names alone deciding, a tag called `kind` or `type` lost to a field called `code`.
+    names = sorted(features, key=lambda name: (bool((np.asarray(features[name]) == ABSENT).any()), name))
     packed: dict[str, tuple[np.ndarray, list[int]]] = {}
     for name in names:
         values, inverse, counts = np.unique(np.asarray(features[name]), return_inverse=True, return_counts=True)

@@ -161,12 +161,13 @@ def pattern_support(
     if not tested:
         return {candidate.pattern: {"documents": len(documents), "held_out": 0, "untested": True} for candidate in candidates}
     induced: dict[tuple[int, induction.Rung], patterns.Ast | None] = {}
+    mergers: dict[int, dict[int, induction.Merger]] = {}  # by fold: the merge its exact rungs share
     found: dict[str, Facts | None] = {}
     for candidate in candidates:
         facts: Facts | None = None
         for index, alone, others in tested:
             if (index, candidate.rung) not in induced:
-                induced[index, candidate.rung] = induction.induce_at(others, candidate.rung, ctx.scorer)  # type: ignore[arg-type]
+                induced[index, candidate.rung] = induction.induce_at(others, candidate.rung, ctx.scorer, mergers.setdefault(index, {}))  # type: ignore[arg-type]
             ast = induced[index, candidate.rung]
             unmatched = len(alone) if ast is None else sum(1 for text in alone if patterns.match(ast, text) is None)
             if unmatched:

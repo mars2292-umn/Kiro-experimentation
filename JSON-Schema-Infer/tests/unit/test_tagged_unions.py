@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import random
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ from jsinfer.config.run_config import RunConfiguration
 from jsinfer.core.observations import build_store
 from jsinfer.core.schema_model import SchemaNode, node_to_document
 from jsinfer.core.views import FlagSet, View, root_view
+from jsinfer.io.validator import Validator
 from jsinfer.deps.tagged_unions import (
     BRANCH_SUPPORT,
     KIND,
@@ -132,6 +134,25 @@ def test_ties_go_to_the_first_property_and_the_order_of_the_objects_changes_noth
     order = np.random.default_rng(0).permutation(40)
     shuffled = fit_tree({name: held[order] for name, held in features.items()}, target[order], ctx)
     assert shuffled == fit_tree(features, target, ctx)
+
+
+def test_of_equal_splits_the_one_on_a_property_every_object_holds_is_taken(ctx_of) -> None:
+    # `a` is absent (0) where `t` is 2: its absence separates the classes exactly as the value of `t` does.
+    ctx = ctx_of()
+    target = np.array([1] * 20 + [0] * 20)
+    features = {"a": codes("1" * 20 + "0" * 20)["f0"], "t": codes("1" * 20 + "2" * 20)["f0"]}
+    assert fit_tree(features, target, ctx).splits == (Split("t", 1),)
+    assert fit_tree({"a": features["a"]}, target, ctx).splits == (Split("a", 0),)  # alone, the absence is split on
+
+
+@pytest.mark.parametrize("tag", ["a_kind", "kind", "type", "zz"])
+def test_the_discriminator_is_found_whatever_its_name(ctx_of, tag: str) -> None:
+    # Two shapes with two optional fields each. The tree of `at` split on the absence of `code` when the tag's
+    # name sorted after it, so the tag was tested by no split and was no candidate.
+    documents = [{tag: "alert", "code": number % 7, "at": f"t{number}"} for number in range(40)]
+    documents += [{tag: "note", "body": f"b{number}", "from": f"f{number % 5}"} for number in range(40)]
+    mined = mine_candidates(view(documents), [], ctx_of())
+    assert [candidate.name for candidate in mined.candidates] == [tag] and {split.feature for split in mined.splits} == {tag}
 
 
 # --- 44.2 the candidates -------------------------------------------------------------------------
@@ -473,3 +494,41 @@ def test_without_the_technique_the_variants_are_emitted(tmp_path: Path) -> None:
     entries = [entry for entry in off.report["decisions"] if entry["kind"] == KIND]
     assert entries and all(entry["method"] == "fallback" and entry["details"]["fallback"] == {"technique": TECHNIQUE, "reason": "disabled"} for entry in entries)
     assert node_to_document(SchemaNode()) == {}
+
+
+# --- a branch that becomes a Shared_Definition ---------------------------------------------------
+
+
+def events(count: int, kinds: Any, seed: int = 5) -> list[dict[str, Any]]:
+    """Documents with the same tagged record under ``first`` and ``second``: an alert, or one of the ``kinds``."""
+    rng = random.Random(seed)
+
+    def event() -> dict[str, Any]:
+        if rng.random() < 0.5:  # noqa: PLR2004
+            return {"a_kind": "alert", "level": rng.randrange(5), "text": f"t{rng.randrange(900)}"}
+        return {"a_kind": kinds(rng), "door": rng.randrange(40), "by": f"u{rng.randrange(900)}"}
+
+    return [{"first": event(), "second": event()} for _ in range(count)]
+
+
+@pytest.mark.parametrize(("count", "kinds"), [
+    (60, lambda rng: "".join(rng.choice("abcdefghij") for _ in range(rng.choice((4, 5))))),  # values seen once each: no enum of its own
+    (300, lambda rng: rng.choice(["open", "close", "hold"])),
+])  # fmt: skip
+def test_a_branch_that_becomes_a_shared_definition_keeps_the_discriminators_constraint(tmp_path: Path, count: int, kinds: Any) -> None:
+    # The definition is inferred from the union of its sites by a walk that does not know it is a branch. With
+    # values seen once each the tag was left with a Pattern, and an alert with the other branch's fields passed.
+    documents = events(count, kinds)
+    result = infer(documents, tmp_path)
+    tags = {name: body["properties"]["a_kind"] for name, body in result.document["$defs"].items() if "a_kind" in body.get("properties", {})}
+    held = sorted({value for document in documents for value in (document["first"]["a_kind"], document["second"]["a_kind"])} - {"alert"})
+    assert sorted(((tag.get("const"), tag.get("enum")) for tag in tags.values()), key=str) == sorted([("alert", None), (None, held)], key=str)
+    records_of = records(result)
+    for name, tag in tags.items():
+        keyword = "const" if "const" in tag else "enum"
+        assert records_of[f"/$defs/{name}/properties/a_kind/{keyword}"]["details"]["discriminator"] == "a_kind"
+    compiled = Validator().compile(result.document)
+    crossed = {"first": {"a_kind": "alert", "door": 3, "by": "u1"}, "second": documents[0]["second"]}
+    assert all(Validator().is_valid(compiled, document) for document in documents) and not Validator().is_valid(compiled, crossed)
+    off = infer(documents, tmp_path, **{"techniques.structure.shared_defs": False})
+    assert not Validator().is_valid(Validator().compile(off.document), crossed)

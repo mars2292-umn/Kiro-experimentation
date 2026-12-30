@@ -560,11 +560,63 @@ def _pairs(sites: Sequence[_ObjectSite], split: Mapping[tuple[int, int], None]) 
     return [(a, b) for _, a, b in ranked]
 
 
+_TAG_KEYWORDS: Final = ("const", "enum", "not")
+
+
+def _discriminator(model: SchemaModel, body: SchemaNode) -> tuple[str, str, ProvenanceRecord] | None:
+    """The Discriminator a definition's body constrains as the branch of a Tagged_Union (10.4): its name, the
+    keyword and the record; ``None`` for a body that is no such branch."""
+    properties = body.kw.get("properties") if body.boolean is None else None
+    for key in sorted(properties) if isinstance(properties, dict) else ():
+        for keyword in _TAG_KEYWORDS:
+            record = model.provenance.get(ConstraintId(properties[key].nid, keyword))
+            if isinstance(record, ProvenanceRecord) and record.details.get("discriminator") == key:
+                return key, keyword, record
+    return None
+
+
+def _constrain_again(body: SchemaNode, fresh: Built, union: View, tag: tuple[str, str, ProvenanceRecord]) -> dict[ConstraintId, ProvenanceRecord] | None:
+    """Put the Discriminator's Constraint of a Tagged_Union branch on the same subschema inferred afresh.
+
+    The fresh walk does not know that the subschema is a branch, so what tells it from the other branches would
+    depend on the ordinary enum decision. A dedicated branch names the values its objects hold, now those of
+    every site; the open fallback branch keeps its ``not``. Returns the records of the Constraint, or ``None``
+    when the fresh subschema has no place for it (it is no Record with the property).
+    """
+    key, keyword, record = tag
+    properties = fresh.node.kw.get("properties") if fresh.node.boolean is None else None
+    child = properties.get(key) if isinstance(properties, dict) else None
+    if child is None or child.boolean is not None or _is_reference(child) or key not in (fresh.node.kw.get("required") or ()):
+        return None
+    for stale in _TAG_KEYWORDS:
+        if stale in child.kw:
+            del child.kw[stale]
+            fresh.records.pop(ConstraintId(child.nid, stale), None)
+    old = body.kw["properties"][key]
+    if keyword == "not":
+        inner = old.kw["not"]
+        child.kw["not"] = inner
+        return {ConstraintId(child.nid, "not"): record, ConstraintId(inner.nid, "enum"): record}
+    ids = np.unique(union.of_type(JType.OBJECT).child_key(key).array("value"))
+    values = [union.store.values[value_id] for value_id in ids.tolist() if value_id >= 0]
+    if not values:
+        return None
+    keyword = "const" if len(values) == 1 else "enum"
+    child.kw[keyword] = values[0] if len(values) == 1 else values
+    return {ConstraintId(child.nid, keyword): record}
+
+
 def _merge(model: SchemaModel, pair: tuple[_ObjectSite, _ObjectSite], judged: Judged, positions: Mapping[int, _Position], ctx: InferenceContext) -> None:
-    """Replace two sites by references to one definition, inferred by the walk from the union of their views."""
+    """Replace two sites by references to one definition, inferred by the walk from the union of their views.
+
+    A site that is the branch of a Tagged_Union keeps what tells it from the other branches: the definition
+    gets the Discriminator's Constraint again, over the values of both sites, where it has a place for it.
+    """
     from jsinfer.structure.analyzer import StructureAnalyzer  # noqa: PLC0415 - the analyzer imports this module
 
     built = StructureAnalyzer().walk(judged.union, ctx)
+    tags = [(site.node, tag) for site in pair if (tag := _discriminator(model, site.node)) is not None]
+    tagged = (_constrain_again(tags[0][0], built, judged.union, tags[0][1]) or {}) if tags else {}
     definition = Definition(built.node, [], tuple(site for held in pair for site in held.sites), SHARED_DEFS, judged.template)
     model.provenance.update(built.records)
     model.sites.update(built.analyzed)
@@ -574,6 +626,7 @@ def _merge(model: SchemaModel, pair: tuple[_ObjectSite, _ObjectSite], judged: Ju
             positions[site.node.nid].put(reference.node)
             definition.references.append(reference)
             _discard(model, site.node, ctx.report)
+    model.provenance.update(tagged)
     name = install(model, [*built.definitions, definition])[-1]
     for site in pair:
         if site.name is not None:
@@ -843,9 +896,10 @@ def reinfer(model: SchemaModel, name: str, views: Sequence[View], ctx: Inference
     what the fresh analysis recorded for the subschemas in their places is forgotten. What the first site
     recorded alone is forgotten with the old body.
 
-    The body is left as the first site inferred it, with its records and entries, in two cases: the union is
-    found to be a recursion, which no site alone was, or a reference of the body has no place in the fresh
-    subschema.
+    The body is left as the first site inferred it, with its records and entries, in three cases: the union is
+    found to be a recursion, which no site alone was; a reference of the body has no place in the fresh
+    subschema; or the body is the branch of a Tagged_Union and the fresh subschema has no place for the
+    Discriminator's Constraint. Where it has, the Constraint is put on it again (``_constrain_again``).
     """
     from jsinfer.structure.analyzer import StructureAnalyzer  # noqa: PLC0415 - the analyzer imports this module
 
@@ -858,7 +912,9 @@ def reinfer(model: SchemaModel, name: str, views: Sequence[View], ctx: Inference
     first = report.mark()
     built = StructureAnalyzer().walk(union, ctx)
     kept = None if built.definitions else _kept_references(body, built.node)
-    if kept is None:
+    tag = _discriminator(model, body)
+    tagged = _constrain_again(body, built, union, tag) if kept is not None and tag is not None else {}
+    if kept is None or tagged is None:
         report.forget_between(first, report.mark())
         return False
     # The old body leaves the model, short of its references.
@@ -880,6 +936,7 @@ def reinfer(model: SchemaModel, name: str, views: Sequence[View], ctx: Inference
         position.put(reference)
     live = {node.nid: None for _, node in walk(built.node)}
     model.provenance.update({constraint: record for constraint, record in built.records.items() if constraint.nid in live and constraint.nid not in moved})
+    model.provenance.update(tagged)
     model.sites.update({nid: held for nid, held in built.analyzed.items() if nid in live})
     defs[name] = model.definitions[name].body = built.node
     return True

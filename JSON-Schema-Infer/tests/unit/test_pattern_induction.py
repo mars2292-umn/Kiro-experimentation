@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import random
 from typing import Any
 
 import pytest
@@ -131,6 +132,71 @@ def test_more_profiles_than_the_maximum_are_merged_down_or_widened() -> None:
     assert printed(shapes, Rung(LETTERS, RANGE, 3)) is None
     many = [str(10**n) for n in range(P.MERGE_LIMIT + 1)]
     assert printed(many, Rung(OBSERVED, EXACT, 4)) is None and printed(many, Rung(OBSERVED, PLUS, 4)) == "^(?:[0-9]+)$(?!\\n)"
+
+
+def _merged_afresh(groups: list[Any], limit: int) -> list[Any] | None:
+    """The merge as it is defined: started again for the limit, the cost of every pair taken in every round."""
+    if len(groups) <= limit:
+        return groups
+    if len({group.skeleton for group in groups}) > limit or len(groups) > P.MERGE_LIMIT:
+        return None
+    held = [(group, P._cost(group, SCORER)) for group in groups]
+    while len(held) > limit:
+        best: tuple[float, int, int, Any, float] | None = None
+        for i, (a, cost_a) in enumerate(held):
+            for j in range(i + 1, len(held)):
+                b, cost_b = held[j]
+                if a.skeleton != b.skeleton:
+                    continue
+                union = a.union(b)
+                cost = P._cost(union, SCORER)
+                if best is None or cost - cost_a - cost_b < best[0]:
+                    best = (cost - cost_a - cost_b, i, j, union, cost)
+        assert best is not None
+        _, i, j, union, cost = best
+        held = [entry for index, entry in enumerate(held) if index not in (i, j)]
+        held.append((union, cost))
+        held.sort(key=lambda entry: entry[0].key)
+    return [group for group, _ in held]
+
+
+def test_one_merge_kept_for_every_limit_gives_the_groups_of_a_merge_started_afresh() -> None:
+    rng = random.Random(42)
+    for case in range(60):
+        size = rng.randrange(1, 70)
+        if case % 3 == 0:
+            strings = ["a" * rng.randrange(1, 9) + "-" + "1" * rng.randrange(1, 9) for _ in range(size)]
+        elif case % 3 == 1:
+            strings = [rng.choice(["x", "Y2", "z-"]) * rng.randrange(1, 6) + "7" * rng.randrange(0, 7) for _ in range(size)]
+        else:
+            strings = ["q" * rng.randrange(1, 80) for _ in range(size)]
+        groups = P._groups(sorted(set(strings)), OBSERVED, by_lengths=True)
+        merger = P.Merger(groups, SCORER)
+        for limit in rng.sample(range(1, 9), 8):  # asked in any order, and a limit asked twice
+            expected = _merged_afresh(groups, limit)
+            for found in (merger.at(limit), merger.at(limit), P.Merger(groups, SCORER).at(limit)):
+                assert (found is None) == (expected is None)
+                assert found is None or [(g.key, g.skeleton) for g in found] == [(g.key, g.skeleton) for g in expected]
+
+
+def test_the_exact_rungs_of_one_set_of_strings_share_the_costs_of_their_pairs(monkeypatch: pytest.MonkeyPatch) -> None:
+    strings = ["a" * (1 + i % 8) + "-" + "1" * (1 + i // 8) for i in range(P.MERGE_LIMIT)]  # as many vectors of run lengths as are merged
+    calls = [0]
+    held = P._cost
+
+    def counted(group: Any, scorer: MDLScorer) -> float:
+        calls[0] += 1
+        return held(group, scorer)
+
+    monkeypatch.setattr(P, "_cost", counted)
+    alone = [printed(strings, rung) for rung in P.rungs(4)]
+    separate, calls[0] = calls[0], 0
+    mergers: dict[int, P.Merger] = {}
+    together = [None if (ast := P.induce_at(strings, rung, SCORER, mergers)) is None else P.print_pattern(ast) for rung in P.rungs(4)]
+    assert together == alone and alone[0] is not None and alone[0] != alone[3]
+    # A pair is costed once: the 64 groups, their 2,016 pairs, and each of the 63 unions with the groups left beside it.
+    levels = len({rung.level for rung in P.rungs(4) if rung.mode == EXACT})
+    assert calls[0] <= levels * (64 + 64 * 63 // 2 + sum(range(1, 64))) and calls[0] < separate
 
 
 def test_the_maximum_is_a_resource_parameter(make_ctx: Any) -> None:
