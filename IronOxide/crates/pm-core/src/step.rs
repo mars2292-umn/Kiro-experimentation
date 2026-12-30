@@ -109,7 +109,7 @@ use crate::params::{interval_of_ppm, Params};
 #[allow(unused_imports)]
 use crate::state::{allowed, own_of, params_of, same_set, same_timing};
 use crate::rate::{fallback_interval, sensor_next, smoothed, interval_of, ATR_COUNT, NOISE_INTERVAL_US};
-use crate::state::{AtrPhase, Pending, State, Therapy};
+use crate::state::{AtrPhase, ChamberState, Pending, State, Therapy};
 use crate::time::Micros;
 
 /// Property P1 as a statement about a state (investigation of 2026-11-24):
@@ -675,12 +675,17 @@ const fn is_pvc(p: &Params, st: &State) -> bool {
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).chamber@[0].unconfirmed == (*st).chamber@[0].unconfirmed && (^st).chamber@[1].unconfirmed == (*st).chamber@[1].unconfirmed))]
 // 2026-12-11: the staged set is as it was (for `sets_single` through the step).
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).staged == (*st).staged))]
+// 2026-12-29 (audit of 2026-12-22, finding H5): an event applied once more,
+// or a Pace of the beat the Chamber's last event was, leaves the record of
+// the cardiac cycle.
+#[cfg_attr(creusot, creusot_std::macros::ensures(again ==> (^st).last_cycle == (*st).last_cycle && (^st).cycle_known == (*st).cycle_known))]
 #[inline(always)]
 fn ventricular_event(p: &Params, st: &mut State, v: Micros, paced: bool, pvc: bool, again: bool) {
     let ch = &mut st.chamber[Chamber::V.index()];
     // `again`: the event was applied already and is applied once more under
     // another set of parameters (`switched`, at the report of a Pace that
-    // was accounted). What an event does once to the record of the cycles
+    // was accounted), or it is a Pace of the beat the Chamber's last event
+    // was (`same_beat`). What an event does once to the record of the cycles
     // is not done again: the cycle's length, ATR's counts and the PVARP
     // Extension's two flags stand as the first application left them
     // (finding B55, 2026-12-20: the cycle was recorded as 0, so Rate
@@ -900,6 +905,10 @@ fn atr_atrial(st: &mut State, a: Micros) -> bool {
 // state is as it was (for `account`'s clauses on a Pace to come).
 #[cfg_attr(creusot, creusot_std::macros::ensures(!(p.mode.paces == Chambers::V || p.mode.paces == Chambers::Both) ==> (^st).chamber@[1] == (*st).chamber@[1]))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).staged == (*st).staged))]
+// 2026-12-29 (audit of 2026-12-22, finding H5): an event applied once more,
+// or a Pace of the beat the Chamber's last event was, leaves the record of
+// the cardiac cycle.
+#[cfg_attr(creusot, creusot_std::macros::ensures(again ==> (^st).last_cycle == (*st).last_cycle && (^st).cycle_known == (*st).cycle_known))]
 #[inline(always)]
 fn atrial_event(p: &Params, st: &mut State, a: Micros, paced: bool, starts_av: bool, again: bool) {
     let based = ventricular_based(p);
@@ -949,6 +958,36 @@ fn atrial_event(p: &Params, st: &mut State, a: Micros, paced: bool, starts_av: b
     }
 }
 
+/// Whether a Pace of `c` reported at `at` belongs to the beat of the
+/// Chamber's last event, which the state has applied already (audit of
+/// 2026-12-22, finding H5). It does where it comes inside the refractory
+/// period that event began (the VRP, or the ARP for the atrium) and is one
+/// of two things:
+///
+/// - a Pace the state did not have pending at this instant (`expected` is
+///   false): a Sense started the interval again too late for the compare
+///   to be withdrawn (design PD-04), and both occurred, the Sense first;
+/// - in a triggered Mode, the Pace of a Sense (PM5.4), which follows the
+///   Sense by the lead of its arming.
+///
+/// Such a Pace is the Chamber's event from its instant (the refractory
+/// period and the escape interval start again) and no new cardiac cycle:
+/// the cycle's length, ATR's counts and the PVARP Extension's flags stand
+/// as the first event of the beat left them. Until 2026-12-29 the Pace
+/// was recorded as a cycle of the distance between the two (0.2 ms in the
+/// audit's run), from which Rate Smoothing down gave the URL interval for
+/// the next cycle and let it grow by its percentage per cycle, and the
+/// Dynamic AV Delay gave its minimum. An instant not after the Chamber's
+/// last event counts as inside the period.
+#[inline(always)]
+fn same_beat(p: &Params, ch: &ChamberState, c: Chamber, at: Micros, expected: bool) -> bool {
+    let period = match c {
+        Chamber::A => p.arp,
+        Chamber::V => p.vrp,
+    };
+    ch.seen && at.elapsed_since(ch.last) < period && (!expected || (matches!(p.mode.response, Response::Triggered) && !ch.last_paced))
+}
+
 /// A Pace of `c` at `at`.
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).therapy == (*st).therapy))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(!((*st).pvarp_extended && (*st).pvarp_extended_last_cycle) ==> !((^st).pvarp_extended && (^st).pvarp_extended_last_cycle)))]
@@ -969,11 +1008,15 @@ fn atrial_event(p: &Params, st: &mut State, a: Micros, paced: bool, starts_av: b
 // 2026-12-11: an atrial Pace in a Mode that does not pace the ventricle leaves the ventricle's part of the state.
 #[cfg_attr(creusot, creusot_std::macros::ensures(c == Chamber::A && !(p.mode.paces == Chambers::V || p.mode.paces == Chambers::Both) ==> (^st).chamber@[1] == (*st).chamber@[1]))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).staged == (*st).staged))]
+// 2026-12-29 (audit of 2026-12-22, finding H5): an event applied once more,
+// or a Pace of the beat the Chamber's last event was, leaves the record of
+// the cardiac cycle.
+#[cfg_attr(creusot, creusot_std::macros::ensures(again ==> (^st).last_cycle == (*st).last_cycle && (^st).cycle_known == (*st).cycle_known))]
 #[inline(always)]
-fn apply_pace(p: &Params, st: &mut State, c: Chamber, at: Micros) {
+fn apply_pace(p: &Params, st: &mut State, c: Chamber, at: Micros, again: bool) {
     match c {
-        Chamber::A => atrial_event(p, st, at, true, true, false),
-        Chamber::V => ventricular_event(p, st, at, true, false, false),
+        Chamber::A => atrial_event(p, st, at, true, true, again),
+        Chamber::V => ventricular_event(p, st, at, true, false, again),
     }
 }
 
@@ -1024,7 +1067,7 @@ fn account(p: &Params, st: &mut State, c: Chamber, instant: Micros, live: bool) 
     // was inferred from the ventricle's flag instead of asked of the driver.
     let spent = st.chamber[c.index()].unconfirmed;
     if pending.armed && instant.is_at_or_after(pending.at) && !spent && live {
-        apply_pace(p, st, c, pending.at);
+        apply_pace(p, st, c, pending.at, false);
         st.chamber[c.index()].unconfirmed = true;
     }
 }
@@ -1646,6 +1689,14 @@ fn sense(p: &Params, before: &State, chamber: Chamber, at: Micros) -> (State, Ar
                 Chamber::A => p.arp,
                 Chamber::V => p.vrp,
             };
+            // The beat's cardiac cycle ends at the Sense (2026-12-29, with
+            // finding H5 of the audit of 2026-12-22). Until then it was
+            // left to the Pace, which recorded the distance from this
+            // Sense to itself, the lead of its arming, as the cycle.
+            if st.chamber[chamber.index()].seen {
+                st.last_cycle = at.elapsed_since(st.chamber[chamber.index()].last);
+                st.cycle_known = true;
+            }
             let ch = &mut st.chamber[chamber.index()];
             ch.seen = true;
             ch.last = at;
@@ -1859,9 +1910,14 @@ pub fn step(p: &Params, s: &State, e: Event, live: [bool; 2]) -> (State, Arming)
             // A Pace the state no longer had pending at this instant: a
             // Sense moved or withdrew it too late for the compare (PD-04).
             let expected = ch.unconfirmed || (ch.pending.armed && at.is_at_or_after(ch.pending.at));
+            // A Pace of a beat the state has applied already: one that was
+            // accounted before its report, or one that follows the
+            // Chamber's last event at once (`same_beat`). The record of
+            // the cycles is not written a second time for it.
+            let again = ch.unconfirmed || same_beat(p, &ch, chamber, at, expected);
             if st.change_waiting && is_timing(p, chamber) {
                 // The State machine: the change in force from this event.
-                let np = switched(&mut st, chamber, at, true, ch.unconfirmed);
+                let np = switched(&mut st, chamber, at, true, again);
                 st.chamber[chamber.index()].unconfirmed = false;
                 arm_difference(&np, &before, &st, &mut out);
                 set_pace(&mut out, chamber, arm_from(&np, &st, chamber));
@@ -1879,7 +1935,7 @@ pub fn step(p: &Params, s: &State, e: Event, live: [bool; 2]) -> (State, Arming)
                 return (st, out);
             }
             if !ch.unconfirmed {
-                apply_pace(p, &mut st, chamber, at);
+                apply_pace(p, &mut st, chamber, at, again);
             } else if ch.last_paced && at.0 != ch.last.0 && !coupled(p) {
                 // A Pace already applied, reported at another instant than
                 // the state had it pending (an arming the hardware layer
@@ -1888,8 +1944,11 @@ pub fn step(p: &Params, s: &State, e: Event, live: [bool; 2]) -> (State, Arming)
                 // unless a Sense has started it again since. In a Mode of
                 // both Chambers the other Chamber's instants hang on this
                 // one and events of it may have come since, so the state
-                // stands.
-                apply_pace(p, &mut st, chamber, at);
+                // stands. The cycle recorded when the Pace was accounted
+                // stands too (2026-12-29, with finding H5 of the audit of
+                // 2026-12-22: until then a second cycle was recorded here,
+                // of the distance between the two instants).
+                apply_pace(p, &mut st, chamber, at, true);
             }
             st.chamber[chamber.index()].unconfirmed = false;
             arm_difference(p, &before, &st, &mut out);

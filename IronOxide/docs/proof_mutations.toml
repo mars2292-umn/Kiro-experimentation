@@ -11040,3 +11040,29 @@ replace = "        let mut hw = Driver::resume(board::Board { words: board }, *d
 expect = ["proof failed", "vc_init"]
 package = "pacemaker-therapy-proof"
 prover = "creusot"
+
+# 2026-12-29 (audit of 2026-12-22, finding H5: a Pace just after a Sense was
+# recorded as a cardiac cycle of the distance between the two, and Rate
+# Smoothing down then paced at the URL). A Pace of the beat the Chamber's
+# last event was is applied as an event applied once more; what such an
+# event leaves is stated on the two event functions: the record of the
+# cardiac cycle.
+[[mutation]]
+id = "pm-step-ventricular-event-records-a-cycle-again"
+kills = "ventricular_event's clause of 2026-12-29: an event applied once more leaves the cycle's length and that one is known; with the cycle recorded whatever `again` says (the code before finding B55, and what finding H5 reached by a Pace just after a Sense), the clause is not proven"
+file = "crates/pm-core/src/step.rs"
+find = "    if ch.seen && !again {\n        st.last_cycle = v.elapsed_since(ch.last);\n"
+replace = "    if ch.seen {\n        st.last_cycle = v.elapsed_since(ch.last);\n"
+expect = ["proof failed", "vc_ventricular_event"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-step-atrial-event-records-a-cycle-again"
+kills = "atrial_event's clause of 2026-12-29: an event applied once more leaves the cycle's length and that one is known; with the atrial cycle taken whatever `again` says, the clause is not proven"
+file = "crates/pm-core/src/step.rs"
+find = "    let cycle = if ch.seen && !again { Some(a.elapsed_since(ch.last)) } else { None };\n"
+replace = "    let cycle = if ch.seen { Some(a.elapsed_since(ch.last)) } else { None };\n"
+expect = ["proof failed", "vc_atrial_event"]
+package = "pm-core-proof"
+prover = "creusot"

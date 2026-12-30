@@ -78,6 +78,10 @@ struct Model {
     magnet: bool,
     accesses: u64,
     end_writes: u64,
+    /// The access (by its number in `accesses`) that is preceded by a
+    /// further delay, and the delay in µs: for a test that places one event
+    /// between two given accesses of a sequence.
+    pause: Option<(u64, u64)>,
 }
 
 impl Model {
@@ -108,6 +112,7 @@ impl Model {
             magnet: false,
             accesses: 0,
             end_writes: 0,
+            pause: None,
         }
     }
 
@@ -175,6 +180,11 @@ impl Model {
         let mut d = if f.jitter == 0 { 0 } else { self.rng.between(0, f.jitter) };
         if f.hold_one_in != 0 && self.rng.below(f.hold_one_in) == 0 {
             d += self.rng.between(0, f.hold);
+        }
+        if let Some((n, us)) = self.pause {
+            if n == self.accesses {
+                d += us;
+            }
         }
         self.advance(d);
     }
@@ -409,6 +419,62 @@ fn moving_and_withdrawing_swept_across_a_pending_pace() {
         }
         assert!(delivered > 500 && stopped > 500, "{delivered} {stopped}");
     }
+}
+
+/// Audit of 2026-12-22, finding H8. The end compare of a withdrawn Pace
+/// (or of an arming round that was not in time) stays in force and comes
+/// past later. If it does so inside the next arming, at whichever of the
+/// arming's register accesses, no end flag is left set when the arming
+/// returns: a flag left set would release `pace` before the new pulse has
+/// ended, and a `pace` Job that then ran inside the pulse would report the
+/// Pace with its pin high, after which the next arming moves the end
+/// compare away from under the pulse. Here the old end is placed one to
+/// three ticks ahead of each of the arming's first six accesses in turn;
+/// then `pace` runs inside the new pulse and reports nothing, the pulse has
+/// its width, and it is reported once after its end.
+#[test]
+fn an_old_end_coming_past_inside_an_arming_leaves_no_flag() {
+    let mut cases = 0u64;
+    let mut seed = 5_000;
+    for width in [50u32, 400, 1_900] {
+        for access in 1u64..=6 {
+            for ahead in 1u64..=3 {
+                seed += 1;
+                let mut d = driver(seed, QUIET);
+                d.board.advance(1_000);
+                let first = present(&d).plus(2_000);
+                assert_eq!(d.arm(Chamber::V, first, width), Armed::Ok { at: first, moved: false });
+                assert_eq!(d.disarm(Chamber::V), Disarmed::Withdrawn);
+                // To `ahead` ticks before the withdrawn Pace's end compare.
+                let old_end = d.board.time_of(first) + u64::from(width);
+                d.board.advance(old_end - ahead - d.board.t);
+                assert!(!d.board.end_ev[1]);
+                // The old end comes past just before the arming's access
+                // number `access`.
+                d.board.pause = Some((d.board.accesses + access, ahead));
+                let second = present(&d).plus(3_000);
+                let armed = d.arm(Chamber::V, second, width);
+                assert_eq!(armed, Armed::Ok { at: second, moved: false }, "seed {seed}");
+                assert!(d.board.t >= old_end, "seed {seed}: the old end has not come past");
+                assert!(!d.board.end_ev[1], "seed {seed}: width {width}, access {access}, {ahead} ahead: an end flag is left set by the arming");
+                // `pace` inside the new pulse: nothing to report, and the
+                // start flag stays (the model asserts it is not cleared
+                // under the pulse).
+                let start_t = d.board.time_of(second);
+                d.board.advance(start_t + u64::from(width) / 2 - d.board.t);
+                assert!(d.board.pin[1]);
+                assert_eq!(d.fired().fired, [false, false], "seed {seed}: a Pace reported under its pulse");
+                // A Job that arms inside the pulse is refused.
+                assert_eq!(d.arm(Chamber::V, second.plus(500_000), width), Armed::TooLate, "seed {seed}");
+                d.board.advance(u64::from(width) + 100);
+                assert_eq!(d.board.pulses[1], [(start_t, u64::from(width))], "seed {seed}");
+                assert_eq!(d.fired().fired, [false, true], "seed {seed}");
+                assert_eq!(d.fired().fired, [false, false], "seed {seed}");
+                cases += 1;
+            }
+        }
+    }
+    assert_eq!(cases, 54);
 }
 
 /// 2026-12-04: a `TooLate` answer leaves a report to come in the driver's
@@ -809,12 +875,35 @@ fn run_loop(seed: u64, mode: u32, lrl: u32, interference: Interference, latency:
 /// every end-compare write (the model asserts it).
 #[test]
 fn the_tasks_on_the_model_pace_as_programmed() {
+    let (pulses, fusions, too_late, senses) = loop_runs(0, &[(5u32, Some(Chamber::A)), (6, Some(Chamber::A)), (7, Some(Chamber::V)), (8, Some(Chamber::V)), (0, None)]);
+    // The runs reached the cases the sequences are for.
+    assert!(pulses > 1_000 && senses > 300, "{pulses} {senses}");
+    assert!(too_late > 5, "arming met a fired Pace {too_late} times");
+    assert!(fusions > 5, "{fusions} fusions");
+}
+
+/// The same in the triggered Modes, AAT and VVT (audit of 2026-12-22,
+/// finding H8: the runs above leave them out, and they are where an arming
+/// most often meets the end compare of the round before, since a triggered
+/// Pace is asked for at an instant already past and placed by a second
+/// round). The `pace` Job starts up to 2 ms after its interrupt, which is
+/// later than the longest pulse.
+#[test]
+fn the_tasks_on_the_model_pace_as_programmed_in_the_triggered_modes() {
+    let (pulses, _, _, senses) = loop_runs(500, &[(9u32, Some(Chamber::A)), (10, Some(Chamber::V))]);
+    assert!(pulses > 400 && senses > 100, "{pulses} {senses}");
+}
+
+/// The runs of the two tests above: each Mode (its wire code and the
+/// Chamber it paces) at four rates and three kinds of interference, 20 s
+/// each, with the seeds counted on from `seed`. Returns the pulses, the
+/// fusions, the armings that met a fired Pace and the effective Senses.
+fn loop_runs(mut seed: u64, modes: &[(u32, Option<Chamber>)]) -> (u64, u64, u64, u64) {
     let mut pulses = 0u64;
     let mut fusions = 0u64;
     let mut too_late = 0u64;
     let mut senses = 0u64;
-    let mut seed = 0;
-    for (mode, paced_chamber) in [(5u32, Some(Chamber::A)), (6, Some(Chamber::A)), (7, Some(Chamber::V)), (8, Some(Chamber::V)), (0, None)] {
+    for &(mode, paced_chamber) in modes {
         for lrl in [45u32, 60, 110, 175] {
             for (interference, latency) in [(QUIET, 300u64), (KERNEL, 1_500), (KERNEL, 2_000)] {
                 seed += 1;
@@ -854,10 +943,7 @@ fn the_tasks_on_the_model_pace_as_programmed() {
             }
         }
     }
-    // The runs reached the cases the sequences are for.
-    assert!(pulses > 1_000 && senses > 300, "{pulses} {senses}");
-    assert!(too_late > 5, "arming met a fired Pace {too_late} times");
-    assert!(fusions > 5, "{fusions} fusions");
+    (pulses, fusions, too_late, senses)
 }
 
 

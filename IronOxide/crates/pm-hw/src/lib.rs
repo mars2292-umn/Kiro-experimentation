@@ -420,14 +420,26 @@ impl<B: Board> Driver<B> {
     /// witness of [`Driver::disarm_and_check`] and spends it, so that no
     /// end compare can be written without the start compare disarmed and
     /// its event flag read clear just before, and none twice on one check.
-    /// The stale end flag is cleared first (no pulse is in progress, so a
-    /// set flag is the end compare of a withdrawn Pace coming past).
+    /// The end flag is cleared after the compare is written (no pulse is
+    /// in progress, so a set flag is stale: the end compare of a withdrawn
+    /// Pace, or of a round that was not in time, coming past).
+    ///
+    /// The compare first, then the flag (audit of 2026-12-22, finding H8).
+    /// Until 2026-12-29 the flag was cleared first, and the compare still
+    /// in force could come past between the two writes and set it again;
+    /// a `pace` Job that then ran inside the new pulse took the pulse as
+    /// ended, and the next arming moved the end compare from under it.
+    /// With the old compare replaced before the clear, only the new one
+    /// can set the flag afterwards. If the new one fires before the clear
+    /// (an end at or behind the counter), its start is behind the counter
+    /// too and does not fire: the caller's check of the start sends it to
+    /// another round, which writes the end again.
     #[cfg_attr(creusot, creusot_std::macros::ensures(flags_kept((*self).state, (^self).state)))]
     #[inline(always)]
     fn write_end(&mut self, free: Free, end: Count) {
         let Free(c) = free;
-        self.board.write(Reg::EndEvent(c), 0);
         self.board.write(Reg::EndCompare(c), end.0);
+        self.board.write(Reg::EndEvent(c), 0);
     }
 
     /// The count of the Chamber's edge counter.
