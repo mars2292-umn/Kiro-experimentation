@@ -21,7 +21,7 @@ set_option linter.internalConstructors false
 namespace rsk_kernel
 
 /-- Trait declaration: [rsk_kernel::arch::cm4::ShellEnv]
-    Source: 'crates/rsk-kernel/src/arch/cm4/mod.rs', lines 297:0-310:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/mod.rs', lines 299:0-312:1
     Visibility: public -/
 structure arch.cm4.ShellEnv (Self : Type _) where
   enter_safe_state : Self → Result Unit
@@ -29,7 +29,7 @@ structure arch.cm4.ShellEnv (Self : Type _) where
   ppi_boot : Self → Std.U32 → Result Bool
 
 /-- [rsk_kernel::arch::cm4::mirror_events]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/mod.rs', lines 565:0-570:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/mod.rs', lines 635:0-640:1 -/
 def arch.cm4.mirror_events
   {K : Type _} (boundKernelOpsInst : arch.bound.KernelOps K) (k : K) :
   Result Unit
@@ -37,7 +37,7 @@ def arch.cm4.mirror_events
   ok ()
 
 /-- [rsk_kernel::arch::cm4::boot_shell]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/mod.rs', lines 462:0-491:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/mod.rs', lines 507:0-548:1
     Visibility: public -/
 def arch.cm4.boot_shell
   {K : Type _} {A : Type _} {T : Type _} {E : Type _} (boundKernelOpsInst :
@@ -73,7 +73,7 @@ def arch.cm4.boot_shell
   ok (ok2, k2, hw2, state2)
 
 /-- [rsk_kernel::arch::cm4::start_shell]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/mod.rs', lines 679:0-725:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/mod.rs', lines 751:0-812:1
     Visibility: public -/
 def arch.cm4.start_shell
   {K : Type _} {A : Type _} {T : Type _} {E : Type _} (boundKernelOpsInst :
@@ -83,17 +83,18 @@ def arch.cm4.start_shell
   (env : E) :
   Result (K × A × arch.cm4.plan.ArchState)
   := do
-  let (safe, k1, hw1, state1) ←
+  let hw1 ← entryKernelArchInst.apply hw arch.cm4.entry.Action.TimebaseInit
+  let (safe, k1, hw2, state1) ←
     arch.cm4.entry.start_core boundKernelOpsInst entryKernelArchInst
-      entryTablesInst k hw tables state
+      entryTablesInst k hw1 tables state
   arch.cm4.mirror_events boundKernelOpsInst k1
   if safe
   then ShellEnvInst.enter_safe_state env
-       ok (k1, hw1, state1)
-  else ok (k1, hw1, state1)
+       ok (k1, hw2, state1)
+  else ok (k1, hw2, state1)
 
 /-- [rsk_kernel::arch::cm4::reset_shell]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/mod.rs', lines 517:0-537:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/mod.rs', lines 574:0-607:1
     Visibility: public -/
 def arch.cm4.reset_shell
   {K : Type _} {A : Type _} {T : Type _} {E : Type _} (boundKernelOpsInst :

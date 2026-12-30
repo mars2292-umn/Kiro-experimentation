@@ -56,17 +56,32 @@ fn uj_001_mmio_addresses_valid() {
     let n: u16 = kani::any();
     let p: u8 = kani::any();
     let before = sim::write_count();
+    // Audit of 2026-12-22 (M1): the set and clear registers read as the
+    // state their writes act on (KS-11) since 2026-12-22, so each write is
+    // judged by the state it leaves and not by the last word written: the
+    // line's bit and no other, in its word and no other.
+    let valid = n >= 16 && (n as u32 - 16) < addr::NVIC_LINES;
+    let wi = if valid { ((n as u32 - 16) / 32) as usize } else { 0 };
+    let bit = if valid { 1u32 << ((n as u32 - 16) % 32) } else { 0 };
+    let other: usize = kani::any();
+    kani::assume(other < sim::NVIC_WORDS && other != wi);
     hw::nvic_enable(n);
-    hw::nvic_disable(n);
+    assert!(sim::nvic_enabled(wi) == bit && sim::nvic_pending(wi) == 0);
     hw::nvic_set_pending(n);
+    assert!(sim::nvic_enabled(wi) == bit && sim::nvic_pending(wi) == bit);
+    hw::nvic_disable(n);
+    assert!(sim::nvic_enabled(wi) == 0 && sim::nvic_pending(wi) == bit);
     hw::nvic_clear_pending(n);
+    assert!(sim::nvic_enabled(wi) == 0 && sim::nvic_pending(wi) == 0);
+    assert!(sim::nvic_enabled(other) == 0 && sim::nvic_pending(other) == 0);
     hw::nvic_set_priority(n, p);
-    if n >= 16 && (n as u32 - 16) < addr::NVIC_LINES {
+    if valid {
         let irq = n as u32 - 16;
         assert!(hw::irq_of(n) == Some(irq));
+        // Each set and clear register reads as that state (HW-05).
         for base in [addr::NVIC_ISER, addr::NVIC_ICER, addr::NVIC_ISPR, addr::NVIC_ICPR] {
-            let (word, bit) = line(base, irq);
-            assert!(sim::read(word) & bit != 0);
+            let (word, b) = line(base, irq);
+            assert!(b == bit && sim::read(word) == 0);
         }
         let byte = (sim::read((addr::NVIC_IPR + irq) & !3) >> (8 * (irq % 4))) & 0xFF;
         // The stub models the three implemented bits of IPR0 (ASM-03).
@@ -401,12 +416,26 @@ fn apply_every_action_is_total() {
         33 => Action::CancelCompare,
         _ => Action::Trace(p, w),
     };
+    let valid_line = n >= 16 && (n as u32 - 16) < addr::NVIC_LINES;
+    let irq = (n as u32).wrapping_sub(16);
+    // Audit of 2026-12-22 (M1): the NVIC's and the time base's set and
+    // clear registers are judged by the state their writes leave (KS-11),
+    // from any state of the line's word for the four NVIC actions and from
+    // a pending, enabled time-base line for the two that clear it.
+    let wi = if valid_line { (irq / 32) as usize } else { 0 };
+    let en0: u32 = kani::any();
+    let pe0: u32 = kani::any();
+    if which == 1 || which == 2 || which == 3 || which == 21 {
+        sim::seed_nvic(wi, en0, pe0);
+    }
+    if which == 32 || which == 33 {
+        sim::seed_nvic(0, 0, 1 << 8);
+        sim::seed_timer_inten(1 << 16);
+    }
     let before = sim::write_count();
     let mut cm4 = Cm4Hw::new();
     cm4.apply(a);
     let writes = sim::write_count() - before;
-    let valid_line = n >= 16 && (n as u32 - 16) < addr::NVIC_LINES;
-    let irq = (n as u32).wrapping_sub(16);
     match which {
         0 => assert!(sim::basepri() == p),
         1 | 2 | 3 | 21 => {
@@ -418,9 +447,18 @@ fn apply_every_action_is_total() {
             };
             if valid_line {
                 let (word, bit) = line(base, irq);
-                assert!(sim::read(word) == bit);
+                let (en, pe) = match which {
+                    1 => (en0, pe0 | bit),
+                    2 => (en0 | bit, pe0),
+                    3 => (en0 & !bit, pe0),
+                    _ => (en0, pe0 & !bit),
+                };
+                assert!(sim::nvic_enabled(wi) == en && sim::nvic_pending(wi) == pe);
+                // The register reads as the state it acts on (HW-05).
+                assert!(sim::read(word) == if which == 1 || which == 21 { pe } else { en });
                 assert!(writes == 1);
             } else {
+                assert!(sim::nvic_enabled(wi) == en0 && sim::nvic_pending(wi) == pe0);
                 assert!(writes == 0);
             }
         }
@@ -449,16 +487,19 @@ fn apply_every_action_is_total() {
             assert!(sim::read(addr::NRF_TIMER0 + 0x540) == at as u32);
             assert!(sim::read(addr::NRF_TIMER0 + 0x140) == 0);
             assert!(sim::read(addr::NRF_TIMER0 + 0x304) == 1 << 16);
-            let (word, bit) = line(addr::NVIC_ICPR, 8);
-            assert!(sim::read(word) & bit != 0);
+            assert!(sim::timer_inten() == 1 << 16);
+            // The line was pending: it is so afterwards exactly for a due
+            // instant, so the clear was written before the set.
             let (word, bit) = line(addr::NVIC_ISPR, 8);
             assert!((sim::read(word) & bit != 0) == (at == 0));
+            assert!(sim::nvic_pending(0) == if at == 0 { 1 << 8 } else { 0 });
         }
         33 => {
             assert!(sim::read(addr::NRF_TIMER0 + 0x140) == 0);
             assert!(sim::read(addr::NRF_TIMER0 + 0x308) == 1 << 16);
-            let (word, bit) = line(addr::NVIC_ICPR, 8);
-            assert!(sim::read(word) & bit != 0);
+            // The line was pending and its interrupt enabled: neither is.
+            assert!(sim::timer_inten() == 0);
+            assert!(sim::nvic_pending(0) == 0);
             assert!(writes == 3);
         }
         7 => assert!(sim::read(addr::NRF_TIMER0 + 0x000) == 1 && sim::read(addr::NRF_TIMER0 + 0x508) == 3),
@@ -1079,6 +1120,13 @@ fn timebase_rearm_cancels_the_compare_and_pends_a_due_instant() {
     let at: u32 = kani::any();
     let counter: u32 = kani::any();
     let cancel_only: bool = kani::any();
+    // Audit of 2026-12-22 (M1): from any pending state of the NVIC's first
+    // word and any enabled interrupts of the time base; the two are judged
+    // by the state the writes leave (KS-11).
+    let pe0: u32 = kani::any();
+    let inten0: u32 = kani::any();
+    sim::seed_nvic(0, 0, pe0);
+    sim::seed_timer_inten(inten0);
     // The compare has matched: its event is set (the line is asserted).
     sim::write(TIMER0 + EVENTS_COMPARE0, 1);
     // The counter's reading, as the capture task leaves it in CC[1].
@@ -1087,17 +1135,20 @@ fn timebase_rearm_cancels_the_compare_and_pends_a_due_instant() {
         hw::timebase_cancel();
         assert!(sim::read(TIMER0 + EVENTS_COMPARE0) == 0);
         assert!(sim::read(TIMER0 + INTENCLR) == 1 << 16);
-        assert!(sim::read(addr::NVIC_ICPR) == 1 << 8);
-        assert!(sim::read(addr::NVIC_ISPR) == 0);
+        assert!(sim::timer_inten() == inten0 & !(1 << 16));
+        assert!(sim::nvic_pending(0) == pe0 & !(1 << 8));
     } else {
         hw::timebase_rearm(at as u64);
         assert!(sim::read(TIMER0 + CC0) == at);
         assert!(sim::read(TIMER0 + EVENTS_COMPARE0) == 0);
         assert!(sim::read(TIMER0 + INTENSET) == 1 << 16);
-        assert!(sim::read(addr::NVIC_ICPR) == 1 << 8);
+        assert!(sim::timer_inten() == inten0 | (1 << 16));
         // The harness starts from a fresh time base: no wrap counted, so
-        // the extended reading is the counter's.
-        assert!((sim::read(addr::NVIC_ISPR) == 1 << 8) == (counter >= at));
+        // the extended reading is the counter's. The line's pending bit is
+        // cleared and then set exactly for a due instant; no other line's
+        // changes.
+        let due = if counter >= at { 1 << 8 } else { 0 };
+        assert!(sim::nvic_pending(0) == (pe0 & !(1 << 8)) | due);
     }
 }
 

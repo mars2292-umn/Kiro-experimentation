@@ -5,7 +5,7 @@ This document lists the defects found in IronOxide between the first commit (Oct
 ## How to read it
 
 - **What counts.** A defect is something that was wrong and was then changed: flight code that misbehaved, a tool that accepted what it should refuse (or the reverse), a statement that was false or vacuous, a check that passed or failed for a reason other than the code under test. Changes of a configuration's numbers (a Budget, a deadline, a margin) and analysis FAILs the user accepted as margin are not listed.
-- **Entries.** Each entry has an identifier by area (K, HM, API, GEN, CC, LK, AN, PC, LT, PF, VJ, RG, PM), a date, and four parts: *Found by*, *What*, *Corrected*, *Assured now*. Small related defects are grouped under one identifier, so the 128 identifiers cover more than 128 defects.
+- **Entries.** Each entry has an identifier by area (K, HM, API, GEN, CC, LK, AN, PC, LT, PF, VJ, RG, PM), a date, and four parts: *Found by*, *What*, *Corrected*, *Assured now*. Small related defects are grouped under one identifier, so the 132 identifiers cover more than 132 defects.
 - **Assured now** names the proof, mutant, test or rig step that fails if the defect returns. Where there is none, or where the check has not been run again since a later change, the entry says so. Names of theorems, tests and mutants are as the sources had them on the entry's date; a later rename is not tracked here.
 - **Numbers** (counts, times, percentages) are quoted from the records of the date given, not re-measured for this document.
 - **Section 8** lists what was found and is still open.
@@ -18,12 +18,12 @@ Read in full: `docs/verification_plan.md` (its dated history and sections 5 and 
 
 | Section | Area | Identifiers |
 |---|---|---|
-| 1 | The Kernel (flight code) | K-1 to K-40 |
+| 1 | The Kernel (flight code) | K-1 to K-41 |
 | 2 | Hardware_Model, Target tables, layout | HM-1 to HM-7 |
 | 3 | Partition API | API-1 to API-5 |
 | 4 | Build-time tools | GEN-1 to 3, CC-1 to 4, LK-1 to 7, AN-1 to 5, PC-1 to 2, LT-1 to 3 |
-| 5 | Proofs, models and statements | PF-1 to PF-10 |
-| 6 | Verification job, mutation tool, rig | VJ-1 to VJ-8, RG-1 to RG-13 |
+| 5 | Proofs, models and statements | PF-1 to PF-11 |
+| 6 | Verification job, mutation tool, rig | VJ-1 to VJ-9, RG-1 to RG-14 |
 | 7 | The PACEMAKER application | PM-1 to PM-21 |
 | 8 | Found and still open | 13 items |
 
@@ -239,6 +239,12 @@ All found by reading unless noted.
 - *What:* an entry that admits a higher Task disarms the executing Job's Budget event for the dispatch (`settle`). The lock's branch of `svc_core` wrote BASEPRI and did not call `apply_core`, the only service that changed the selection without it. A lock served next that raised the System_Ceiling to the admitted Task's Priority masked the Task again, and the Job went on in its Critical_Section with no Budget event until some other timed event: the audit's run reported the Overrun after 760,064 cycles against a Budget of 12,500 (R18.2; the blocking bound of the analysis).
 - *Corrected:* the lock's branch ends with `apply_core`, as the unlock's does. `settle` arms the Budget event again, at the instant it had, when no Task is admitted.
 - *Assured now:* on the host, `a_lock_behind_the_release_of_a_higher_task_keeps_the_budget_event` (`arch/cm4/chain_test.rs`), which fails without the correction, and two tests of the neighbouring orders. Verus: `Kernel::settle`'s clause `budget_covered`, carried by `apply_core` and stated by `svc_core` of a lock and an unlock. Two mutants (`svc-lock-leaves-the-budget-event-disarmed`, `settle-arms-no-event-for-a-job-that-goes-on`). Lean: the regenerated translation and the restated call order of a lock (`svc_core_sh`, `svc_lock_calls`). Not run on the rig; the flight binaries change, and Δ_lock_in is to be measured again.
+
+**K-41. The first Releases were late by the rest of the boot (medium; 2026-12-30).**
+- *Found by:* reading, the audit of 2026-12-22 (M6), from the rig's table: 17,999 Releases recorded against 18,000 Jobs for each Task. The lateness was computed from the machine code of the pacemaker's reset path, not measured.
+- *What:* `boot_core` started the time base, and Releases were enabled by `start_core`, after the rest of the boot, the checksum over the PPI channels and the Partitions' Init. A Release with a nominal instant inside that stretch was made at the enabling, later than J_rel after its instant (about 9,800 cycles against a J_rel of 7,642 to 9,222 on the pacemaker, by the audit's count). Property 18's premise on the jitter did not hold of the first Releases. No deadline was at risk.
+- *Corrected:* the start's shell starts the time base as its last step before `start_core`. R9.1's sentence on where instant 0 lies was not changed and waits for the user (the audit's M53).
+- *Assured now:* Verus: `boot_core` and `boot_shell` leave the time base as they found it, `start_shell` and `reset_shell` return with it running. Mutants `boot-core-starts-the-time-base`, `start-shell-leaves-the-time-base-stopped`. Lean: `reset_bracket` restated with the time base's start inside the reset path's section. The demo and the pacemaker on QEMU pass. Not measured on the rig.
 
 ## 2. The Hardware_Model, the Target tables and the layout
 
@@ -507,6 +513,12 @@ These are defects of the evidence, not of the flight code: a statement that was 
 - Wrong dates in 45 files (audit, 2026-12-03); the cause was writing dates without reading the clock.
 - Finding 44 was reported open on 2026-12-06 from a stale note when it had been proven on 2026-12-04; the record was corrected in commit `22fa6801`.
 
+**PF-11. Two statements that held of less than they said (2026-12-30).**
+- *Found by:* reading, the audit of 2026-12-22 (M4, M7).
+- *What:* (1) The clause of `apply_core` for R17.6 said that the stop writes are those of some number of Partitions for some marks; a body that stops nothing satisfied it, and nothing tied the marks to the Kernel's state. The code was right. (2) `mret_returns`, `mbody_within_frame` and `minside_chain` (`Tools/LinkCallRun.lean`) were about runs in which a callee ends at the even address after the `bl`; the semantics leaves LR odd and `bx` writes the PC as loaded, so no call that returns fitted, and three documents claimed that case.
+- *Corrected:* (1) the clause names the Kernel's marks at the call, every Partition, and that no mark is left; the reads of the marks are stated on `take_stop_dma` and `take_reinit`. (2) A function has returned at the address its exit loaded with bit 0 clear (`Returned`); the documents say since when.
+- *Assured now:* (1) mutants `apply-goes-through-no-partition`, `bound-take-stop-dma-answers-no-mark`. (2) `Tools/WitnessCall.lean`: the three theorems applied to a closed run of a caller's `bl`, the callee's `bx lr` and the return.
+
 ## 6. The verification job, the mutation tool, the rig and its tests
 
 A defect here hides other defects: the check passes, or fails, for a reason that is not the code under test.
@@ -560,6 +572,12 @@ A defect here hides other defects: the check passes, or fails, for a reason that
 - *Corrected:* a line counts only if a code token lies on it; attributes and doc comments inside a group do not count (on the user's decision; an existing check changed in the permissive direction). The Kernel counts 4,647 lines with the clears in.
 - *Assured now:* test `comment_and_blank_lines_inside_a_macro_invocation_do_not_count`. The cross-check against Verus's own line counter runs in the verification job, which has not run since.
 
+**VJ-9. Three Kani harnesses asserted what the simulator no longer returns, and the interleaving model ran each entry with its dispatch (2026-12-30).**
+- *Found by:* reading and a reproduction on the host, the audit of 2026-12-22 (M1, M2).
+- *What:* (1) Since 2026-12-22 the simulated interrupt controller reads back its enabled and pending state; `uj_001_mmio_addresses_valid`, `apply_every_action_is_total` and `timebase_rearm_cancels_the_compare_and_pends_a_due_instant` still expected the last word written, and were not run after that change. (2) Each step of `rsk-loom`'s model ran a Kernel entry and every dispatch after it, so no explored execution had an entry between a pended vector and its take or between a Job's call and its service: no stale vector and no Job ended inside an entry in 72,098 executions, and the order of K-40 was not among them.
+- *Corrected:* (1) the three assert the state the writes leave. (2) The entry, a take of the NVIC and Thread mode's step are separate steps; a run on a configuration with a stopping Partition was added; every run asserts that the split orders occurred, and every entry's return is checked for the Budget event (R18.2).
+- *Assured now:* (1) the three harnesses pass under Kani (run once, each alone). (2) The runs' count assertions; the Budget check fails when the model's lock is served without applying the selection (tried once by hand).
+
 ### 6.2 The rig and its judges
 
 **RG-1. The probe was chosen by position (2026-11-01).** With three boards attached the wrong one was flashed. *Corrected:* the rig file names each board by its probe's serial number.
@@ -609,6 +627,12 @@ A defect here hides other defects: the check passes, or fails, for a reason that
 - The measure configuration's utilization appeared to move from 96 % to 104 %; the earlier figure came from a rig step run before the verify job, analysed without the sibling records (traced 2026-12-06). No code change.
 - 180 s runs under-sampled the stamp term; it is composed from the hold and the clear path (2026-12-06).
 - A rig step run from a copy of the tree has no Build_Manifest and its last part is "not judged"; this is reported as such, not as a pass.
+
+**RG-14. The release-timing record left out the first Release of every offset-0 Task (2026-12-30).**
+- *Found by:* reading, the audit of 2026-12-22 (M6): one Release fewer than Jobs for each of five Tasks in the committed table.
+- *What:* the HIL build recorded a Release when the Task's due instant moved; the first Release of a Task with offset 0 is due at 0, the value the due instant starts with. The measured J_rel therefore had no sample of the Release most exposed to the boot (K-41).
+- *Corrected:* a Release is recorded when the due instant or the index of the Task's next Release moves.
+- *Assured now:* nothing on the host; the rig has not run since, so the count has not been seen to agree.
 
 ## 7. The PACEMAKER application
 

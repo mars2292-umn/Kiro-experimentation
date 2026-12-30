@@ -21,7 +21,25 @@
 //! hold PRIMASK or BASEPRI at the Kernel level while the Kernel runs, A2;
 //! the Kernel is non-reentrant, A10), so the explorer interleaves whole
 //! entries: every order in which the asynchronous events can fall between
-//! the Job's steps is an execution. After every entry the model does what
+//! the Job's steps is an execution.
+//!
+//! Audit of 2026-12-22 (M2): until 2026-12-30 each of the three ran its
+//! entry and the dispatch stub's entries after it in one step, so no
+//! execution had an entry between the pending of a dispatch vector and
+//! its take, or between a Job's `svc` instruction and its handler, and no
+//! vector was ever stale. On the Target both happen: an exception more
+//! urgent than the pended vector is taken first, and one that arrives
+//! during the entry sequence of the supervisor call is served before it
+//! (late arrival). The drivers of the tests now use the split steps: the
+//! entry alone (`tick_entry`, `raise_entry`), one take of the NVIC
+//! (`take_one`), and Thread mode's step (`thread_step`), which serves a
+//! call the Job has issued, or takes one vector, or issues the Job's next
+//! call. `tick`, `raise` and `job_step` remain as the entry with its
+//! takes, for the sequential tests. The tests assert that the split
+//! orders occur (`between`, `late_calls`, and with a stopped Partition
+//! `stale`, `stale_calls`, `kills`).
+//!
+//! After every entry the model does what
 //! `apply_core` does (BASEPRI from the executing Job's level and the
 //! System_Ceiling, the selected Task's dispatch vector pended) and then
 //! what the NVIC does (HW-05): it takes the most urgent pending dispatch
@@ -55,7 +73,10 @@
 //! Resource's; an unlock restores the previous Ceiling; a return ends the
 //! executing Job and leaves no Resource held by it; a timer event or an
 //! intake never changes the stack of Jobs in progress except through a
-//! dispatch; and in the safe state nothing is released.
+//! dispatch; and in the safe state nothing is released. Since 2026-12-30
+//! also, at the return of every entry (`check_covered`): a Job that goes
+//! on with no dispatch vector takeable has its Budget event armed (R18.2;
+//! `Kernel::budget_covered` restated for the entry as a whole).
 //!
 //! The explorer is Loom (`tests/loom.rs`: exhaustive over the
 //! interleavings of two sources at a time, and under a preemption bound for
@@ -78,7 +99,7 @@ use rsk_logic::logic::kernel::Kernel;
 use rsk_logic::logic::sched::{JOB_KILLED, JOB_NONE, JOB_RUNNING, REL_DEFERRED, REL_NONE, REL_PENDING};
 use rsk_logic::logic::{
     Config, PartitionCfg, ResourceCfg, TaskCfg, IDLE_CEILING, KIND_PERIODIC, KIND_SPORADIC, MIT_DEFER, RESP_END_JOB,
-    RESP_RECORD_ONLY, RESP_RESTART_PARTITION,
+    RESP_RECORD_ONLY, RESP_RESTART_PARTITION, RESP_STOP_PARTITION,
 };
 
 /// Lock stack capacity of the model's Kernels.
@@ -116,6 +137,12 @@ pub struct Stats {
     pub returns: u32,
     /// Jobs ended by the Kernel (Budget overrun or a fault response) and unwound (R13.4, R14.10).
     pub kills: u32,
+    /// Timer entries and intakes that ran with a takeable dispatch vector pending (between a pended dispatch and its vector).
+    pub between: u32,
+    /// Supervisor calls served with a takeable dispatch vector pending (issued before the entry that pended it).
+    pub late_calls: u32,
+    /// Supervisor calls whose Job the Kernel ended before they were served (discarded, R18.7).
+    pub stale_calls: u32,
 }
 
 /// The host machine: the Kernel compiled for the host, the time base, the
@@ -134,6 +161,9 @@ pub struct Machine<const NT: usize, const NR: usize, const NP: usize, const NS: 
     pub stats: Stats,
     /// Cycles charged per Job step and per preemption, well below any Budget.
     step_cycles: u32,
+    /// The Task whose Job has executed its next supervisor call's
+    /// instruction, the call not yet served (`issue`, `serve`).
+    in_flight: Option<u8>,
 }
 
 /// `cfg.ceiling(r)` for the first `n` lock entries (`sched::max_ceiling`).
@@ -156,7 +186,7 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NS: usize> Machine
         assert_eq!(scripts.len(), NT);
         let mut kernel = Kernel::<NT, NR, NP, NL, NS, NE>::new(&cfg);
         kernel.start(&cfg);
-        let mut m = Machine { cfg, kernel, now: 0, pending: [false; NT], scripts, pc: [0; NT], stats: Stats::default(), step_cycles: 1 };
+        let mut m = Machine { cfg, kernel, now: 0, pending: [false; NT], scripts, pc: [0; NT], stats: Stats::default(), step_cycles: 1, in_flight: None };
         m.check("start");
         m.apply();
         m.arbitrate();
@@ -334,6 +364,21 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NS: usize> Machine
                 );
             }
         }
+        // Audit of 2026-12-22 (H4, M2), `Kernel::budget_covered` restated: a
+        // Job that goes on with no Task admitted has its Budget event armed
+        // (R18.2), whatever the entry before this one left.
+        if sel.is_none() && !self.kernel.safe_state {
+            if let Some(top) = self.top() {
+                let i = top as usize;
+                if self.kernel.sched.job[i] == JOB_RUNNING && !self.kernel.budget.reported[i] {
+                    assert!(
+                        self.kernel.slots.slots[self.cfg.slot_budget[i] as usize].armed,
+                        "a Job goes on with no Task admitted and no Budget event armed (R18.2)\n{}",
+                        self.describe()
+                    );
+                }
+            }
+        }
         if let Some(t) = sel {
             let s = &self.kernel.sched;
             assert!(self.eligible(t), "select chose an ineligible Task\n{}", self.describe());
@@ -353,18 +398,58 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NS: usize> Machine
     /// lowest Task first among equals (DD-03), and runs the dispatch stub's
     /// entry; repeats while a vector is takeable.
     fn arbitrate(&mut self) {
-        loop {
-            let level = self.masked_level();
-            let mut taken: Option<u8> = None;
-            for t in 0..NT {
-                if self.pending[t] && self.priority(t as u8) > level {
-                    match taken {
-                        Some(b) if self.priority(b) >= self.priority(t as u8) => {}
-                        _ => taken = Some(t as u8),
-                    }
+        while self.take_one() {}
+    }
+
+    /// The state every entry returns in (audit of 2026-12-22, H4 and M2):
+    /// a Job that goes on, no dispatch vector being takeable, has its
+    /// Budget event armed (R18.2). `apply` checks the same of what
+    /// `Kernel::settle` leaves; this is of the entry as a whole, so an
+    /// entry that changed the masked level and ended without `apply`
+    /// (the lock's branch of `svc_core` until H4) fails here.
+    fn check_covered(&self) {
+        if self.kernel.safe_state || self.takeable_vector().is_some() {
+            return;
+        }
+        if let Some(top) = self.top() {
+            let i = top as usize;
+            if self.kernel.sched.job[i] == JOB_RUNNING && !self.kernel.budget.reported[i] {
+                assert!(
+                    self.kernel.slots.slots[self.cfg.slot_budget[i] as usize].armed,
+                    "an entry returns to a Job with no dispatch vector takeable and no Budget event armed (R18.2)\n{}",
+                    self.describe()
+                );
+            }
+        }
+    }
+
+    /// The dispatch vector the NVIC would take now, if any (HW-05).
+    fn takeable_vector(&self) -> Option<u8> {
+        let level = self.masked_level();
+        let mut taken: Option<u8> = None;
+        for t in 0..NT {
+            if self.pending[t] && self.priority(t as u8) > level {
+                match taken {
+                    Some(b) if self.priority(b) >= self.priority(t as u8) => {}
+                    _ => taken = Some(t as u8),
                 }
             }
-            let Some(t) = taken else {
+        }
+        taken
+    }
+
+    /// Whether a dispatch vector is pending that the NVIC would take now.
+    pub fn takeable(&self) -> bool {
+        self.takeable_vector().is_some()
+    }
+
+    /// One take of the NVIC: the most urgent takeable dispatch vector and
+    /// its entry. Returns `false`, after the checks of a settled instant,
+    /// when none is takeable.
+    pub fn take_one(&mut self) -> bool {
+        {
+            let level = self.masked_level();
+            let Some(t) = self.takeable_vector() else {
                 self.check_settled();
                 // Releases pending but not eligible: held back by the
                 // System_Ceiling or the executing Job's Priority (R8.3, R7.1).
@@ -372,14 +457,17 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NS: usize> Machine
                 if (0..NT).any(|u| s.release[u] == REL_PENDING && s.job[u] == JOB_NONE && self.priority(u as u8) <= level) {
                     self.stats.held_back += 1;
                 }
-                return;
+                return false;
             };
             // Taking the exception clears its pending bit (HW-05).
             self.pending[t as usize] = false;
             // irq_entry_core: a stale pending bit dispatches nothing (A4).
             if !self.eligible(t) {
                 self.stats.stale += 1;
-                continue;
+                // The entry's common last steps (`apply_core`).
+                self.apply();
+                self.check_covered();
+                return true;
             }
             // DD-01 cross-check: what the NVIC takes is what the Kernel selects.
             let sel = self.kernel.select(&self.cfg);
@@ -408,6 +496,8 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NS: usize> Machine
             self.pc[t as usize] = 0;
             self.check("dispatch");
             self.apply();
+            self.check_covered();
+            true
         }
     }
 
@@ -416,7 +506,19 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NS: usize> Machine
     /// The time base reaches the next armed instant (`timer_core`). Returns
     /// the instant, or `None` when nothing is armed.
     pub fn tick(&mut self) -> Option<u64> {
+        let at = self.tick_entry()?;
+        self.arbitrate();
+        Some(at)
+    }
+
+    /// The time base's entry alone: the dispatch vector it pends is left
+    /// to `take_one`, so that another entry can come before it (audit of
+    /// 2026-12-22, M2).
+    pub fn tick_entry(&mut self) -> Option<u64> {
         let at = self.next_compare()?;
+        if self.takeable() {
+            self.stats.between += 1;
+        }
         let at = at.min(self.cfg.operating_duration);
         self.now = at;
         let (stack_before, depth_before) = (self.kernel.sched.stack, self.kernel.sched.depth);
@@ -428,6 +530,8 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NS: usize> Machine
         // A timer event changes the stack only by ending Jobs (Budget or a
         // response): no Job starts outside a dispatch (R7.1).
         assert!(s.depth <= depth_before && s.stack[..s.depth] == stack_before[..s.depth], "a timer event started a Job\n{}", self.describe());
+        // Jobs the entry itself ended and took off the stack (a stopped or restarted Partition, R14.5).
+        self.stats.kills += (depth_before - s.depth) as u32;
         if safe_before {
             // R9.9, R14.4: in the safe state no timed event takes effect.
             assert!(s.release.iter().all(|&r| r == REL_NONE || r == REL_DEFERRED) || true, "unreachable");
@@ -435,14 +539,23 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NS: usize> Machine
         self.check("timer_event");
         self.unwind_killed();
         self.apply();
-        self.arbitrate();
+        self.check_covered();
         Some(at)
     }
 
     /// A Release_Source event of Sporadic_Task `t` attributed to
     /// `source_partition` (`irq_entry_core`'s intake, `raise_core`).
     pub fn raise(&mut self, t: u8, source_partition: u8) {
+        self.raise_entry(t, source_partition);
+        self.arbitrate();
+    }
+
+    /// The intake's entry alone (see `tick_entry`).
+    pub fn raise_entry(&mut self, t: u8, source_partition: u8) {
         assert_eq!(self.cfg.tasks[t as usize].kind, KIND_SPORADIC);
+        if self.takeable() {
+            self.stats.between += 1;
+        }
         let (stack_before, depth_before) = (self.kernel.sched.stack, self.kernel.sched.depth);
         let release_before = self.kernel.sched.release[t as usize];
         let safe_before = self.kernel.safe_state;
@@ -454,6 +567,7 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NS: usize> Machine
         let s = &self.kernel.sched;
         // No Job starts or ends in an intake unless a response applies.
         assert!(s.depth <= depth_before && s.stack[..s.depth] == stack_before[..s.depth], "an intake started a Job\n{}", self.describe());
+        self.stats.kills += (depth_before - s.depth) as u32;
         // R9.9, R12.4, R14.5: no Release in the safe state or for a stopped Partition.
         if safe_before || stopped_before {
             assert_eq!(s.release[t as usize], release_before, "a Release was made in the safe state or for a stopped Partition\n{}", self.describe());
@@ -465,7 +579,7 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NS: usize> Machine
         self.check("intake");
         self.unwind_killed();
         self.apply();
-        self.arbitrate();
+        self.check_covered();
     }
 
     /// `end_plan_core` and `epilogue_core`: a killed executing Job is
@@ -492,6 +606,54 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NS: usize> Machine
     /// One step of the executing Job's program (`svc_core`). Returns
     /// `false` when no Job is in progress.
     pub fn job_step(&mut self) -> bool {
+        if !self.step_entry() {
+            return false;
+        }
+        self.arbitrate();
+        true
+    }
+
+    /// One step of Thread mode and of what the processor does for it, in
+    /// the order the processor has (audit of 2026-12-22, M2). A supervisor
+    /// call whose instruction has executed is served first: the call is
+    /// at the Kernel's level and the dispatch vectors are below it, so it
+    /// is served before a dispatch that an entry pended after the
+    /// instruction (the order of finding K-40; a Job the Kernel ended in
+    /// between has its call discarded, R18.7). Then a takeable dispatch
+    /// vector is taken, one per step. Then the executing Job runs to its
+    /// next supervisor call's instruction (`issue`). A driver that calls
+    /// this once per acquisition of the machine, with the sources calling
+    /// `tick_entry` and `raise_entry`, lets an entry fall between a pended
+    /// dispatch and its vector, and between a call's instruction and its
+    /// service. Returns `false` when there is nothing to do.
+    pub fn thread_step(&mut self) -> bool {
+        if let Some(issuer) = self.in_flight.take() {
+            if self.top() == Some(issuer) && self.kernel.sched.job[issuer as usize] == JOB_RUNNING {
+                if self.takeable() {
+                    self.stats.late_calls += 1;
+                }
+                self.step_entry();
+            } else {
+                self.stats.stale_calls += 1;
+            }
+            return true;
+        }
+        if self.take_one() {
+            return true;
+        }
+        match self.top() {
+            Some(t) => {
+                self.in_flight = Some(t);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The service of the executing Job's next supervisor call alone
+    /// (`svc_core` with its `apply_core`); the dispatch vector it pends is
+    /// left to `take_one`.
+    fn step_entry(&mut self) -> bool {
         let Some(t) = self.top() else { return false };
         let i = t as usize;
         let step = self.scripts[i].get(self.pc[i]).copied().unwrap_or(Step::Return);
@@ -546,7 +708,7 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NS: usize> Machine
             }
         }
         self.apply();
-        self.arbitrate();
+        self.check_covered();
         true
     }
 
@@ -605,6 +767,17 @@ pub fn small_config() -> Config<SMALL_NT, SMALL_NR, SMALL_NP> {
         slot_budget: [6, 7, 8],
         slot_count: 11,
     }
+}
+
+/// The small configuration with Partition 0 stopped at a Deadline miss
+/// (R14.5): the second compare match (instant 1000) is the deadline of the
+/// first Jobs of Tasks 0 and 1, so where it falls before both have ended
+/// the Kernel ends the Job in progress, withdraws the Releases, and a
+/// dispatch vector pended before it is stale when taken (A4).
+pub fn stopping_config() -> Config<SMALL_NT, SMALL_NR, SMALL_NP> {
+    let mut cfg = small_config();
+    cfg.partitions[0].deadline_response = RESP_STOP_PARTITION;
+    cfg
 }
 
 /// The programs of the small configuration: each Task locks what it may

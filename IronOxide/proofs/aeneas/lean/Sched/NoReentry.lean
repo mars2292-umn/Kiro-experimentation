@@ -481,15 +481,18 @@ theorem boot_shell_hq [HSpec ai hv] {k k' : K} {hw hw' : A} {tables : T}
   peel h
   hq_core h
 
-/-- `start_shell` that returned is `start_core` that returned, with the
-same states. -/
+/-- `start_shell` that returned is the time base's start (since
+2026-12-30: the audit of 2026-12-22, M6, moved it here from the boot) and
+then `start_core` that returned, on the state the start of the time base
+gave and with the same final states. -/
 theorem start_shell_core {k k' : K} {hw hw' : A} {tables : T}
     {s s' : arch.cm4.plan.ArchState} {env : E}
     (h : arch.cm4.start_shell ki ai ti ei k hw tables s env = ok (k', hw', s')) :
-    ∃ safe, arch.cm4.entry.start_core ki ai ti k hw tables s = ok (safe, k', hw', s') := by
+    ∃ safe ht, ai.apply hw arch.cm4.entry.Action.TimebaseInit = ok ht ∧
+      arch.cm4.entry.start_core ki ai ti k ht tables s = ok (safe, k', hw', s') := by
   unfold arch.cm4.start_shell arch.cm4.mirror_events at h
   peel h
-  all_goals exact ⟨_, by assumption⟩
+  all_goals exact ⟨_, _, by assumption, by assumption⟩
 
 /-- A boot on the reset path is left with PRIMASK set and no clear since
 the path's first action, whether it passed or failed: after a failed one
@@ -504,30 +507,38 @@ theorem reset_failed_boot_masked [HSpec ai hv] {k kb : K} {hw h0 hb : A} {tables
   · rw [hq.1, HSpec.apply (hv := hv) e0]; rfl
   · rw [hq.2.1, HSpec.apply (hv := hv) e0]; rfl
 
-/-- The reset path from its three calls: PRIMASK set, the boot, the start. -/
+/-- The reset path from its three calls: PRIMASK set, the boot, the
+start, whose first step since 2026-12-30 is the start of the time base
+(`ht`), made with PRIMASK set and no clear on record. -/
 theorem reset_calls_bracket [HSpec ai hv] {k kb k' : K} {hw h0 hb hw' : A} {tables : T}
     {s sb s' : arch.cm4.plan.ArchState} {env : E} {okb : Bool}
     (e0 : ai.apply hw arch.cm4.entry.Action.PrimaskSet = ok h0)
     (eb : arch.cm4.boot_shell ki ai ti ei k h0 tables s env = ok (okb, kb, hb, sb))
     (es : arch.cm4.start_shell ki ai ti ei kb hb tables sb env = ok (k', hw', s')) :
-    ∃ (safe : Bool) (h1 h3 : A),
+    ∃ (safe : Bool) (ht h1 h3 : A),
       (hv h0).primask = true ∧
       (hv hb).primask = true ∧ (hv hb).pcl = (hv hw).pcl ∧
-      arch.cm4.entry.start_core ki ai ti kb hb tables sb = ok (safe, k', hw', s') ∧
-      ai.apply hb arch.cm4.entry.Action.PrimaskSet = ok h1 ∧ (hv h1).primask = true ∧
+      ai.apply hb arch.cm4.entry.Action.TimebaseInit = ok ht ∧
+      (hv ht).primask = true ∧ (hv ht).pcl = (hv hw).pcl ∧
+      arch.cm4.entry.start_core ki ai ti kb ht tables sb = ok (safe, k', hw', s') ∧
+      ai.apply ht arch.cm4.entry.Action.PrimaskSet = ok h1 ∧ (hv h1).primask = true ∧
       (hv h3).primask = true ∧ (hv h3).pcl = (hv hw).pcl ∧
       (if safe = true then hw' = h3 else ai.apply h3 arch.cm4.entry.Action.PrimaskClear = ok hw') := by
   have p0 : (hv h0).primask = true := by rw [HSpec.apply (hv := hv) e0]; rfl
   obtain ⟨pb, cb⟩ := reset_failed_boot_masked (hv := hv) e0 eb
-  obtain ⟨safe, hst⟩ := start_shell_core es
+  obtain ⟨safe, ht, et, hst⟩ := start_shell_core es
+  have pt : (hv ht).primask = (hv hb).primask := by rw [HSpec.apply (hv := hv) et]; rfl
+  have ct : (hv ht).pcl = (hv hb).pcl := by rw [HSpec.apply (hv := hv) et]; rfl
   obtain ⟨h1, h3, e1, p1, p3, c3, hend⟩ := start_core_bracket (hv := hv) hst
-  have c1 : (hv h1).pcl = (hv hb).pcl := by rw [HSpec.apply (hv := hv) e1]; rfl
-  exact ⟨safe, h1, h3, p0, pb, cb, hst, e1, p1, p3, (c3.trans c1).trans cb, hend⟩
+  have c1 : (hv h1).pcl = (hv ht).pcl := by rw [HSpec.apply (hv := hv) e1]; rfl
+  exact ⟨safe, ht, h1, h3, p0, pb, cb, et, pt.trans pb, ct.trans cb, hst, e1, p1, p3,
+    ((c3.trans c1).trans ct).trans cb, hend⟩
 
 /-- **The reset path holds PRIMASK from its first action to the start's
 clear.** When `reset_shell` (the extracted function) returns: its first
 action set PRIMASK (`h0`); the boot it then ran returned with PRIMASK set
-(`hb`); the start it ran on that state set PRIMASK again (`h1`) and, before
+(`hb`); the start began with the start of the time base (`ht`, since
+2026-12-30), PRIMASK still set; on that state it set PRIMASK again (`h1`) and, before
 its last step (`h3`), PRIMASK was set; no clear is on record between the
 state `reset_shell` was called on and `h3` (`pcl` is set by a clear and
 never reset: started as `false` it is `false` at `h3`); and the start's
@@ -537,22 +548,24 @@ and the start's, are made in a section. -/
 theorem reset_bracket [HSpec ai hv] {k k' : K} {hw hw' : A} {tables : T}
     {s s' : arch.cm4.plan.ArchState} {env : E}
     (h : arch.cm4.reset_shell ki ai ti ei k hw tables s env = ok (k', hw', s')) :
-    ∃ (h0 hb : A) (kb : K) (sb : arch.cm4.plan.ArchState) (okb safe : Bool), ∃ h1 h3 : A,
+    ∃ (h0 hb : A) (kb : K) (sb : arch.cm4.plan.ArchState) (okb safe : Bool), ∃ ht h1 h3 : A,
       ai.apply hw arch.cm4.entry.Action.PrimaskSet = ok h0 ∧ (hv h0).primask = true ∧
       arch.cm4.boot_shell ki ai ti ei k h0 tables s env = ok (okb, kb, hb, sb) ∧
       (hv hb).primask = true ∧ (hv hb).pcl = (hv hw).pcl ∧
-      arch.cm4.entry.start_core ki ai ti kb hb tables sb = ok (safe, k', hw', s') ∧
-      ai.apply hb arch.cm4.entry.Action.PrimaskSet = ok h1 ∧ (hv h1).primask = true ∧
+      ai.apply hb arch.cm4.entry.Action.TimebaseInit = ok ht ∧
+      (hv ht).primask = true ∧ (hv ht).pcl = (hv hw).pcl ∧
+      arch.cm4.entry.start_core ki ai ti kb ht tables sb = ok (safe, k', hw', s') ∧
+      ai.apply ht arch.cm4.entry.Action.PrimaskSet = ok h1 ∧ (hv h1).primask = true ∧
       (hv h3).primask = true ∧ (hv h3).pcl = (hv hw).pcl ∧
       (if safe = true then hw' = h3 else ai.apply h3 arch.cm4.entry.Action.PrimaskClear = ok hw') := by
   unfold arch.cm4.reset_shell at h
   peel h
   · rename_i h0 e0 okb kb hb sb eb _ _
-    obtain ⟨safe, h1, h3, r⟩ := reset_calls_bracket (hv := hv) e0 eb h
-    exact ⟨h0, hb, kb, sb, okb, safe, h1, h3, e0, r.1, eb, r.2⟩
+    obtain ⟨safe, ht, h1, h3, r⟩ := reset_calls_bracket (hv := hv) e0 eb h
+    exact ⟨h0, hb, kb, sb, okb, safe, ht, h1, h3, e0, r.1, eb, r.2⟩
   · rename_i h0 e0 okb kb hb sb eb _ _ _
-    obtain ⟨safe, h1, h3, r⟩ := reset_calls_bracket (hv := hv) e0 eb h
-    exact ⟨h0, hb, kb, sb, okb, safe, h1, h3, e0, r.1, eb, r.2⟩
+    obtain ⟨safe, ht, h1, h3, r⟩ := reset_calls_bracket (hv := hv) e0 eb h
+    exact ⟨h0, hb, kb, sb, okb, safe, ht, h1, h3, e0, r.1, eb, r.2⟩
 
 /-- The states of `reset_bracket` are Kernel sections, by the mask: on the
 machine whose PRIMASK is the model's (`a.primask = (hv x).primask`), with

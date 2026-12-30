@@ -405,9 +405,13 @@ pub trait KernelOps: Sized {
             (t as int) < self.task_count_spec() ==> info.priority >= 1;
     fn depth(&self) -> (d: usize)
         ensures d as int == self.spec_depth();
-    /// `(periodic, due instant, offset, period)` of `t`: the instant its
-    /// current Release became due, for the HIL release-timing record (R9.10).
-    fn release_info(&self, t: u8) -> (bool, u64, u64, u64);
+    /// `(periodic, due instant, offset, period, index)` of `t`: the instant
+    /// its current Release became due and the index of its next periodic
+    /// Release, for the HIL release-timing record (R9.10). The index is
+    /// what tells that a Release was made when the due instant does not
+    /// move: the first Release of a Task with offset 0 is due at instant
+    /// 0, the value the due instant starts with (audit of 2026-12-22, M6).
+    fn release_info(&self, t: u8) -> (bool, u64, u64, u64, u64);
     /// The due instant of the Release whose Job of `t` is in progress (the
     /// nominal instant of a Periodic_Task, the accepted or deferred event
     /// instant of a Sporadic_Task), for the response-time record of the
@@ -548,7 +552,10 @@ pub trait KernelOps: Sized {
             forall|t: int| #[trigger] final(self).spec_selected(t) == old(self).spec_selected(t),
             final(self).spec_dispatch_guard(),
             final(self).spec_budget_covered(),
-            final(self).spec_safe() == old(self).spec_safe();
+            final(self).spec_safe() == old(self).spec_safe(),
+            // Audit of 2026-12-22 (M4): the Partitions' marks are as they were.
+            forall|p: int| #[trigger] final(self).spec_stop_mark(p) == old(self).spec_stop_mark(p),
+            forall|p: int| #[trigger] final(self).spec_reinit_mark(p) == old(self).spec_reinit_mark(p);
     /// `offender`: the Task a threshold response is for (DD-10; audit finding
     /// 11): `t` for an interrupt source, the executing sender for a signal
     /// raise or an Endpoint send.
@@ -599,7 +606,15 @@ pub trait KernelOps: Sized {
         ensures m == self.spec_source_masked(t as int);
     fn partition_view(&self, p: u8) -> &View
         requires self.inv();
-    fn take_reinit(&mut self, p: u8) -> bool
+    /// R14.5, R17.6 (audit of 2026-12-22, M4): the Kernel has marked
+    /// Partition `p` for the stop of its EasyDMA transfers and the
+    /// re-initialization of its Endpoint roles (a stop or a restart of the
+    /// Partition), and Kernel_Arch has not yet taken the mark.
+    spec fn spec_stop_mark(&self, p: int) -> bool;
+    /// The same for the re-initialization of the Partition's image (a
+    /// restart).
+    spec fn spec_reinit_mark(&self, p: int) -> bool;
+    fn take_reinit(&mut self, p: u8) -> (b: bool)
         requires old(self).inv(),
         ensures final(self).inv(), old(self).spec_deadline_owned() ==> final(self).spec_deadline_owned(), final(self).top_level() == old(self).top_level(), final(self).ceiling_level() == old(self).ceiling_level(),
             old(self).spec_dispatch_guard() ==> final(self).spec_dispatch_guard(),
@@ -607,8 +622,13 @@ pub trait KernelOps: Sized {
             final(self).spec_safe() == old(self).spec_safe(),
             forall|t: int| #[trigger] final(self).spec_selected(t) == old(self).spec_selected(t),
             final(self).spec_prio() == old(self).spec_prio() && final(self).spec_part() == old(self).spec_part() && final(self).task_count_spec() == old(self).task_count_spec(), final(self).spec_depth() <= old(self).spec_depth()
-            && (forall|i: int| 0 <= i < final(self).spec_depth() ==> final(self).spec_stack(i) == old(self).spec_stack(i)), final(self).spec_depth() == old(self).spec_depth();
-    fn take_stop_dma(&mut self, p: u8) -> bool
+            && (forall|i: int| 0 <= i < final(self).spec_depth() ==> final(self).spec_stack(i) == old(self).spec_stack(i)), final(self).spec_depth() == old(self).spec_depth(),
+            // Audit of 2026-12-22 (M4): the mark is returned and cleared, and
+            // no other mark of either kind is touched.
+            b == old(self).spec_reinit_mark(p as int), !final(self).spec_reinit_mark(p as int),
+            forall|q: int| q != p as int ==> #[trigger] final(self).spec_reinit_mark(q) == old(self).spec_reinit_mark(q),
+            forall|q: int| #[trigger] final(self).spec_stop_mark(q) == old(self).spec_stop_mark(q);
+    fn take_stop_dma(&mut self, p: u8) -> (b: bool)
         requires old(self).inv(),
         ensures final(self).inv(), old(self).spec_deadline_owned() ==> final(self).spec_deadline_owned(), final(self).top_level() == old(self).top_level(), final(self).ceiling_level() == old(self).ceiling_level(),
             old(self).spec_dispatch_guard() ==> final(self).spec_dispatch_guard(),
@@ -616,7 +636,12 @@ pub trait KernelOps: Sized {
             final(self).spec_safe() == old(self).spec_safe(),
             forall|t: int| #[trigger] final(self).spec_selected(t) == old(self).spec_selected(t),
             final(self).spec_prio() == old(self).spec_prio() && final(self).spec_part() == old(self).spec_part() && final(self).task_count_spec() == old(self).task_count_spec(), final(self).spec_depth() <= old(self).spec_depth()
-            && (forall|i: int| 0 <= i < final(self).spec_depth() ==> final(self).spec_stack(i) == old(self).spec_stack(i)), final(self).spec_depth() == old(self).spec_depth();
+            && (forall|i: int| 0 <= i < final(self).spec_depth() ==> final(self).spec_stack(i) == old(self).spec_stack(i)), final(self).spec_depth() == old(self).spec_depth(),
+            // Audit of 2026-12-22 (M4): the mark is returned and cleared, and
+            // no other mark of either kind is touched.
+            b == old(self).spec_stop_mark(p as int), !final(self).spec_stop_mark(p as int),
+            forall|q: int| q != p as int ==> #[trigger] final(self).spec_stop_mark(q) == old(self).spec_stop_mark(q),
+            forall|q: int| #[trigger] final(self).spec_reinit_mark(q) == old(self).spec_reinit_mark(q);
     fn log_len(&self) -> usize
         requires self.inv();
     fn log_kind(&self, i: usize) -> u8
@@ -948,12 +973,12 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         self.kernel.sched.depth
     }
 
-    fn release_info(&self, t: u8) -> (bool, u64, u64, u64) {
+    fn release_info(&self, t: u8) -> (bool, u64, u64, u64, u64) {
         if (t as usize) < NT {
             let c = &self.cfg.tasks[t as usize];
-            (c.kind != KIND_SPORADIC, self.kernel.timing.due[t as usize], c.offset, c.period)
+            (c.kind != KIND_SPORADIC, self.kernel.timing.due[t as usize], c.offset, c.period, self.kernel.timing.k[t as usize])
         } else {
-            (false, 0, 0, 0)
+            (false, 0, 0, 0, 0)
         }
     }
 
@@ -1193,7 +1218,15 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         &self.views[i]
     }
 
-    fn take_reinit(&mut self, p: u8) -> bool {
+    open spec fn spec_stop_mark(&self, p: int) -> bool {
+        0 <= p < NP && self.kernel.stop_dma[p]
+    }
+
+    open spec fn spec_reinit_mark(&self, p: int) -> bool {
+        0 <= p < NP && self.kernel.reinit_partition[p]
+    }
+
+    fn take_reinit(&mut self, p: u8) -> (b: bool) {
         if (p as usize) >= NP {
             return false;
         }
@@ -1204,7 +1237,7 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         v
     }
 
-    fn take_stop_dma(&mut self, p: u8) -> bool {
+    fn take_stop_dma(&mut self, p: u8) -> (b: bool) {
         if (p as usize) >= NP {
             return false;
         }

@@ -1278,8 +1278,8 @@ file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 name = "booted"
 tool = "verus"
 body = true
-says = "The boot flags of the hardware model: all priority bits preempt, thread mode cannot be entered with exceptions active, write buffering is off, eager floating-point stacking is set, the Kernel's exceptions are at the highest level, the MPU is on, and the time base, cycle counter and watchdog are running."
-reviewed = "b12e8f38e5826ab6"
+says = "The boot flags of the hardware model: all priority bits preempt, thread mode cannot be entered with exceptions active, write buffering is off, eager floating-point stacking is set, the Kernel's exceptions are at the highest level, the MPU is on, and the cycle counter and watchdog are running. Until 2026-12-30 the time base was among them; since then the start's shell starts it, after the boot, and that it runs is stated on `start_shell` and `reset_shell` (audit of 2026-12-22, M6)."
+reviewed = "5270e4cf13dbf23f"
 
 [[row.other]]
 kind = "assumed"
@@ -1352,8 +1352,8 @@ reviewed = "c5f501ec02a7b23f"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 name = "boot_core"
 tool = "verus"
-says = "If boot reports success: the Kernel's invariant holds, the hardware model has every boot setting made, the entry code's own invariant holds with no Job in progress, the loaded MPU view matches the record, the vector tables are consistent, every interrupt vector has its priority and its enable as the tables say, and (since 2026-12-03) every EasyDMA channel's pointer and count register was found in a read-only window of its Partition. If it reports failure: no interrupt has been enabled or pended, no timer compare armed, and the time base not started; and (since 2026-11-21) either the Kernel is in its safe state or the Kernel's state is exactly what it was before the call. In both cases (since 2026-11-29) the interrupt mask PRIMASK is as it was when boot was called and no action of the boot has cleared it."
-reviewed = "56bcd4030af1c2de"
+says = "If boot reports success: the Kernel's invariant holds, the hardware model has every boot setting made, the entry code's own invariant holds with no Job in progress, the loaded MPU view matches the record, the vector tables are consistent, every interrupt vector has its priority and its enable as the tables say, and (since 2026-12-03) every EasyDMA channel's pointer and count register was found in a read-only window of its Partition. If it reports failure: no interrupt has been enabled or pended, no timer compare armed, and the time base not started; and (since 2026-11-21) either the Kernel is in its safe state or the Kernel's state is exactly what it was before the call. In both cases (since 2026-11-29) the interrupt mask PRIMASK is as it was when boot was called and no action of the boot has cleared it, and (since 2026-12-30) the time base is as the boot found it: the boot starts none."
+reviewed = "8d419cbebb08ffc2"
 
 [[row.statement]]
 file = "crates/rsk-kernel/src/arch/bound.rs"
@@ -1379,8 +1379,8 @@ file = "crates/rsk-kernel/src/arch/cm4/mod.rs"
 name = "reset_shell"
 tool = "verus"
 body = true
-says = "The reset path's Kernel part: PRIMASK is set first; then the boot; after a boot that failed the safe state is entered and instant 0 is not reached; at the call of the start it is asserted that PRIMASK is set and that no action has cleared it since the path began; then the start. The function returns only with the system started, outside the safe state, the Kernel's and the entry code's invariants holding, and PRIMASK clear."
-reviewed = "d30378ff7905024a"
+says = "The reset path's Kernel part: PRIMASK is set first; then the boot; after a boot that failed the safe state is entered and instant 0 is not reached; at the call of the start it is asserted that PRIMASK is set and that no action has cleared it since the path began; then the start. The function returns only with the system started, outside the safe state, the Kernel's and the entry code's invariants holding, PRIMASK clear, and (since 2026-12-30) the time base running: the start's shell starts it as its last step before the entry that enables Releases."
+reviewed = "2116e5483df4b76e"
 
 
 # ---------------------------------------------------------------- R19
@@ -2716,8 +2716,8 @@ reviewed = "35e65081982f82d7"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 name = "boot_core"
 tool = "verus"
-says = "Stated for any Kernel binding, any implementor of the hardware interface and any tables: a successful boot leaves the Kernel's invariant, the boot flags of the model, the entry invariant, matching vector tables, every vector with its priority and enable, and (since 2026-12-03) every EasyDMA channel's pointer and count register in a read-only window of its Partition; a failed boot has enabled or pended no interrupt, armed no compare and not started the time base, and leaves the Kernel in its safe state or untouched; in both cases PRIMASK is as it was at the call and no action of the boot has cleared it (since 2026-11-29)."
-reviewed = "56bcd4030af1c2de"
+says = "Stated for any Kernel binding, any implementor of the hardware interface and any tables: a successful boot leaves the Kernel's invariant, the boot flags of the model, the entry invariant, matching vector tables, every vector with its priority and enable, and (since 2026-12-03) every EasyDMA channel's pointer and count register in a read-only window of its Partition; a failed boot has enabled or pended no interrupt, armed no compare and not started the time base, and leaves the Kernel in its safe state or untouched; in both cases PRIMASK is as it was at the call and no action of the boot has cleared it (since 2026-11-29), and the time base is as the boot found it (since 2026-12-30)."
+reviewed = "8d419cbebb08ffc2"
 
 [[row.other]]
 kind = "checked"

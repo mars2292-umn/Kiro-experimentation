@@ -32,7 +32,7 @@ fn execution(ticks: u32, raises: u32) -> rsk_loom::Stats {
         handles.push(thread::spawn(move || {
             for _ in 0..ticks {
                 let mut g = shared.machine.lock().unwrap();
-                g.0.tick();
+                g.0.tick_entry();
                 shared.wake.notify_all();
             }
             let mut g = shared.machine.lock().unwrap();
@@ -45,7 +45,7 @@ fn execution(ticks: u32, raises: u32) -> rsk_loom::Stats {
         handles.push(thread::spawn(move || {
             for _ in 0..raises {
                 let mut g = shared.machine.lock().unwrap();
-                g.0.raise(t, partition);
+                g.0.raise_entry(t, partition);
                 shared.wake.notify_all();
             }
             let mut g = shared.machine.lock().unwrap();
@@ -56,12 +56,15 @@ fn execution(ticks: u32, raises: u32) -> rsk_loom::Stats {
     {
         let shared = shared.clone();
         handles.push(thread::spawn(move || {
-            // One Kernel entry per lock acquisition: between two steps of a
-            // Job the sources' events can land.
+            // One step of Thread mode per lock acquisition
+            // (`Machine::thread_step`): a call's service, one dispatch
+            // vector's entry, or the Job's run to its next call. The
+            // sources' entries can land between any two, so also between a
+            // pended dispatch and its vector and between a call's
+            // instruction and its service (audit of 2026-12-22, M2).
             loop {
                 let mut g = shared.machine.lock().unwrap();
-                if g.0.busy() {
-                    g.0.job_step();
+                if g.0.thread_step() {
                     continue;
                 }
                 if g.1 == 0 {
@@ -90,7 +93,10 @@ fn r47_1_random_schedules_of_the_large_model_satisfy_the_kernel_postconditions()
     let preempted = StdArc::new(AtomicUsize::new(0));
     let held_back = StdArc::new(AtomicUsize::new(0));
     let refused = StdArc::new(AtomicUsize::new(0));
+    let between = StdArc::new(AtomicUsize::new(0));
+    let late = StdArc::new(AtomicUsize::new(0));
     let (e, p, h, r) = (executions.clone(), preempted.clone(), held_back.clone(), refused.clone());
+    let (b, l) = (between.clone(), late.clone());
     shuttle::check_random(
         move || {
             let stats = execution(4, 3);
@@ -98,19 +104,26 @@ fn r47_1_random_schedules_of_the_large_model_satisfy_the_kernel_postconditions()
             p.fetch_add(stats.preemptions as usize, Ordering::Relaxed);
             h.fetch_add(stats.held_back as usize, Ordering::Relaxed);
             r.fetch_add(stats.lock_refusals as usize, Ordering::Relaxed);
+            b.fetch_add(stats.between as usize, Ordering::Relaxed);
+            l.fetch_add(stats.late_calls as usize, Ordering::Relaxed);
             assert_eq!(stats.dispatches, stats.returns, "{stats:?}");
         },
         20_000,
     );
     eprintln!(
-        "shuttle: {} executions; preemptions {}, held back {}, refusals {}",
+        "shuttle: {} executions; preemptions {}, held back {}, refusals {}, entries before a pended vector {}, calls served late {}",
         executions.load(Ordering::Relaxed),
         preempted.load(Ordering::Relaxed),
         held_back.load(Ordering::Relaxed),
-        refused.load(Ordering::Relaxed)
+        refused.load(Ordering::Relaxed),
+        between.load(Ordering::Relaxed),
+        late.load(Ordering::Relaxed)
     );
     assert_eq!(executions.load(Ordering::Relaxed), 20_000);
     assert!(preempted.load(Ordering::Relaxed) > 0, "no schedule preempted a Job (R7.1)");
     assert!(held_back.load(Ordering::Relaxed) > 0, "no schedule held a Release back (R8.3)");
     assert!(refused.load(Ordering::Relaxed) > 0, "no schedule refused a lock (R8.7)");
+    // Audit of 2026-12-22 (M2).
+    assert!(between.load(Ordering::Relaxed) > 0, "no entry fell between a pended dispatch and its vector");
+    assert!(late.load(Ordering::Relaxed) > 0, "no call was served behind an entry that pended a dispatch");
 }

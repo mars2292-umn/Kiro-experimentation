@@ -957,6 +957,12 @@ proof fn lemma_entries_run_upto<K: KernelOps>(es: Seq<EntryStep<K>>, i: int)
 }
 
 /// The boot flags `boot_core` establishes (A3 and DD-02, DD-04, DD-07, DD-12).
+///
+/// Audit of 2026-12-22 (M6): until 2026-12-30 the list had the time base,
+/// which the boot started. The start shell starts it now, after a boot
+/// that passed and immediately before Releases are enabled
+/// (`start_shell`, which states that it runs); the boot starts none,
+/// whether it passes or fails (`boot_core`, `boot_shell`).
 pub open spec fn booted(h: HwModel) -> bool {
     &&& h.prigroup_all_preempt
     &&& !h.nonbasethrdena
@@ -964,7 +970,6 @@ pub open spec fn booted(h: HwModel) -> bool {
     &&& h.fpu_eager
     &&& h.kernel_exceptions_level0
     &&& h.mpu_enabled
-    &&& h.timebase_running
     &&& h.dwt_enabled
     &&& h.watchdog_running
 }
@@ -1068,7 +1073,7 @@ pub fn observe_core<K: KernelOps, A: KernelArch>(k: &mut K, hw: &A)
 fn arm_compare<A: KernelArch>(hw: &mut A, at: u64)
     ensures final(hw).hw().basepri == old(hw).hw().basepri,
         final(hw).hw().view == old(hw).hw().view,
-        final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
+        final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().timebase_running == old(hw).hw().timebase_running && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
         final(hw).hw().pending == old(hw).hw().pending, final(hw).hw().enabled == old(hw).hw().enabled,
         final(hw).hw().compare.is_some(),
         final(hw).hw().stops == old(hw).hw().stops,
@@ -1085,7 +1090,7 @@ fn arm_compare<A: KernelArch>(hw: &mut A, at: u64)
 fn rearm_compare<A: KernelArch>(hw: &mut A, at: u64)
     ensures final(hw).hw().basepri == old(hw).hw().basepri,
         final(hw).hw().view == old(hw).hw().view,
-        final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
+        final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().timebase_running == old(hw).hw().timebase_running && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
         final(hw).hw().pending == old(hw).hw().pending, final(hw).hw().enabled == old(hw).hw().enabled,
         final(hw).hw().compare.is_some(),
         final(hw).hw().stops == old(hw).hw().stops,
@@ -1194,6 +1199,17 @@ pub fn apply_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
         // (`n`: the Partitions the entry went through, the Kernel's count.)
         exists|stopped: Seq<bool>, reinit: Seq<bool>, n: int|
             final(hw).hw().stops == old(hw).hw().stops + #[trigger] reinit_segs(tables, stopped, reinit, n),
+        // Audit of 2026-12-22 (M4): and those marks are the Kernel's. The
+        // entry goes through every Partition of the configuration; what it
+        // applies for each is by the two marks the Kernel's state held for
+        // it when the entry's core ended (`stop_marks`, `reinit_marks`),
+        // and afterwards no Partition has a mark left. The clause above is
+        // true of an entry that goes through no Partition.
+        final(hw).hw().stops == old(hw).hw().stops
+            + reinit_segs(tables, stop_marks(old(k)), reinit_marks(old(k)), old(k).partition_count_spec()),
+        forall|p: int| 0 <= p < old(k).partition_count_spec()
+            ==> !#[trigger] final(k).spec_stop_mark(p) && !final(k).spec_reinit_mark(p),
+        final(k).partition_count_spec() == old(k).partition_count_spec(),
         // 2026-12-03: every Endpoint channel's index state is as it was, or empty (`fifos_kept`).
         fifos_kept(*old(state), *final(state)),
         floors_kept(*old(state), *final(state)),
@@ -1211,7 +1227,7 @@ pub fn apply_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
         !safe ==> basepri_matches(final(k), final(hw)),
         safe ==> final(hw).hw().basepri == 0,
         final(hw).hw().view == old(hw).hw().view,
-        final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
+        final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().timebase_running == old(hw).hw().timebase_running && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
         // The Kernel's stack, the level records and the owed unwind are untouched.
         final(k).spec_depth() == old(k).spec_depth(),
         forall|i: int| 0 <= i < old(k).spec_depth() ==> final(k).spec_stack(i) == old(k).spec_stack(i),
@@ -1276,7 +1292,7 @@ pub fn apply_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
             state.last_switch == old(state).last_switch,
             k.inv(), *k == k1, n <= 255, t <= n, n as int == k1.task_count_spec(),
             tables_wf(tables, k1.task_count_spec()),
-            hw.hw().basepri == h1.basepri, hw.hw().view == h1.view, hw.hw().primask == h1.primask && hw.hw().primask_cleared == h1.primask_cleared && hw.hw().watchdog_fed == h1.watchdog_fed && hw.hw().kernel_exceptions_level0 == h1.kernel_exceptions_level0 && hw.hw().prigroup_all_preempt == h1.prigroup_all_preempt,
+            hw.hw().basepri == h1.basepri, hw.hw().view == h1.view, hw.hw().primask == h1.primask && hw.hw().primask_cleared == h1.primask_cleared && hw.hw().timebase_running == h1.timebase_running && hw.hw().watchdog_fed == h1.watchdog_fed && hw.hw().kernel_exceptions_level0 == h1.kernel_exceptions_level0 && hw.hw().prigroup_all_preempt == h1.prigroup_all_preempt,
             forall|v: int| #[trigger] hw.hw().pending.contains(v) ==> h1.pending.contains(v),
             hw.hw().stops == old(hw).hw().stops,
             forall|u: int| 0 <= u < t ==> #[trigger] intake_done(&k1, tables, hw.hw(), u),
@@ -1329,9 +1345,22 @@ pub fn apply_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
     let ghost mut stopped: Seq<bool> = Seq::empty();
     let ghost mut reinit: Seq<bool> = Seq::empty();
     assert(h2.stops + reinit_segs(tables, stopped, reinit, 0) =~= h2.stops);
+    proof {
+        k.lemma_partition_count(old(k));
+    }
     while p < np
         invariant
             p <= np, stopped.len() == p, reinit.len() == p,
+            // Audit of 2026-12-22 (M4): the marks taken so far are the ones
+            // the Kernel held, none is left behind, and those ahead are
+            // as they were.
+            np as int == k1.partition_count_spec(),
+            forall|q: int| 0 <= q < p ==> stopped[q] == #[trigger] k1.spec_stop_mark(q),
+            forall|q: int| 0 <= q < p ==> reinit[q] == #[trigger] k1.spec_reinit_mark(q),
+            forall|q: int| 0 <= q < p ==> !#[trigger] k.spec_stop_mark(q),
+            forall|q: int| 0 <= q < p ==> !#[trigger] k.spec_reinit_mark(q),
+            forall|q: int| p <= q ==> #[trigger] k.spec_stop_mark(q) == k1.spec_stop_mark(q),
+            forall|q: int| p <= q ==> #[trigger] k.spec_reinit_mark(q) == k1.spec_reinit_mark(q),
             hw.hw().stops == h2.stops + reinit_segs(tables, stopped, reinit, p as int),
             state.last_switch == old(state).last_switch,
             k.inv(), np <= 255, old(k).spec_deadline_owned() ==> k.spec_deadline_owned(),
@@ -1348,7 +1377,7 @@ pub fn apply_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
             fifos_kept(*old(state), *state),
             floors_kept(*old(state), *state),
             hw.hw().pending == h2.pending, hw.hw().enabled == h2.enabled,
-            hw.hw().basepri == h1.basepri, hw.hw().view == h1.view, hw.hw().primask == h1.primask && hw.hw().primask_cleared == h1.primask_cleared && hw.hw().watchdog_fed == h1.watchdog_fed && hw.hw().kernel_exceptions_level0 == h1.kernel_exceptions_level0 && hw.hw().prigroup_all_preempt == h1.prigroup_all_preempt,
+            hw.hw().basepri == h1.basepri, hw.hw().view == h1.view, hw.hw().primask == h1.primask && hw.hw().primask_cleared == h1.primask_cleared && hw.hw().timebase_running == h1.timebase_running && hw.hw().watchdog_fed == h1.watchdog_fed && hw.hw().kernel_exceptions_level0 == h1.kernel_exceptions_level0 && hw.hw().prigroup_all_preempt == h1.prigroup_all_preempt,
         decreases np - p,
     {
         // R17.6: a stopped or restarted Partition's EasyDMA transfers are
@@ -1358,7 +1387,9 @@ pub fn apply_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
         // so that a restarted Partition kept its state).
         let ghost hp = hw.hw();
         let ghost (stopped0, reinit0) = (stopped, reinit);
+        let ghost kp = *k;
         let b = k.take_stop_dma(p as u8);
+        let ghost kq = *k;
         if b {
             dma_stop_partition(hw, tables, p as u8);
             // R14.10 (tasks 21.2 and 21.4): the Partition's Endpoint roles
@@ -1378,6 +1409,39 @@ pub fn apply_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
         proof {
             stopped = stopped0.push(b);
             reinit = reinit0.push(b1);
+            // Audit of 2026-12-22 (M4): the two marks taken are the ones
+            // the Kernel held for this Partition.
+            assert(b == kp.spec_stop_mark(p as int) && kp.spec_stop_mark(p as int) == k1.spec_stop_mark(p as int));
+            assert(b1 == kq.spec_reinit_mark(p as int) && kq.spec_reinit_mark(p as int) == kp.spec_reinit_mark(p as int)
+                && kp.spec_reinit_mark(p as int) == k1.spec_reinit_mark(p as int));
+            assert forall|q: int| 0 <= q < p + 1 implies stopped[q] == #[trigger] k1.spec_stop_mark(q) by {
+                if q < p {
+                    assert(stopped[q] == stopped0[q]);
+                }
+            }
+            assert forall|q: int| 0 <= q < p + 1 implies reinit[q] == #[trigger] k1.spec_reinit_mark(q) by {
+                if q < p {
+                    assert(reinit[q] == reinit0[q]);
+                }
+            }
+            assert forall|q: int| 0 <= q < p + 1 implies !#[trigger] k.spec_stop_mark(q) by {
+                assert(k.spec_stop_mark(q) == kq.spec_stop_mark(q));
+                if q < p {
+                    assert(kq.spec_stop_mark(q) == kp.spec_stop_mark(q));
+                }
+            }
+            assert forall|q: int| 0 <= q < p + 1 implies !#[trigger] k.spec_reinit_mark(q) by {
+                if q < p {
+                    assert(k.spec_reinit_mark(q) == kq.spec_reinit_mark(q));
+                    assert(kq.spec_reinit_mark(q) == kp.spec_reinit_mark(q));
+                }
+            }
+            assert forall|q: int| p + 1 <= q implies #[trigger] k.spec_stop_mark(q) == k1.spec_stop_mark(q) by {
+                assert(k.spec_stop_mark(q) == kq.spec_stop_mark(q) && kq.spec_stop_mark(q) == kp.spec_stop_mark(q));
+            }
+            assert forall|q: int| p + 1 <= q implies #[trigger] k.spec_reinit_mark(q) == k1.spec_reinit_mark(q) by {
+                assert(k.spec_reinit_mark(q) == kq.spec_reinit_mark(q) && kq.spec_reinit_mark(q) == kp.spec_reinit_mark(q));
+            }
             lemma_segs_prefix(tables, stopped0, reinit0, stopped, reinit, p as int);
             assert(hw.hw().stops =~= hp.stops + reinit_seg(tables, p as int, b, b1));
             assert((h2.stops + reinit_segs(tables, stopped0, reinit0, p as int)) + reinit_seg(tables, p as int, b, b1)
@@ -1392,6 +1456,16 @@ pub fn apply_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
     proof {
         assert(h2.stops == old(hw).hw().stops);
         assert(hw.hw().stops == old(hw).hw().stops + reinit_segs(tables, stopped, reinit, np as int));
+        // Audit of 2026-12-22 (M4).
+        k.lemma_partition_count(old(k));
+        k1.lemma_partition_count(old(k));
+        assert forall|q: int| #![auto] 0 <= q < np implies stopped[q] == stop_marks(old(k))[q] && reinit[q] == reinit_marks(old(k))[q] by {
+            assert(stopped[q] == k1.spec_stop_mark(q));
+            assert(reinit[q] == k1.spec_reinit_mark(q));
+            assert(k1.spec_stop_mark(q) == old(k).spec_stop_mark(q) && k1.spec_reinit_mark(q) == old(k).spec_reinit_mark(q));
+        }
+        assert(stopped =~= stop_marks(old(k)));
+        assert(reinit =~= reinit_marks(old(k)));
         assert(hw.hw().pending == h2.pending && hw.hw().enabled == h2.enabled);
         assert forall|u: int| 0 <= u < k1.task_count_spec() implies #[trigger] intake_done(&k1, tables, hw.hw(), u) by {
             assert(intake_done(&k1, tables, h2, u));
@@ -1704,9 +1778,18 @@ fn boot_vectors<K: KernelOps, A: KernelArch, T: Tables>(k: &K, hw: &mut A, table
 /// and initializes the Kernel before anything else touches it (A11), then
 /// programs priority grouping, the Kernel-level priorities, NONBASETHRDENA,
 /// precise BusFaults, eager FP stacking, every vector's priority (A3), the
-/// Partition stack floors, the MPU background map, the time base, and the
+/// Partition stack floors, the MPU background map, the watchdog, and the
 /// DWT. Returns `false` when a check fails (R12.2); the shell then enters
 /// the safe state.
+///
+/// Audit of 2026-12-22 (M6): the time base is not started here (it was
+/// until 2026-12-30, as the last step but one). The reset path goes on
+/// after this function (the PPI channels' write with the configuration
+/// checksum, some 9,800 cycles on the pacemaker by the audit's count), and
+/// every offset-0 Task's first Release was late by that stretch, which no
+/// measured J_rel had in it. `start_shell` starts the counter immediately
+/// before `start_core` enables Releases, so instant 0 and the enabling
+/// are one entry apart.
 // Checked in a solver instance of its own (2026-11-13): in the context
 // shared with the functions before it the proof was not stable against
 // unrelated changes; alone it passes inside the default resource limit.
@@ -1728,6 +1811,9 @@ pub fn boot_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, 
         // The deadline slots' statement starts here (`Kernel::new` arms none).
         ok ==> final(k).spec_deadline_owned(),
         ok ==> booted(final(hw).hw()),
+        // Audit of 2026-12-22 (M6): the boot starts no time base, whether
+        // it passes or fails.
+        final(hw).hw().timebase_running == old(hw).hw().timebase_running,
         // R17.3 (2026-12-03): a boot that passes found every EasyDMA
         // channel's pointer and count register in a read-only window of
         // its Partition.
@@ -1882,10 +1968,10 @@ pub fn boot_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, 
     }
     let ghost fl = *state;
     hw.apply(Action::MpuEnableBackground);
-    // The watchdog starts before the time base, so no window exists in
-    // which the handler could stop unwatched (ORQ-31).
+    // The watchdog starts before the time base (which `start_shell` starts,
+    // audit of 2026-12-22, M6), so no window exists in which the handler
+    // could stop unwatched (ORQ-31).
     hw.apply(Action::WatchdogStart(watchdog_reload(tables.tick_hz())));
-    hw.apply(Action::TimebaseInit);
     hw.apply(Action::DwtEnable);
     state.booted = true;
     hw.apply(Action::Trace(TR_BOOTED, 1));
@@ -1893,7 +1979,7 @@ pub fn boot_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, 
         lemma_boot_floors_kept(tables, fl, *state, np as int, k.partition_count_spec());
         k.lemma_stack_rising();
         lemma_fresh(k, *state);
-        assert(hw.hw().priority == hl.priority && hw.hw().enabled == hl.enabled);
+        assert(hw.hw().priority == hl.priority && hw.hw().enabled == hl.enabled && hw.hw().timebase_running == hl.timebase_running);
         assert forall|v: int| 16 <= v < 16 + spec_irq_count_of(tables) implies #[trigger] boot_vector_ok(k, tables, hw.hw(), v) by {
             assert(boot_vector_ok(k, tables, hl, v));
         }
@@ -1962,6 +2048,17 @@ pub open spec fn reinit_segs<T: Tables>(tables: &T, stopped: Seq<bool>, reinit: 
     }
 }
 
+/// The stop mark of each Partition of the configuration, in order
+/// (audit of 2026-12-22, M4; `KernelOps::spec_stop_mark`).
+pub open spec fn stop_marks<K: KernelOps>(k: &K) -> Seq<bool> {
+    Seq::new(k.partition_count_spec() as nat, |p: int| k.spec_stop_mark(p))
+}
+
+/// The re-initialization mark of each Partition, in order.
+pub open spec fn reinit_marks<K: KernelOps>(k: &K) -> Seq<bool> {
+    Seq::new(k.partition_count_spec() as nat, |p: int| k.spec_reinit_mark(p))
+}
+
 /// `reinit_segs` reads only the first `n` marks.
 pub proof fn lemma_segs_prefix<T: Tables>(tables: &T, a: Seq<bool>, b: Seq<bool>, a2: Seq<bool>, b2: Seq<bool>, n: int)
     requires
@@ -1987,7 +2084,7 @@ fn dma_stop_channel<A: KernelArch>(hw: &mut A, d: &DmaCfg)
         final(hw).hw().stops == old(hw).hw().stops + stop_one(*d),
         final(hw).hw().dma == old(hw).hw().dma,
         final(hw).hw().basepri == old(hw).hw().basepri, final(hw).hw().view == old(hw).hw().view,
-        final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
+        final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().timebase_running == old(hw).hw().timebase_running && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
         final(hw).hw().pending == old(hw).hw().pending, final(hw).hw().enabled == old(hw).hw().enabled,
 {
     let ghost hi = hw.hw();
@@ -2026,7 +2123,7 @@ fn dma_clear_channel<A: KernelArch>(hw: &mut A, d: &DmaCfg)
         final(hw).hw().stops == old(hw).hw().stops,
         final(hw).hw().dma == old(hw).hw().dma.push((d.ptr as int, 0int, d.maxcnt as int, 0int)),
         final(hw).hw().basepri == old(hw).hw().basepri, final(hw).hw().view == old(hw).hw().view,
-        final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
+        final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().timebase_running == old(hw).hw().timebase_running && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
         final(hw).hw().pending == old(hw).hw().pending, final(hw).hw().enabled == old(hw).hw().enabled,
 {
     hw.apply(Action::DmaProgram(d.ptr, 0, d.maxcnt, 0));
@@ -2053,14 +2150,14 @@ fn dma_stop_partition<A: KernelArch, T: Tables>(hw: &mut A, tables: &T, p: u8)
         // disarmed, and no other.
         final(hw).hw().dma == old(hw).hw().dma + disarm_seq(tables, p as int, spec_dma_count_of(tables)),
         final(hw).hw().basepri == old(hw).hw().basepri, final(hw).hw().view == old(hw).hw().view,
-        final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
+        final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().timebase_running == old(hw).hw().timebase_running && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
         final(hw).hw().pending == old(hw).hw().pending, final(hw).hw().enabled == old(hw).hw().enabled,
 {
     let ghost h0 = hw.hw();
     let n = tables.dma_count();
     let mut i: usize = 0;
     while i < n
-        invariant hw.hw().basepri == h0.basepri, hw.hw().view == h0.view, hw.hw().primask == h0.primask && hw.hw().primask_cleared == h0.primask_cleared && hw.hw().watchdog_fed == h0.watchdog_fed && hw.hw().kernel_exceptions_level0 == h0.kernel_exceptions_level0 && hw.hw().prigroup_all_preempt == h0.prigroup_all_preempt,
+        invariant hw.hw().basepri == h0.basepri, hw.hw().view == h0.view, hw.hw().primask == h0.primask && hw.hw().primask_cleared == h0.primask_cleared && hw.hw().timebase_running == h0.timebase_running && hw.hw().watchdog_fed == h0.watchdog_fed && hw.hw().kernel_exceptions_level0 == h0.kernel_exceptions_level0 && hw.hw().prigroup_all_preempt == h0.prigroup_all_preempt,
             hw.hw().pending == h0.pending, hw.hw().enabled == h0.enabled,
             i <= n, n as int == spec_dma_count_of(tables),
             hw.hw().stops == h0.stops + stop_seq(tables, p as int, i as int),
@@ -2155,12 +2252,12 @@ fn dma_windows_ok<K: KernelOps, T: Tables>(k: &K, tables: &T) -> (ok: bool)
 /// Clears every EasyDMA list-mode register at boot (DD-08: list mode
 /// forbidden). The PPI channels are cleared by `boot_core` before its checks.
 fn dma_boot<K: KernelOps, A: KernelArch, T: Tables>(k: &K, hw: &mut A, tables: &T)
-    requires k.inv(), ensures final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared,
+    requires k.inv(), ensures final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().timebase_running == old(hw).hw().timebase_running,
 {
     let n = tables.dma_count();
     let mut i: usize = 0;
     while i < n
-        invariant hw.hw().primask == old(hw).hw().primask && hw.hw().primask_cleared == old(hw).hw().primask_cleared, decreases n - i,
+        invariant hw.hw().primask == old(hw).hw().primask && hw.hw().primask_cleared == old(hw).hw().primask_cleared && hw.hw().timebase_running == old(hw).hw().timebase_running, decreases n - i,
     {
         let d = tables.dma(i);
         if d.lists[0] != 0 {
@@ -4032,6 +4129,8 @@ pub fn start_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
         // charge point charges begins at a reading of the cycle counter
         // taken here.
         exists|h: A, c: u32| #[trigger] h.cycle_reading(c) && final(state).last_switch == c,
+        // Audit of 2026-12-22 (M6): the time base, which the shell started, is left running.
+        final(hw).hw().timebase_running == old(hw).hw().timebase_running,
 {
     let ghost k0 = *old(k);
     let ghost s0 = *old(state);

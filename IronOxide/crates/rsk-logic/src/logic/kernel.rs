@@ -1931,17 +1931,18 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
     /// Audit of 2026-12-20 (low; the text said "instant 0 is now" until
     /// 2026-12-22): the instant of this call is not instant 0 of the time
     /// base. This function neither reads nor rebases it; Kernel_Arch
-    /// starts the counter in the boot (`boot_core`), before the boot
-    /// checks. The offsets, the end of the operating duration and the
-    /// housekeeping instants therefore count from the counter's start, and
-    /// the start comes later by the time of the boot checks: a first
-    /// Release whose offset is below that time is due at once and late by
-    /// the difference. R9.1 as amended on 2026-12-22 says the same:
-    /// instant 0 is the start of the time base, and a Release whose
-    /// nominal instant precedes this call is made effective once Releases
-    /// are enabled, its nominal instant and deadline unchanged (until then
-    /// the requirement counted offsets from the instant of PR-34). The
-    /// boot's duration is bounded by nothing here.
+    /// starts the counter. Until the audit of 2026-12-22 (M6) it did so in
+    /// the boot (`boot_core`), so that the boot's remaining steps lay
+    /// between instant 0 and this call and a first Release with a smaller
+    /// offset was late by them; since then the shell of the start
+    /// (`start_shell`) starts the counter as its last step before the
+    /// entry that makes this call, and what lies between instant 0 and
+    /// this call is that entry's first steps. The offsets, the end of the
+    /// operating duration and the housekeeping instants count from the
+    /// counter's start. R9.1 as amended on 2026-12-22: instant 0 is the
+    /// start of the time base, and a Release whose nominal instant
+    /// precedes this call is made effective once Releases are enabled,
+    /// its nominal instant and deadline unchanged.
     pub fn start(&mut self, cfg: &Config<NT, NR, NP>)
         requires old(self).inv(cfg), !old(self).started,
         ensures final(self).deadline_kept(old(self), cfg), final(self).inv(cfg), final(self).history_extends(old(self)), final(self).started,
@@ -4250,6 +4251,9 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
             final(self).sched == old(self).sched,
             final(self).slots == old(self).slots, final(self).started == old(self).started, final(self).safe_state == old(self).safe_state,
             final(self).budget == old(self).budget,
+            // Audit of 2026-12-22 (M4): no other mark is touched.
+            final(self).stop_dma == old(self).stop_dma,
+            forall|q: int| 0 <= q < NP && q != partition as int ==> final(self).reinit_partition[q] == old(self).reinit_partition[q],
     {
         self.reinit_partition[partition as usize] = false;
     }
@@ -4263,6 +4267,9 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
             final(self).sched == old(self).sched,
             final(self).slots == old(self).slots, final(self).started == old(self).started, final(self).safe_state == old(self).safe_state,
             final(self).budget == old(self).budget,
+            // Audit of 2026-12-22 (M4): no other mark is touched.
+            final(self).reinit_partition == old(self).reinit_partition,
+            forall|q: int| 0 <= q < NP && q != partition as int ==> final(self).stop_dma[q] == old(self).stop_dma[q],
     {
         self.stop_dma[partition as usize] = false;
     }

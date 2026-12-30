@@ -514,6 +514,9 @@ pub fn boot_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(k: &mut K
         ok ==> final(k).inv(),
         ok ==> final(k).spec_deadline_owned(),
         ok ==> booted(final(hw).hw()),
+        // Audit of 2026-12-22 (M6): the boot starts no time base, whether it
+        // passes or fails, the refusal of the PPI write included.
+        final(hw).hw().timebase_running == old(hw).hw().timebase_running,
         ok ==> final(state).booted,
         ok ==> arch_inv(final(k), *final(state), 0),
         ok ==> view_matches(*final(state), final(hw)),
@@ -585,6 +588,8 @@ pub fn reset_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(k: &mut 
         final(k).spec_deadline_owned(),
         basepri_matches(final(k), final(hw)),
         !final(hw).hw().primask,
+        // Audit of 2026-12-22 (M6): the reset path that returns has started the time base.
+        final(hw).hw().timebase_running,
 {
     hw.apply(Action::PrimaskSet);
     let ok = boot_shell(k, hw, tables, state, env);
@@ -732,9 +737,16 @@ const SPAN_ENFORCE: u32 = 1 << 13;
 
 verus! {
 
-/// `start` after the statics are fetched: `start_core`, and the safe state
-/// when it says so. Returns only outside the safe state, with what
-/// `start_core` ensures.
+/// `start` after the statics are fetched: the time base's start,
+/// `start_core`, and the safe state when it says so. Returns only outside
+/// the safe state, with what `start_core` ensures.
+///
+/// Audit of 2026-12-22 (M6): the time base is started here, as the last
+/// step before `start_core`, and no longer in the boot. Instant 0 is the
+/// counter's start; `start_core` enables Releases and arms the compare
+/// for the first event, an offset-0 Release among them, which is due at
+/// once and made by the first timer entry after the start's PRIMASK
+/// clear. Nothing reads the counter before this point.
 #[inline(always)]
 pub fn start_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, env: &E)
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
@@ -751,6 +763,7 @@ pub fn start_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(k: &mut 
         records_same(*final(state), *old(state)),
         final(hw).hw().view == old(hw).hw().view,
         pends_only(final(k), tables, old(hw).hw(), final(hw).hw(), no_others()),
+        final(hw).hw().timebase_running,
 {
     // The records are a run's own: cleared at instant 0, which the reboot
     // the board takes when the probe detaches (a failed boot check into
@@ -780,7 +793,18 @@ pub fn start_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(k: &mut 
     // instant 0.
     #[cfg(feature = "hw-dt")]
     unsafe_module::dt::late();
+    // Instant 0 (audit of 2026-12-22, M6).
+    hw.apply(Action::TimebaseInit);
+    let ghost hi = hw.hw();
+    assert(hi.pending == old(hw).hw().pending && hi.enabled == old(hw).hw().enabled && hi.view == old(hw).hw().view);
     let safe = entry::start_core(k, hw, tables, state);
+    proof {
+        reveal(entry::pends_only);
+        assert(pends_only(k, tables, hi, hw.hw(), no_others()));
+        assert forall|v: int| #[trigger] hw.hw().pending.contains(v) && !old(hw).hw().pending.contains(v) implies entry::selected_vector(k, tables, v) || no_others().contains(v) by {
+            assert(!hi.pending.contains(v));
+        }
+    }
     mirror_events(k);
     if safe {
         env.enter_safe_state();
@@ -934,31 +958,37 @@ pub fn irq_entry_shell<K: BudgetNext, A: PendRead, T: Tables, E: ShellEnv>(
 } // verus!
 
 /// Feature `trace-ram`, R9.10: the due instant of every Task's current
-/// Release at an entry of the dispatch stub (`irq_entry_shell`).
+/// Release and the index of its next periodic Release at an entry of the
+/// dispatch stub (`irq_entry_shell`).
 #[cfg(feature = "trace-ram")]
 #[inline(always)]
-fn releases_due<K: KernelOps>(k: &K) -> [u64; unsafe_module::STATS_TASKS] {
-    let mut due = [u64::MAX; unsafe_module::STATS_TASKS];
+fn releases_due<K: KernelOps>(k: &K) -> [(u64, u64); unsafe_module::STATS_TASKS] {
+    let mut due = [(u64::MAX, u64::MAX); unsafe_module::STATS_TASKS];
     let mut t = 0;
     while t < k.task_count() && t < unsafe_module::STATS_TASKS {
-        due[t] = k.release_info(t as u8).1;
+        let info = k.release_info(t as u8);
+        due[t] = (info.1, info.4);
         t += 1;
     }
     due
 }
 
 /// Feature `trace-ram`, R9.10: every periodic Release this tick made
-/// effective (its due instant moved; the Release may already be consumed
-/// by a dispatch pended in the same tick), with the lag from its nominal
-/// instant (now - due at entry, in cycles) plus the handler's own cycles.
+/// effective (its due instant or the index of its next Release moved; the
+/// Release may already be consumed by a dispatch pended in the same
+/// tick), with the lag from its nominal instant (now - due at entry, in
+/// cycles) plus the handler's own cycles. Until the audit of 2026-12-22
+/// (M6) only the due instant was compared, and the first Release of a
+/// Task with offset 0, due at the value the due instant starts with, was
+/// in no record.
 #[cfg(feature = "trace-ram")]
 #[inline(always)]
-fn releases_record<K: KernelOps>(k: &K, entry_now: u64, entry_cycles: u32, due_before: &[u64; unsafe_module::STATS_TASKS]) {
+fn releases_record<K: KernelOps>(k: &K, entry_now: u64, entry_cycles: u32, due_before: &[(u64, u64); unsafe_module::STATS_TASKS]) {
     let handler_cycles = hw::dwt_cyccnt().wrapping_sub(entry_cycles);
     let mut t = 0;
     while t < k.task_count() && t < unsafe_module::STATS_TASKS {
-        let (periodic, due, offset, period) = k.release_info(t as u8);
-        if due != due_before[t] {
+        let (periodic, due, offset, period, index) = k.release_info(t as u8);
+        if due != due_before[t].0 || index != due_before[t].1 {
             if periodic {
                 let lag = (entry_now.saturating_sub(due) as u32).saturating_mul(hw::CYCLES_PER_TICK).saturating_add(handler_cycles);
                 unsafe_module::stats_release(t as u8, due, offset, period, lag);

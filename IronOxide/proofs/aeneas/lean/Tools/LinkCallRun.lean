@@ -16,10 +16,24 @@ calls that `Tools/LinkCalls.lean` makes on paths:
 - `mrunr_cpath`: when `R` never lowers SP, such a run is a path with
   calls of the body's certificate (`CPath`).
 - `MRet`: a run of a function of a program from its first instruction to
-  the state after its exit, the exit an instruction the semantics
-  executes (`bx`, `pop` with the PC, `ldr pc, [sp], #imm`, or a branch out
-  of the body), with calls nested to a bounded depth and a tail call's
-  callee run after the exit.
+  the state in which it has returned, the exit an instruction the
+  semantics executes (`bx`, `pop` with the PC, `ldr pc, [sp], #imm`, or a
+  branch out of the body), with calls nested to a bounded depth and a tail
+  call's callee run after the exit.
+- `Returned` (audit of 2026-12-22, M7): **the return's rule for bit 0.**
+  The three instructions that load the PC write it with `BXWritePC` or
+  `LoadWritePC` (Armv7-M A2.3.1): outside an exception return, bit 0 of
+  the value is the Thumb state and the branch is to the value with bit 0
+  clear; a value with bit 0 clear is a fault (INVSTATE). `Arm.execI`
+  leaves the PC as the value loaded (the stub proofs read the
+  exception-return word there), and `bl` leaves LR odd, so until this
+  date a function that returned by `bx lr` ended at an odd PC, the
+  constructor `call` asked for the even address after the `bl`, and no run
+  `MRet` of a callee fitted a `call` of `MRunR`: `mret_returns`,
+  `mbody_within_frame` and `minside_chain` said nothing of a call that
+  returns normally. A function has returned in the state the exit gave
+  with bit 0 of the PC clear, when the exit loaded a value with bit 0 set.
+  `Tools/WitnessCallRun.lean` has a closed run with such a call in it.
 - `mret_returns`: **such a run ends with SP not lower than it began**,
   when every body satisfies the compiled check's `FlowL` and is balanced
   at its exits (`MBalanced`).
@@ -480,18 +494,49 @@ theorem exits_sp {b : Body} (F : b.Ok) {top : Nat} (htop : top < 4294967296) {k 
     show u.sp.toNat + 0 ≤ u'.sp.toNat
     rw [e]; omega
 
+/-- The exit at `k` is a branch (`b`): a tail call, when it leaves the
+body. -/
+def ExitB (b : Body) (k : Nat) : Prop :=
+  ∃ (h1 h2 : U32) (off : Arm.W),
+    flow_v.halves b.code b.base (b.insns[k]!) = ok (h1, h2) ∧ Decodes (b.insns[k]!) h1 h2 (.b off)
+
+/-- **The return's rule for bit 0** (Armv7-M A2.3.1, `BXWritePC` and
+`LoadWritePC` outside an exception return): the exit left `t0` with the
+value it loaded as the PC; that value has bit 0 set (the Thumb state; with
+it clear the processor takes a fault and nothing has returned), and the
+function has returned in `t`, which is `t0` with bit 0 of the PC clear. -/
+def Returned (t0 t : Arm.St) : Prop :=
+  t0.pc.getLsbD 0 = true ∧ t = { t0 with pc := t0.pc &&& ~~~1#32 }
+
+theorem Returned.sp {t0 t : Arm.St} (h : Returned t0 t) : t.sp = t0.sp := by
+  rw [h.2]
+
+/-- The state `t1` in which the exit at `k`, which gave `t0`, has left the
+body: by the rule of `Returned` for the three instructions that load the
+PC, and `t0` itself for a branch. -/
+def Left (b : Body) (k : Nat) (t0 t1 : Arm.St) : Prop :=
+  Returned t0 t1 ∨ (ExitB b k ∧ t1 = t0)
+
+theorem Left.sp {b : Body} {k : Nat} {t0 t1 : Arm.St} (h : Left b k t0 t1) : t1.sp = t0.sp := by
+  rcases h with h | ⟨_, rfl⟩
+  · exact h.sp
+  · rfl
+
 /-- A run of function `f` from its first instruction in state `s`, the IT
 state clear, to the state `t` in which it has returned, with calls nested
 to a depth below `m`: a machine run of its body whose calls are such runs,
-to an exit, the exit's step, and after a tail call the run of the function
-it enters. -/
+to an exit, the exit's step, the state in which that step has left the
+body (`Left`: audit of 2026-12-22, M7), and after a tail call the run of
+the function it enters. Until 2026-12-22 the state after the exit was the
+exit's own, with the PC as loaded. -/
 def MRet {ι : Type} (P : ι → Body) (top : Nat) : Nat → ι → Arm.St → Arm.St → Prop
   | 0, _, _, _ => False
   | m + 1, f, s, t =>
     s.it.toNat % 16 = 0 ∧ ∃ k u t0,
       MRunR (P f).code (P f).base (P f).insns (P f).noreturn top
         (fun a b => ∃ g, MRet P top m g a b) 0 s k u ∧
-      Exits (P f) top k u t0 ∧ (t0 = t ∨ ∃ g, MRet P top m g t0 t)
+      Exits (P f) top k u t0 ∧ ∃ t1, Left (P f) k t0 t1 ∧
+        (t1 = t ∨ ∃ g, MRet P top m g t1 t)
 
 /-- **A machine run of a function ends with SP not lower than it began**,
 when every body is one the compiled check accepts and is balanced at its
@@ -516,9 +561,11 @@ theorem mret_returns {ι : Type} {P : ι → Body} {top : Nat} (htop : top < 429
       rw [if_pos hk]
     rw [dk, c] at a
     have s0 : s.sp.toNat ≤ t0.sp.toNat := by omega
+    obtain ⟨t1, hl, hafter⟩ := hafter
+    have s1 : s.sp.toNat ≤ t1.sp.toNat := by rw [hl.sp]; exact s0
     rcases hafter with rfl | ⟨g, hg⟩
-    · exact s0
-    · have := ih g t0 t hg
+    · exact s1
+    · have := ih g t1 t hg
       omega
 
 /-- A run of some function, at any depth. -/

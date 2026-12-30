@@ -108,7 +108,7 @@ name = "FlowL"
 file = "Tools/LinkFlowProofs.lean"
 witness = "witness_FlowL"
 witness_file = "Tools/WitnessFlow.lean"
-on = "the two-byte body `bx lr` at address 256 with its one-instruction certificate (no `it` mark, no function that does not return, height 0, a frame of 0 bytes): the compiled `flow_v::flow_ok` evaluated to `true` on it through every function it calls, the decoder among them (`witness_flow_ok`), then `flow_ok_sound`. Not one of the Kernel's bodies"
+on = "the two-byte body `bx lr` at address 256 with its one-instruction certificate (no `it` mark, no function that does not return, height 0, a frame of 0 bytes): the compiled `flow_v::flow_ok` evaluated to `true` on it through every function it calls, the decoder among them (`witness_flow_ok`), then `flow_ok_sound`. Not one of the Kernel's bodies. Since 2026-12-30 a second instance: the six-byte body `bl 256`, `bx lr` at 264 with its two-instruction certificate (`caller_FlowL`, `Tools/WitnessCall.lean`), used for a closed machine run with a call that returns"
 
 [[structure]]
 name = "Follows"

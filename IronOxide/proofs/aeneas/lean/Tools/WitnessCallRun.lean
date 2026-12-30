@@ -10,8 +10,11 @@ compiled check accepts it (`Body.Ok`) and that it is balanced at its exits
 of `Tools/WitnessFlow.lean`, the one instruction `bx lr` at address 256:
 `witness_body_ok`, `witness_balanced`, and `witness_mret`, a run of it
 from a state with the IT state clear, whose exit is the `bx lr` executed
-by the semantics. `witness_returns` is the theorem applied to that run.
-The body makes no call. Handwritten; no `sorry`. -/
+by the semantics; LR is 513 there, and the function has returned at 512
+(`Returned`, the return's rule for bit 0, audit of 2026-12-22, M7).
+`witness_returns` is the theorem applied to that run. The body makes no
+call; `Tools/WitnessCall.lean` has a run of two functions with one.
+Handwritten; no `sorry`. -/
 
 namespace rsk_link
 
@@ -42,8 +45,11 @@ def wS : Arm.St :=
     mem := fun _ => 0#8, hfnmi := false, lspact := false, aspen := true }
 
 theorem witness_mret : ∃ t, MRet wProg 8192 1 () wS t := by
-  refine ⟨_, rfl, 0, wS, _, .nil 0 wS, ⟨by decide, 18288#u32, 0#u32, .bx 14, w_halves,
-    Or.inl ⟨rfl, rfl⟩, Or.inl ⟨14, rfl⟩, rfl, rfl, by decide⟩, Or.inl rfl⟩
+  refine ⟨{ wS with pc := 512#32 }, rfl, 0, wS, { wS with pc := 513#32 }, .nil 0 wS,
+    ⟨by decide, 18288#u32, 0#u32, .bx 14, w_halves,
+      Or.inl ⟨rfl, rfl⟩, Or.inl ⟨14, rfl⟩, rfl, rfl, by decide⟩,
+    { wS with pc := 512#32 }, Or.inl ⟨by decide, ?_⟩, Or.inl rfl⟩
+  simp
 
 theorem witness_returns : ∃ t, MRet wProg 8192 1 () wS t ∧ wS.sp.toNat ≤ t.sp.toNat := by
   obtain ⟨t, h⟩ := witness_mret

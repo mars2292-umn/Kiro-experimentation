@@ -378,7 +378,8 @@ pub fn early() {
     r[W_FLAGS] = FLAG_EARLY;
 }
 
-/// The late phase: after `boot_core`, before instant 0: the Kernel's
+/// The late phase: after `boot_core`, before instant 0 (the time base's
+/// start in `start_shell`): the Kernel's
 /// configuration read back and the TIMER compare rule (HW-12) on a
 /// compare channel the time base does not use.
 pub fn late() {
@@ -399,6 +400,11 @@ pub fn late() {
         const CC2: u32 = 0x548;
         const CC3: u32 = 0x54C;
         let t = addr::NRF_TIMER0;
+        // The counter runs for this test only (audit of 2026-12-22, M6):
+        // the time base is started after this phase, by `start_shell`,
+        // whose init stops and clears the counter, so instant 0 is not
+        // moved by it.
+        hw::timebase_init();
         let mut k = 0;
         while k < COMPARE_DISTANCES.len() {
             let d = COMPARE_DISTANCES[k];

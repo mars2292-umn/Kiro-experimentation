@@ -11086,3 +11086,48 @@ replace = "    let cycle = if ch.seen { Some(a.elapsed_since(ch.last)) } else { 
 expect = ["proof failed", "vc_atrial_event"]
 package = "pm-core-proof"
 prover = "creusot"
+
+# Audit of 2026-12-22, M4 (2026-12-30). The clause for R17.6 on apply_core
+# said that some number of Partitions was gone through, and zero satisfied
+# it. It now names the Kernel's marks: what is appended to the stop writes
+# is `reinit_segs` of the marks the Kernel state held at the call, over
+# every Partition, and no mark is left. The marks' reads are stated on
+# `take_stop_dma` and `take_reinit`.
+[[mutation]]
+id = "apply-goes-through-no-partition"
+kills = "apply_core's clauses of 2026-12-30 (arch/cm4/entry.rs; R17.6, R14.10): the stop writes are `reinit_segs` of the Kernel's stop and re-initialization marks over every Partition, and no mark is left; a loop that goes through no Partition satisfied the clause there was before"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "    let np = k.partition_count();\n    let mut p: usize = 0;\n    let ghost mut stopped"
+replace = "    let np = 0;\n    let mut p: usize = 0;\n    let ghost mut stopped"
+expect = ["entry.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "bound-take-stop-dma-answers-no-mark"
+kills = "KernelOps::take_stop_dma's clause of 2026-12-30 (arch/bound.rs; R17.6): the answer is the Partition's stop mark as the Kernel state held it; with the mark cleared and `false` answered, apply_core stops nothing and its clause of the same date would be about marks nobody read"
+file = "crates/rsk-kernel/src/arch/bound.rs"
+find = "        let v = self.kernel.stop_dma[p as usize];\n        if v {\n            self.kernel.ack_stop_dma(&self.cfg, p);\n        }\n        v\n"
+replace = "        let v = self.kernel.stop_dma[p as usize];\n        if v {\n            self.kernel.ack_stop_dma(&self.cfg, p);\n        }\n        false\n"
+expect = ["bound.rs"]
+package = "rsk-kernel"
+
+# Audit of 2026-12-22, M6 (2026-12-30). The time base is started by the
+# shell of the start, immediately before `start_core`, and no longer by the
+# boot.
+[[mutation]]
+id = "start-shell-leaves-the-time-base-stopped"
+kills = "start_shell's clause of 2026-12-30 (arch/cm4/mod.rs; R9.1): the time base runs when the start returns"
+file = "crates/rsk-kernel/src/arch/cm4/mod.rs"
+find = "    hw.apply(Action::TimebaseInit);\n    let ghost hi = hw.hw();\n"
+replace = "    let ghost hi = hw.hw();\n"
+expect = ["mod.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "boot-core-starts-the-time-base"
+kills = "boot_core's clause of 2026-12-30 (arch/cm4/entry.rs; R9.1, the audit's M6): the boot leaves the time base as it found it, so that what the boot does after its checks is not between instant 0 and the enabling of Releases"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "    hw.apply(Action::DwtEnable);\n    state.booted = true;\n"
+replace = "    hw.apply(Action::TimebaseInit);\n    hw.apply(Action::DwtEnable);\n    state.booted = true;\n"
+expect = ["entry.rs"]
+package = "rsk-kernel"

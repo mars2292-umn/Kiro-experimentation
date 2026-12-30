@@ -35,7 +35,17 @@ each exception number (`PV`, `PSpec`, `Sched/PendModel.lean`). One step
   exception was taken on.
 - `svc`: a supervisor call from Thread mode. The instruction executes
   only when no pending enabled exception has a group priority above the
-  execution priority; `svc_core` is called on that state.
+  execution priority; `svc_core` is called on that state. **The Target
+  has an order this step leaves out** (audit of 2026-12-22, M3): a
+  Kernel-level interrupt taken between the instruction and its handler
+  is served first, and the call is then served on the state that entry
+  left, with a dispatch vector pending if the entry released a Task (the
+  rig has shown the order, Verification_Plan 11.4, and finding K-40 was a
+  defect in it). No execution of this model has such a call. Of one,
+  `svc_inv_any` proves that the invariant below is kept; the timing
+  statements (`execp_kreach`, `property18_pending`) are not extended to
+  it, because the run has no lock, unlock or end of a Job where
+  `Sched::select` returns a Task.
 - `fault`, `epi`: `fault_core` and `epilogue_core` (an unwind), at any
   point.
 - no step follows an entry that ended in the safe state.
@@ -511,6 +521,40 @@ theorem obs_inv {σ : MS NT NR NP NL NS NE A} {b' : arch.bound.Bound NT NR NP NL
     exact hi.sel t ht
 
 set_option maxHeartbeats 1600000 in
+/-- **A supervisor call keeps the invariant on any state where it holds**
+(audit of 2026-12-22, M3). Nothing is supposed of what is pending when
+the call is served: `svc_core`, called on a state where BASEPRI is the
+value the Kernel's state calls for and the vector of the Task
+`Sched::select` returns is pending, leaves such a state, also when a
+dispatch vector the controller would take is pending. That is the order
+the Target has when a Kernel-level interrupt is taken between the `svc`
+instruction and its handler and releases a Task (the order of finding
+K-40). The step `MStep.svc` has no such call (`hq`), and the run of
+`Sched/KRun.lean` has no transition for a lock, an unlock or a Job's end
+served where `Sched::select` returns a Task, so `execp_kreach` and
+`property18_pending` say nothing of an execution with one; this theorem
+is what holds of it here. -/
+theorem svc_inv_any [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
+    (htab : TabOk ti tables vector NT.val)
+    {σ : MS NT NR NP NL NS NE A} (hi : Inv ti tables hv pv vector σ)
+    {state st2 : arch.cm4.plan.ArchState} {frame frame' : Array U32 8#usize} {number : U8}
+    {r : U32} {b' : arch.bound.Bound NT NR NP NL NS NE} {hw' : A}
+    (he : arch.cm4.entry.svc_core ki ai ti σ.b σ.hw tables state frame number
+      = ok ((r, false), b', hw', st2, frame')) :
+    Inv ti tables hv pv vector ⟨b', hw', false⟩ := by
+  have : KBp ki bpB := bound_kbp hb
+  have hp := svc_core_pends (D := DV ti tables) (pv := pv) (dv_intake htab) he
+  have ha := (svc_core_a1 (hv := hv) (bp := bpB) he).2 rfl hi.a1
+  have hstd : b'.kernel.started = true :=
+    coreret_started (ai := ai) (ti := ti) hb
+      (Or.inl ⟨σ.hw, hw', tables, state, st2, frame, frame', number, (r, false), he⟩) hi.st
+  have hen : ∀ n, DV ti tables n → (pv hw').en n = true :=
+    fun n hn => (hp.1 n hn).2 (hi.en n hn)
+  rcases hp.2 with e | hla
+  · subst e; exact inv_same hi hp.1 ha
+  · exact inv_last hb hNT htab hla hstd hen ha
+
+set_option maxHeartbeats 1600000 in
 /-- **Every step keeps the invariant.** `st` and `st'` are states of the
 run with the scheduler states of the two machine states. -/
 theorem mstep_inv [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
@@ -535,16 +579,7 @@ theorem mstep_inv [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val �
   | svc hs hq state st2 frame frame' number r safe b' hw' he =>
     dsimp only at hs' hws'
     subst hs'
-    have hp := svc_core_pends (D := DV ti tables) (pv := pv) (dv_intake htab) he
-    have ha := (svc_core_a1 (hv := hv) (bp := bpB) he).2 rfl hi.a1
-    have hstd : b'.kernel.started = true :=
-      coreret_started (ai := ai) (ti := ti) hb
-        (Or.inl ⟨σ.hw, hw', tables, state, st2, frame, frame', number, (r, false), he⟩) hi.st
-    have hen : ∀ n, DV ti tables n → (pv hw').en n = true :=
-      fun n hn => (hp.1 n hn).2 (hi.en n hn)
-    rcases hp.2 with e | hla
-    · subst e; exact inv_same hi hp.1 ha
-    · exact inv_last hb hNT htab hla hstd hen ha
+    exact svc_inv_any hb hNT htab hi he
   | fault hs state st2 kind ink r safe b' hw' he =>
     dsimp only at hs' hws'
     subst hs'

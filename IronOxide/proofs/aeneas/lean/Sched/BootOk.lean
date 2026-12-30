@@ -57,7 +57,7 @@ theorem boot_core_true {k k' : K} {hw hw' : A} {tables : T} {s s' : arch.cm4.pla
   cases ok_inj q6; cases ok_inj q9; cases ok_inj q11; cases ok_inj q13; cases ok_inj q15; cases ok_inj q17
   rw [ite_eq_right hgt, ite_eq_right (by simp)] at h
   simp only [bind_eq_ok] at h
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, h⟩ := h
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, h⟩ := h
   cases ok_inj h
   exact ⟨rfl, k1, hi, hb⟩
 
