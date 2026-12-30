@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from jsinfer.config import registry, thresholds
@@ -238,14 +239,39 @@ def test_what_holds_on_other_documents() -> None:
     }
     assert {"key $.id", "key $.rows[*].n", "ref $.p $.id", "fd $.k $.l", "fd $.l $.k"} <= set(by_text)
 
-    def on(documents: list[Any], name: str) -> bool:
+    def on(documents: list[Any], name: str) -> bool | None:
         return holds(by_text[name], root_view(build_store(documents, 3), FlagSet()))
 
-    assert on([{"id": 1}, {"id": 2}, {}], "key $.id") and not on([{"id": 1}, {"id": 1.0}], "key $.id") and on([{"x": 1}], "key $.id")
-    assert on([{"rows": [{"n": 1}]}, {"rows": [{"n": 1}, {"n": 2}]}], "key $.rows[*].n") and not on([{"rows": [{"n": 1}, {"n": 1}]}], "key $.rows[*].n")
-    assert on([{"id": 3, "p": 3}], "ref $.p $.id") and not on([{"id": 3, "p": 4}], "ref $.p $.id") and not on([{"p": 4}], "ref $.p $.id") and on([{"id": 3}], "ref $.p $.id")
-    assert on([{"k": 0, "l": "a"}, {"k": 0, "l": "a"}, {"k": 1}], "fd $.k $.l") and not on([{"k": 0, "l": "a"}, {"k": 0, "l": "b"}], "fd $.k $.l")
-    assert on([{"k": 0, "l": "a"}, {"k": 0, "l": "b"}], "fd $.l $.k") and on([{"z": 1}], "fd $.k $.l")
+    assert on([{"id": 1}, {"id": 2}, {}], "key $.id") is True and on([{"id": 1}, {"id": 1.0}], "key $.id") is False
+    assert on([{"rows": [{"n": 1}]}, {"rows": [{"n": 1}, {"n": 2}]}], "key $.rows[*].n") is True and on([{"rows": [{"n": 1}, {"n": 1}]}], "key $.rows[*].n") is False
+    assert on([{"id": 3, "p": 3}], "ref $.p $.id") is True and on([{"id": 3, "p": 4}], "ref $.p $.id") is False and on([{"p": 4}], "ref $.p $.id") is False
+    assert on([{"k": 0, "l": "a"}, {"k": 0, "l": "a"}, {"k": 1}], "fd $.k $.l") is True and on([{"k": 0, "l": "a"}, {"k": 0, "l": "b"}], "fd $.k $.l") is False
+    assert on([{"k": 0, "l": "a"}, {"k": 0, "l": "b"}], "fd $.l $.k") is True
+    # Documents that hold no value of a candidate cannot test it: it is neither right nor wrong.
+    assert on([{"x": 1}], "key $.id") is None and on([{"rows": []}], "key $.rows[*].n") is None and on([{"id": 3}], "ref $.p $.id") is None
+    assert on([{"z": 1}], "fd $.k $.l") is None and on([{"k": 0}, {"l": "a"}], "fd $.k $.l") is None
+    # A reference is looked for among the keys of the collection its documents are a part of.
+    whole = root_view(build_store([{"id": 3}, {"id": 5, "p": 3}, {"p": 9}], 3), FlagSet())
+    second = whole.subset(np.array([False, True, False]))
+    assert holds(by_text["ref $.p $.id"], second) is False and holds(by_text["ref $.p $.id"], second, whole) is True
+    assert holds(by_text["ref $.p $.id"], whole.subset(np.array([False, False, True])), whole) is False
+
+
+def test_a_candidate_the_second_half_cannot_test_is_no_example() -> None:
+    config = RunConfiguration.resolve({"workers": 1})
+    # Every document holds `same`, its own `id`; one in twenty holds `rare`, which a half may not hold at all.
+    documents = [{"id": i, "same": i} | ({"rare": i} if i % 20 == 0 else {}) for i in range(40)]
+    val = fitting._split_half_examples([collection(number, documents) for number in range(12)], config, "data")
+    references = val.parts["ind.min_confidence"]
+    by_path: dict[str, list[bool]] = {}
+    for example in references:
+        by_path.setdefault(render(example.path), []).append(example.truth.holds)
+    assert by_path["$.same"] == [True] * 12
+    # `rare` is in two documents: a candidate where the first half holds one, an example where the second holds the other.
+    # Counted as holding, as before, it was an example of every collection whose first half holds one.
+    tested = {example.collection.k for example in references if render(example.path) == "$.rare"}
+    assert 0 < len(tested) < 12 and all(by_path["$.rare"])  # noqa: PLR2004
+    assert references.statistics["ind.min_confidence"] == [example.truth.confidence for example in references]
 
 
 # --- 56.3 and 56.4 selection and emission in a run ------------------------------------------------------

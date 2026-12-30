@@ -461,19 +461,32 @@ def mine_documents(documents: Sequence[Any], chunk_size: int = 2_000) -> Mined:
     return Mined(tuple(keys), tuple(reference_candidates(scalars, [key.path for key in keys])), tuple(fd_candidates(index.views, scalars)[0]))
 
 
-def holds(candidate: KeyCandidate | ReferenceCandidate | FdCandidate, root: View) -> bool:
-    """Whether the pattern of a candidate is not broken by the documents of ``root``; documents that say nothing of it do not break it."""
+def holds(candidate: KeyCandidate | ReferenceCandidate | FdCandidate, root: View, whole: View | None = None) -> bool | None:
+    """Whether the pattern of a candidate is not broken by the documents of ``root``, or ``None`` when they cannot test it.
+
+    The documents cannot test a key or a reference of which they hold no value, nor a Functional_Dependency
+    when no object of theirs holds the determinant and the dependent together. Such a candidate is not broken,
+    and it is not confirmed either: counted as holding, the untested ones outnumbered the others among the
+    references (five in six on real schemas) and the fitted cut-off accepted every candidate.
+
+    The values of a reference are looked for among the values of its target in ``whole``, a view of the same
+    store that holds ``root``'s documents and more (the collection ``root`` is a part of), and in ``root`` when
+    none is given: the referenced document may be any document of the collection.
+    """
     if isinstance(candidate, FdCandidate):
         place, a, b = view_at(root, candidate.object), view_at(root, candidate.determinant), view_at(root, candidate.dependent)
         if place is None or a is None or b is None:
-            return True
+            return None
         table = _Table(place.of_type(JType.OBJECT))
-        return _determines(table.column(a, candidate.determinant), table.column(b, candidate.dependent))[0]
+        first, second = table.column(a, candidate.determinant), table.column(b, candidate.dependent)
+        if not ((first >= 0) & (second >= 0)).any():
+            return None
+        return _determines(first, second)[0]
     view = view_at(root, candidate.path)
     if view is None or len(view) == 0:
-        return True
+        return None
     if isinstance(candidate, ReferenceCandidate):
-        target = view_at(root, candidate.target)
+        target = view_at(root if whole is None else whole, candidate.target)
         return target is not None and bool(np.isin(view.array("value"), target.array("value")).all())
     if candidate.scope == COLLECTION:
         return len(np.unique(view.array("value"))) == len(view)

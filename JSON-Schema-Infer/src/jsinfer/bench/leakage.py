@@ -16,7 +16,7 @@ from typing import Any
 
 from jsinfer.bench.real import RealDatasets, load_real_datasets
 from jsinfer.bench.runner import BenchConfig
-from jsinfer.bench.splits import HELDOUT, CorpusManifest, SchemaSplit, SplitFileError
+from jsinfer.bench.splits import HELDOUT, CorpusManifest, SchemaSplit, SplitFileError, content_digest
 from jsinfer.core.determinism import code_point_sorted
 from jsinfer.learn.bundle import ModelBundle, TrainingManifest
 
@@ -95,5 +95,15 @@ def open_benchmark(config: BenchConfig) -> Benchmark:
     free = [id for id in real.corpus_ids() if split.split_of(id) != HELDOUT]
     if free:
         raise SplitFileError(config.schema_split, f"does not hold out the known schema {free[0]!r} of a Real_Dataset; make the Schema_Split again")
+    # A known schema that is no corpus file holds out the corpus schemas similar to it only when the split is made
+    # (30.3). One the split was not made with, a Real_Dataset added since or a schema file changed since, may have
+    # a copy in the training split, and the Model_Bundle may be trained on it.
+    for path in real.outside():
+        try:
+            content = path.read_bytes()
+        except OSError as error:
+            raise SplitFileError(path, f"cannot be read: {error.strerror or error}") from None
+        if content_digest(content) not in split.outside:
+            raise SplitFileError(config.schema_split, f"was not made with the known schema {path} of a Real_Dataset as it is now; make the Schema_Split again")
     beside = config.base / config.model_bundle  # a path is relative to the file; a bundle of the package has a name
     return Benchmark(config, corpus, split, ModelBundle.open(beside if beside.is_dir() else config.model_bundle), real)

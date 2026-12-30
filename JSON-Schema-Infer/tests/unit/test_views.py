@@ -193,3 +193,44 @@ def test_views_do_not_depend_on_the_chunking() -> None:
         root = root_view(store, FlagSet())
         assert values(root.child_key("user").child_key("langs").elements()) == ["en", "fr", "de"]
         assert values(root.child_key("rows").elements().elements(0)) == [1, 3, 4]
+
+
+def test_a_view_of_few_rows_finds_the_children_a_pass_over_the_column_finds(monkeypatch: pytest.MonkeyPatch) -> None:
+    import random
+
+    from jsinfer.core import views
+
+    random_ = random.Random(4)
+
+    def value(depth: int) -> Any:
+        if depth == 0 or random_.random() < 0.2:  # noqa: PLR2004
+            return random_.randrange(5)
+        if random_.random() < 0.4:  # noqa: PLR2004
+            return [value(depth - 1) for _ in range(random_.randrange(4))]
+        return {key: value(depth - 1) for key in random_.sample("abcde", random_.randrange(4))}
+
+    documents = [{"a": value(3), "b": value(3)} for _ in range(200)]
+    flags = FlagSet()
+    root = root_view(build_store(documents, 7), flags)
+    flags.flag_document(3)
+    flags.flag_document(50)
+    flags.flag_items(root.child_key("a").parts[0].column, [5, 6, 90])
+
+    def below(view: View, depth: int = 0) -> list[tuple[Any, list[int]]]:
+        found = []
+        steps = [view.child_map(), view.elements(), view.elements(1), *(view.child_key(key) for key in "abcz")]
+        for child in steps:
+            found += [(part.column, part.rows.tolist()) for part in child.parts]
+            if len(child) and depth < 3:  # noqa: PLR2004
+                found += below(child, depth + 1)
+        return found
+
+    root = root_view(build_store(documents, 7), flags)
+    for _ in range(25):
+        mask = np.zeros(len(root), dtype=bool)
+        mask[random_.sample(range(len(root)), random_.choice([1, 2, 9]))] = True
+        few = root.subset(mask)
+        monkeypatch.setattr(views, "_FEW", 10**12)  # never by binary search
+        expected = below(few)
+        monkeypatch.setattr(views, "_FEW", 0)  # always
+        assert below(few) == expected and expected

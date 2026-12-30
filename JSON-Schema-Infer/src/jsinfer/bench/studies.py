@@ -43,7 +43,7 @@ from jsinfer.bench.runner import (
 )  # fmt: skip
 from jsinfer.bench.splits import HELDOUT
 from jsinfer.bench.synthetic import (
-    CALIBRATION, METRICS, NEGATIVE_REJECTION, NOT_GENERATED, RECALL, SyntheticData, data_directory, evaluate, group_members, group_of, prepare, value_key,
+    CALIBRATION, METRICS, NEGATIVE_REJECTION, NOT_GENERATED, RECALL, SyntheticData, data_directory, evaluate, evaluated_with, group_members, group_of, prepare, value_key,
     write_documents,
 )  # fmt: skip
 from jsinfer.config.resources import ECE_BINS, RUN_TIMEOUT_S, defaults
@@ -384,6 +384,7 @@ def run_robustness(benchmark: Benchmark, adapters: Sequence[BaselineAdapter], pr
         measurement = [negative.document for negative in data.negatives.negatives]
         candidates = contamination_pool((pool or default_pool)(data, needed), measurement)
         directory = data_directory(config.out, schema_id)
+        evaluated = evaluated_with(data, settings)
         for size in config.training_sizes:
             docs = write_documents(directory / f"train-{size}.jsonl", data.training[size])
 
@@ -396,7 +397,7 @@ def run_robustness(benchmark: Benchmark, adapters: Sequence[BaselineAdapter], pr
                 if adapter.name in missing:
                     result = unavailable_result(UnavailableSystem(adapter.name, adapter.label, missing[adapter.name].reason), combination, METRICS, configuration_of(adapter))
                 else:
-                    result = run_combination(adapter, docs, combination, config.out, timeout, judged, METRICS, members)
+                    result = run_combination(adapter, docs, combination, config.out, timeout, judged, METRICS, members, evaluated)
                 clean[adapter.name, configuration_of(adapter)] = result
                 clean_results.append(result)
             for rate in rates:
@@ -416,7 +417,7 @@ def run_robustness(benchmark: Benchmark, adapters: Sequence[BaselineAdapter], pr
                 for adapter in adapters:
                     if adapter.name in missing:
                         continue  # the system is named as unavailable; it has no run to compare
-                    result = run_combination(adapter, mixed, combination, config.out, timeout, judged_mixed, METRICS, members)
+                    result = run_combination(adapter, mixed, combination, config.out, timeout, judged_mixed, METRICS, members, evaluated)
                     before = clean[adapter.name, configuration_of(adapter)]
                     rows.append(RobustnessRow(before, result, made.added, len(made.documents), _loosened(before, result, settings)))
     return RobustnessRun(tuple(rows), tuple(skipped), tuple(missing.values()), ResultSet(tuple(clean_results), tuple(missing.values())))

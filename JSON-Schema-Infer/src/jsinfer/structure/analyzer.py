@@ -321,6 +321,15 @@ class StructureAnalyzer:
         recursion = find_recursion(objects, ctx)
         if recursion is None:
             return None
+        judged = ctx.report.mark()
+        outcome = record_or_map(recursion.union, ctx)
+        if not outcome.is_record and partition(recursion.union, outcome, ctx) is None:
+            # The levels together are a Map, so the body would hold no position for a step and nothing would refer
+            # to it. Seen here and not after the body is inferred: the body's walk meets the same question a level
+            # down, and so does the Path's own walk after it, which doubled the work with every level of nesting.
+            ctx.report.forget_between(start, ctx.report.mark())
+            return None
+        ctx.report.forget_between(judged, ctx.report.mark())  # the body's walk decides it again, and records it
         within = _Inside({**inside.targets, **recursion.targets()}, inside.bodies | {objects.path})
         body = self.walk(recursion.union, ctx, within)
         if not recursion.references:

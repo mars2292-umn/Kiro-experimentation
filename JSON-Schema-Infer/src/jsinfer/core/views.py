@@ -24,11 +24,12 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from typing import Final
 
 import numpy as np
 
 from jsinfer.core.jsonvalue import JType
-from jsinfer.core.observations import Column, ObservationStore
+from jsinfer.core.observations import NONE, Column, ObservationStore
 from jsinfer.core.paths import ELEM_STEP, MAPVAL_STEP, ROOT, Path, ShapePath, Step, key_step, render
 from jsinfer.core.sampling import SampleInfo, sample_indices
 
@@ -96,6 +97,10 @@ class FlagSet:
 
     def is_flagged_document(self, doc: int) -> bool:
         return int(doc) in self._documents
+
+
+# A part with this many times fewer rows than there are candidate children finds them by binary search.
+_FEW: Final = 16
 
 
 def _member(values: np.ndarray, sorted_set: np.ndarray) -> np.ndarray:
@@ -193,15 +198,29 @@ class View:
         kept = tuple(ViewPart(column, merged[column]) for column in sorted(merged))
         return View(path, kept, self.store, self.flags, self.flags.epoch)
 
-    def _children(self, step: Step, choose) -> list[ViewPart]:  # noqa: ANN001
-        """The non-flagged rows one step below each part, among the candidates ``choose`` gives per column."""
+    def _children(self, step: Step, choose, key: int | None = NONE) -> list[ViewPart]:  # noqa: ANN001
+        """The non-flagged rows one step below each part, among the candidates ``choose`` gives per column.
+
+        ``key`` says what the candidates are: the rows of a key id, every row (``NONE``), or something else
+        (``None``). For the first two, a part of few rows finds its children by binary search in the candidates'
+        parents, which never decrease, and not by a pass over all of them: a view of one row is asked for its
+        children once per row by the scorer (``_cheapest_branches``), which made that quadratic in the rows.
+        """
         parts = []
         flagged_documents = self.flags.documents()
         for part in self.parts:
             below = (*part.column, step)
             column = self.store.column(below)
             candidates = choose(column)
-            keep = _member(column.parent[candidates], part.rows)
+            if key is not None and len(part.rows) * _FEW < len(candidates):
+                parents = column.parents(key)
+                low, high = np.searchsorted(parents, part.rows, side="left"), np.searchsorted(parents, part.rows, side="right")
+                counts = high - low
+                at = np.repeat(low - (np.cumsum(counts) - counts), counts) + np.arange(int(counts.sum()), dtype=np.int64)
+                candidates = candidates[at]
+                keep = np.ones(len(candidates), dtype=bool)
+            else:
+                keep = _member(column.parent[candidates], part.rows)
             if len(flagged_documents):
                 keep &= ~_member(column.doc[candidates].astype(np.int64), flagged_documents)
             flagged_rows = self.flags.rows(below)
@@ -217,7 +236,7 @@ class View:
         def choose(column: Column) -> np.ndarray:
             return column.by_key.get(key_id, _NO_ROWS)
 
-        return self._with((*self.path, key_step(key)), self._children(MAPVAL_STEP, choose))
+        return self._with((*self.path, key_step(key)), self._children(MAPVAL_STEP, choose, key_id))
 
     def child_map(self) -> View:
         """Every member value of the objects in the view (the Map wildcard step)."""
@@ -229,7 +248,7 @@ class View:
         def choose(column: Column) -> np.ndarray:
             return _all_rows(column) if pos is None else np.flatnonzero(column.pos == pos).astype(np.int64, copy=False)
 
-        return self._with((*self.path, ELEM_STEP), self._children(ELEM_STEP, choose))
+        return self._with((*self.path, ELEM_STEP), self._children(ELEM_STEP, choose, NONE if pos is None else None))
 
     def subset(self, mask: np.ndarray) -> View:
         """The rows the boolean ``mask`` selects; ``mask`` runs over the rows part after part."""

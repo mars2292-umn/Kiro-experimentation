@@ -667,14 +667,19 @@ SPLIT_HALF: Final = "split_half"  # the purpose of the stream that cuts a collec
 
 @dataclass(frozen=True)
 class _Held:
-    """A candidate found on the first half of a collection: its Confidence, and whether it holds on the second half."""
+    """A candidate found on the first half of a collection that the second half can test: its Confidence, and whether it holds there."""
 
     confidence: float
     holds: bool
 
 
 def _split_half_examples(collections: Sequence[GeneratedCollection], config: RunConfiguration, training_data: str) -> ValidationExamples:
-    """One example per candidate found on the first half of a validation collection, by Learned_Threshold."""
+    """One example per candidate found on the first half of a validation collection that the second half can test, by Learned_Threshold.
+
+    A candidate of which the second half holds no value is no example (``keys.holds``): it is neither right nor
+    wrong, and the number of examples of a fitted Learned_Threshold is the number of candidates tested. The
+    values of a reference in the second half are looked for among the values of its key in the whole collection.
+    """
     found: dict[str, list[ValidationExample]] = {keys.KEYS_MIN_CONFIDENCE: [], keys.IND_MIN_CONFIDENCE: [], keys.FD_MIN_CONFIDENCE: []}
     chunk = int(config.resources[CHUNK_SIZE])
     for collection in collections:
@@ -685,13 +690,17 @@ def _split_half_examples(collections: Sequence[GeneratedCollection], config: Run
             continue  # a half of one document shows no pattern
         order = rng(config.seed, SPLIT_HALF, collection.schema_id, collection.k).permutation(len(documents))
         first = [documents[index] for index in sorted(order[: len(documents) // 2].tolist())]
-        second = [documents[index] for index in sorted(order[len(documents) // 2 :].tolist())]
         mined = keys.mine_documents(first, chunk)
-        other = root_view(build_store(second, chunk), FlagSet())
+        whole = root_view(build_store(documents, chunk), FlagSet())  # one row per document, in their order
+        in_second = np.zeros(len(documents), dtype=bool)
+        in_second[order[len(documents) // 2 :]] = True
+        other = whole.subset(in_second)
         for name, candidates in ((keys.KEYS_MIN_CONFIDENCE, mined.keys), (keys.IND_MIN_CONFIDENCE, mined.references), (keys.FD_MIN_CONFIDENCE, mined.dependencies)):
             for candidate in candidates:
                 path = candidate.object if isinstance(candidate, keys.FdCandidate) else candidate.path
-                found[name].append(ValidationExample(collection, path, _Held(candidate.confidence, keys.holds(candidate, other))))
+                held = keys.holds(candidate, other, whole)
+                if held is not None:
+                    found[name].append(ValidationExample(collection, path, _Held(candidate.confidence, held)))
     parts = {
         name: ValidationExamples(tuple(examples), config, training_data, {name: [example.truth.confidence for example in examples]})
         for name, examples in found.items()

@@ -61,6 +61,7 @@ class Column:
     value: np.ndarray  # int32 interned scalar id, or -1 for an array or an object
     size: np.ndarray  # int32: code points of a string, elements of an array, keys of an object, else -1
     _by_key: dict[int, np.ndarray] | None = field(default=None, repr=False)
+    _parents: dict[int, np.ndarray] = field(default_factory=dict, repr=False)
 
     def __len__(self) -> int:
         return len(self.parent)
@@ -76,6 +77,14 @@ class Column:
             groups = np.split(order.astype(np.int64, copy=False), starts[1:])
             self._by_key = {int(key): rows for key, rows in zip(ids, groups, strict=True) if key != NONE}
         return self._by_key
+
+    def parents(self, key: int = NONE) -> np.ndarray:
+        """The parent rows of the rows of a key id, or of every row for ``NONE``: int64, never decreasing; kept once built."""
+        found = self._parents.get(key)
+        if found is None:
+            rows = self.parent if key == NONE else self.parent[self.by_key.get(key, np.empty(0, dtype=np.int64))]
+            found = self._parents[key] = rows.astype(np.int64, copy=False)
+        return found
 
     def same_rows(self, other: Column) -> bool:
         """Whether two columns hold the same rows, field for field."""

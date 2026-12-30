@@ -9,7 +9,8 @@ Both are JSON files.
                 "cutoff": {"selected", "effective", "components", "bic", "pairs", "criterion"},
                 "proportions": [{"id", "configured", "realized", "deviates"}, ...],
                 "synthetic_exclusions": [{"id", "reason"}, ...],
-                "omitted": [{"id", "reason"}, ...]}
+                "omitted": [{"id", "reason"}, ...],
+                "outside": [digest, ...]}
 
 ``path`` is relative to the manifest file, and so are the test files under
 ``positives`` and ``negatives``. ``snapshot`` is the version of the source,
@@ -18,7 +19,11 @@ of. ``omitted`` lists the files the corpus loader left out. ``group`` is the nea
 group, ``split`` is ``train``, ``val`` or ``heldout``. ``snapshots`` has the
 version of each source, ``proportions`` the share of the schemas each split
 was to have and has, and ``synthetic_exclusions`` the schemas no documents are
-generated from. The identifier of a split is a digest of its assignments.
+generated from. ``outside`` names, by the SHA-256 of its file, each known
+schema of a Real_Dataset that is no corpus file and that the split was made
+with: the corpus schemas similar to it are held out when the split is made,
+and a benchmark refuses a split that lacks one of its own. The identifier of
+a split is a digest of its assignments.
 Schemas are listed, not keyed by identifier, so that an identifier given twice
 is seen and refused.
 
@@ -61,6 +66,7 @@ The assignment (30.2 to 30.5, 30.10)
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import os
 import tempfile
@@ -317,6 +323,7 @@ class SchemaSplit:
     proportions: tuple[Proportion, ...] = ()
     synthetic_exclusions: tuple[Omitted, ...] = ()
     omitted: tuple[Omitted, ...] = ()
+    outside: tuple[str, ...] = ()  # `content_digest` of each known schema from outside the corpus the split was made with, sorted
 
     @classmethod
     def load(cls, path: str | os.PathLike[str]) -> SchemaSplit:
@@ -559,6 +566,11 @@ _SUM_TOLERANCE: Final = Fraction(1, 1000)
 _DEVIATION: Final = Fraction(5, 100)
 
 
+def content_digest(content: bytes) -> str:
+    """How a Schema_Split names a known schema from outside the corpus: the SHA-256 of the bytes of its file."""
+    return hashlib.sha256(content).hexdigest()
+
+
 class SplitError(ValueError):
     """No Schema_Split can be made: the proportions are not valid, or a split would have no schema."""
 
@@ -601,10 +613,12 @@ def build_split(
     """Make the Schema_Split of a corpus, write it to ``target``, and return it.
 
     ``known`` are the corpus schemas that are the known schema of a Real_Dataset, and ``outside`` the contents of the
-    known schemas that are not in the corpus. Raises ``SplitError``, and writes nothing, when the proportions are not
+    known schemas that are not in the corpus; the split names the latter by the digest of their contents, so that a
+    benchmark can tell a known schema the split was not made with (``leakage.open_benchmark``). Raises ``SplitError``, and writes nothing, when the proportions are not
     valid or a split would have no schema.
     """
     proportions = _proportions(parameters)
+    outside = list(outside)
     found = near_duplicates(manifest, parameters, seed, workers)
     forced = {found.groups[id] for id in known}
     for one in examine(outside, parameters[resources.NEAREST_REF_DEPTH], parameters[resources.NEAREST_MAX_PATHS], workers):
@@ -626,6 +640,7 @@ def build_split(
         proportions=tuple(Proportion(id, float(proportions[id]), float(share), abs(share - proportions[id]) > _DEVIATION) for id, share in shares.items()),
         synthetic_exclusions=tuple(Omitted(id, found.examined[id].problem) for id in manifest.ids() if found.examined[id].problem is not None),
         omitted=manifest.omitted,
+        outside=tuple(sorted({content_digest(content) for content in outside})),
     )
     split.write(target)
     return split

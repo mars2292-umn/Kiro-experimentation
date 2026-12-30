@@ -831,22 +831,58 @@ class MDLScorer:
         return np.array([self.validator.is_valid(compiled, value) for value in values_of(view)], dtype=bool)
 
     def _cheapest_branches(self, branches: list[SchemaNode], view: View, context: _Context) -> np.ndarray:
-        """For each row, the accepting branch that codes the row alone in the fewest bits (the first on a tie), or -1."""
-        ids, kinds = view.array("value"), view.array("jtype")
+        """For each row, the accepting branch that codes the row alone in the fewest bits (the first on a tie), or -1.
+
+        A branch accepts a row when nothing under it rejects the row or a value below it. Its own keywords are
+        asked first, once for all rows. The rows that one branch alone may accept are that branch's or nobody's,
+        so they are scored together: when nothing is rejected they are all its rows, and otherwise the halves are
+        asked in turn. Only a row that several branches may accept is coded alone under each of them, which is
+        what every row cost before and made a schema with ``anyOf`` and no given assignment slow to score.
+        """
+        n = len(view)
         quiet = _Context(context.root, context.assignments, local=False)
+        assignment = np.full(n, -1, dtype=np.int64)
+        may = np.zeros((len(branches), n), dtype=bool)
+        for index, branch in enumerate(branches):
+            target = self._resolve(branch, quiet)
+            if target.boolean is False:
+                continue
+            if target.boolean is True:
+                target = SchemaNode()
+            inner = target.kw.get("anyOf") if isinstance(target.kw.get("anyOf"), list) else target.kw.get("oneOf")
+            may[index] = self._accepted(target, view, quiet, inner if isinstance(inner, list) else None)[0]
+        candidates = may.sum(axis=0)
+
+        def clean(branch: SchemaNode, rows: np.ndarray) -> bool:
+            mask = np.zeros(n, dtype=bool)
+            mask[rows] = True
+            tally = _Tally()
+            self._data(branch, view.subset(mask), tally, quiet)
+            return tally.rejected == 0
+
+        for index, branch in enumerate(branches):
+            pending = [np.flatnonzero(may[index] & (candidates == 1))]
+            while pending:
+                rows = pending.pop()
+                if len(rows) == 0:
+                    continue
+                if clean(branch, rows):
+                    assignment[rows] = index
+                elif len(rows) > 1:
+                    pending += [rows[: len(rows) // 2], rows[len(rows) // 2 :]]
+        ids, kinds = view.array("value"), view.array("jtype")
         known: dict[tuple[int, int], int] = {}
-        assignment = np.full(len(view), -1, dtype=np.int64)
-        for row in range(len(view)):
+        for row in np.flatnonzero(candidates > 1).tolist():
             key = (int(kinds[row]), int(ids[row]))
             if ids[row] >= 0 and key in known:
                 assignment[row] = known[key]
                 continue
-            mask = np.zeros(len(view), dtype=bool)
+            mask = np.zeros(n, dtype=bool)
             mask[row] = True
             alone, best = view.subset(mask), (math.inf, -1)
-            for index, branch in enumerate(branches):
+            for index in np.flatnonzero(may[:, row]).tolist():
                 tally = _Tally()
-                self._data(branch, alone, tally, quiet)
+                self._data(branches[index], alone, tally, quiet)
                 if tally.rejected == 0:
                     best = min(best, (math.fsum(tally.data), index))
             assignment[row] = best[1]

@@ -105,7 +105,7 @@ def test_the_ablation_runs_every_configuration_on_the_same_collections(tmp_path:
     (tmp_path / "person.json").write_text('{"type": "object"}', encoding="utf-8")
     (tmp_path / "four.jsonl").write_text(lines(*people(4)), encoding="utf-8")
     (tmp_path / "real.json").write_text('{"datasets": [{"id": "four", "documents": "four.jsonl", "schema": "person.json"}]}', encoding="utf-8")
-    config = configuration(tmp_path, training_sizes=[6], heldout_documents=20, real_datasets="real.json", folds=2)
+    config = configuration(tmp_path, ("person.json",), training_sizes=[6], heldout_documents=20, real_datasets="real.json", folds=2)
     log: list[tuple[str, bytes, tuple[str, ...]]] = []
     made: list[BaselineAdapter] = []
 

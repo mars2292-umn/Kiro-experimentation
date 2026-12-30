@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Any, Final
 from jsinfer.bench import metrics
 from jsinfer.bench.baselines.base import BaselineAdapter, Schema, UnavailableSystem, probe
 from jsinfer.bench.metrics import CONSTRAINT_KINDS, Unavailable, Value
-from jsinfer.bench.runner import Combination, Evaluation, Excluded, Result, ResultSet, configuration_of, run_combination, unavailable_result
+from jsinfer.bench.runner import Combination, Evaluation, Excluded, Result, ResultSet, configuration_of, evaluation_digest, run_combination, unavailable_result
 from jsinfer.bench.splits import HELDOUT, SchemaSplit
 from jsinfer.config.resources import BENCH_SYNTH_ATTEMPTS, RUN_TIMEOUT_S, defaults
 from jsinfer.core.determinism import digest, sorted_canonical_bytes
@@ -244,6 +244,12 @@ def data_directory(out: Path, dataset: str) -> Path:
 Prepare = Callable[[str], SyntheticData | Excluded]
 
 
+def evaluated_with(data: SyntheticData, settings: Mapping[str, Any]) -> str:
+    """What ``evaluate`` reads of a Held_Out_Schema beside the returned schema and the training file, as a part of the resume key."""
+    negatives = [[negative.operator, negative.document] for negative in data.negatives.negatives]
+    return evaluation_digest(data.truth, list(data.positives), negatives, dict(settings))
+
+
 def run_synthetic(benchmark: Benchmark, adapters: Sequence[BaselineAdapter], prepared: Prepare | None = None) -> ResultSet:
     """The synthetic benchmark of the inputs a ``Benchmark`` holds, which passed the leakage check.
 
@@ -279,6 +285,7 @@ def run_synthetic(benchmark: Benchmark, adapters: Sequence[BaselineAdapter], pre
             "unproductive_operators": [one.operator for one in data.negatives.unproductive], "near_duplicate_group": list(members),
             "negatives_by_operator": {name: sum(one.operator == name for one in data.negatives.negatives) for name in OPERATOR_NAMES},
         }  # fmt: skip
+        evaluated = evaluated_with(data, settings)
         for size in config.training_sizes:
             combination = Combination(schema_id, group_of(size), config.seed, training_size=size)
             docs = write_documents(data_directory(config.out, schema_id) / f"train-{size}.jsonl", data.training[size])
@@ -291,5 +298,5 @@ def run_synthetic(benchmark: Benchmark, adapters: Sequence[BaselineAdapter], pre
                     absent = UnavailableSystem(adapter.name, adapter.label, missing[adapter.name].reason)
                     results.append(unavailable_result(absent, combination, METRICS, configuration_of(adapter)))
                 else:
-                    results.append(run_combination(adapter, docs, combination, config.out, timeout, judged, METRICS, members))
+                    results.append(run_combination(adapter, docs, combination, config.out, timeout, judged, METRICS, members, evaluated))
     return ResultSet(tuple(results), tuple(missing.values()), tuple(left_out), recorded)

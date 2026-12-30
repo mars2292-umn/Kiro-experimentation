@@ -33,7 +33,7 @@ from jsinfer.bench import resume
 from jsinfer.bench.baselines.base import AVAILABLE, Availability, BaselineInfo, RunOutcome, Schema, outcome_of
 from jsinfer.bench.measure import Measured
 from jsinfer.bench.resume import MARKER_SUFFIX, PARTIAL_SUFFIX, ResultStore, comparable
-from jsinfer.bench.runner import Combination, Evaluation, Result, result_file, run_combination
+from jsinfer.bench.runner import Combination, Evaluation, Result, evaluation_digest, result_file, run_combination
 
 KINDS = ("run", "write", "marker", "lost", "torn")
 NAMES = ("recall",)
@@ -173,15 +173,16 @@ def test_a_restart_reuses_what_was_fully_written_and_recomputes_the_rest(modes: 
 
 
 # Feature: json-schema-inference, Property 59: Benchmark resume
-@pytest.mark.parametrize("change", ["sources", "bundle", "label", "option", "seed", "contamination"])
+@pytest.mark.parametrize("change", ["sources", "bundle", "label", "option", "seed", "contamination", "documents", "evaluation", "excluded"])
 def test_a_changed_code_bundle_or_configuration_reuses_no_stored_result(change: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     docs = tmp_path / "docs.jsonl"
     docs.write_bytes(b'{"a":1}\n')
     one = Combination("d", "synthetic-4", 3, training_size=4)
     first = Counting("s", itertools.count(1))
-    stored = run_combination(first, docs, one, tmp_path, 5.0, evaluation, NAMES)
+    given: dict[str, Any] = {"exclude_ids": ("x",), "evaluated": evaluation_digest({"type": "object"}, [{"a": 2}], [], {"mutation.target": 5})}
+    stored = run_combination(first, docs, one, tmp_path, 5.0, evaluation, NAMES, **given)
     same = Counting("s", itertools.count(50))
-    assert run_combination(same, docs, one, tmp_path, 5.0, evaluation, NAMES).to_json() == stored.to_json() and same.invocations == 0
+    assert run_combination(same, docs, one, tmp_path, 5.0, evaluation, NAMES, **given).to_json() == stored.to_json() and same.invocations == 0
     changed, combination = Counting("s", itertools.count(50)), one
     if change == "sources":
         monkeypatch.setattr(resume, "sources_digest", lambda: "another digest")
@@ -193,9 +194,15 @@ def test_a_changed_code_bundle_or_configuration_reuses_no_stored_result(change: 
         changed.option = 1
     elif change == "seed":
         combination = Combination("d", "synthetic-4", 4, training_size=4)
-    else:
+    elif change == "contamination":
         combination = Combination("d", "synthetic-4", 3, training_size=4, contamination=0.1)
-    result = run_combination(changed, docs, combination, tmp_path, 5.0, evaluation, NAMES)
+    elif change == "documents":  # the file the system reads: an edited dataset, another fold, another pool of corrupted documents
+        docs.write_bytes(b'{"a":1}\n{"a":3}\n')
+    elif change == "evaluation":  # what the schema is judged with: more held-out documents, another mutation setting
+        given["evaluated"] = evaluation_digest({"type": "object"}, [{"a": 2}, {"a": 4}], [], {"mutation.target": 1})
+    else:
+        given["exclude_ids"] = ("x", "y")
+    result = run_combination(changed, docs, combination, tmp_path, 5.0, evaluation, NAMES, **given)
     assert changed.invocations == 1 and result.key != stored.key and ResultStore(tmp_path).load(stored.key) is not None
 
 

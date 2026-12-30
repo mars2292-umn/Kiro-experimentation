@@ -596,3 +596,25 @@ def test_a_definition_of_arrays_and_objects_beside_a_closed_enum_keeps_its_array
         assert result.document["properties"][key] == {"anyOf": [{"type": "string", "const": "none"}, {"$ref": f"#/$defs/{name}"}]}
     (counts,) = result.report.to_json()["soundness"]
     assert (counts["failed_first_pass"], counts["relaxations"], counts["removals"]) == (0, 0, 0)
+
+
+def test_a_recursion_whose_levels_are_a_map_is_given_up_before_its_body_is_inferred(ctx_of, monkeypatch: pytest.MonkeyPatch) -> None:
+    from jsinfer.structure import analyzer
+
+    rng = random.Random(4)
+
+    def nested(depth: int) -> Any:
+        return rng.randrange(100) if depth == 0 else {f"id{rng.randrange(24):02d}": nested(depth - 1)}
+
+    documents = [nested(4) for _ in range(30)]
+    searched, walked = [], []
+    find, walk = analyzer.find_recursion, StructureAnalyzer.walk
+    monkeypatch.setattr(analyzer, "find_recursion", lambda objects, ctx: searched.append(objects.path) or find(objects, ctx))
+    monkeypatch.setattr(StructureAnalyzer, "walk", lambda self, view, ctx, inside=analyzer._OUTSIDE: walked.append(len(inside.bodies)) or walk(self, view, ctx, inside))
+    model, _ = infer(documents, ctx_of())
+    # Maps of maps: the levels a step unites are a Map, which holds no position for the step. Each such body was
+    # inferred and dropped, and the Path walked again, at every level of both walks: 12 searches at this depth,
+    # 24 and 47 at the next two.
+    assert len(searched) <= 6 and len(searched) == len(set(searched))  # noqa: PLR2004
+    again, _ = infer(documents, ctx_of("structure.recursion"))
+    assert document(model) == document(again) or "$defs" in document(model)

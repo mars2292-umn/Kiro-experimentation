@@ -17,7 +17,7 @@ from jsinfer.bench.baselines.recg import RecgAdapter
 from jsinfer.bench.leakage import LeakageError
 from jsinfer.bench.real import GENERATED, PARSE_FAILURE, POSITIVE_REJECTED, REAL_METRICS, SUPPLIED, assign_folds
 from jsinfer.bench.runner import BenchConfig, Excluded, Missing, Result, ResultSet, metric_names, result_file
-from jsinfer.bench.splits import HELDOUT, TRAIN, VAL, CorpusManifest, ManifestEntry, Omitted, SchemaSplit, SplitEntry
+from jsinfer.bench.splits import HELDOUT, TRAIN, VAL, CorpusManifest, ManifestEntry, Omitted, SchemaSplit, SplitEntry, content_digest
 from jsinfer.bench.synthetic import METRICS, NOT_GENERATED, data_directory
 from jsinfer.io.validator import Validator
 from jsinfer.learn.mutations import OPERATOR_NAMES
@@ -64,14 +64,17 @@ def systems(*stubs: Stub) -> list[Any]:
     return [inferrer, NaiveMergeAdapter(), *stubs]
 
 
-def configuration(directory: Path, **data: Any) -> BenchConfig:
+def configuration(directory: Path, known: tuple[str, ...] = (), **data: Any) -> BenchConfig:
+    """The inputs of a benchmark; ``known`` names the files of the known schemas from outside the corpus the split is made with."""
     for id, schema in SCHEMAS.items():
         (directory / f"{id}.json").write_text(json.dumps(schema), encoding="utf-8")
     CorpusManifest(tuple(ManifestEntry(id, "fixture", f"{id}.json") for id in SCHEMAS), directory / "m").write(directory / "corpus.json")
-    split = SchemaSplit("s", 0, tuple(SplitEntry(id, *PLACES[id]) for id in SCHEMAS), synthetic_exclusions=(Omitted("odd", "is partially supported"),))
+    outside = tuple(sorted(content_digest((directory / name).read_bytes()) for name in known))
+    split = SchemaSplit("s", 0, tuple(SplitEntry(id, *PLACES[id]) for id in SCHEMAS), synthetic_exclusions=(Omitted("odd", "is partially supported"),), outside=outside)
     split.write(directory / "split.json")
     manifest = TrainingManifest({}, 0, {"id": "s", "seed": 0}, {"train": ["a"], "val": ["b"]})
-    (directory / write_bundle(directory, {}, [], manifest)).rename(directory / "bundle")
+    if not (directory / "bundle").exists():  # a second start in the directory keeps the Model_Bundle of the first
+        (directory / write_bundle(directory, {}, [], manifest)).rename(directory / "bundle")
     tables = {
         "run": {"model_bundle": "bundle", "workers": 1, "seed": 5, "out": "out"},
         "corpus": {"manifest": "corpus.json", "split": "split.json"},
@@ -172,7 +175,7 @@ def test_the_real_benchmark_on_datasets_of_2_4_and_12_documents(tmp_path: Path) 
     ]
     (tmp_path / "one.jsonl").write_text(lines(people(1)[0], {"id": -1, "name": "n"}), encoding="utf-8")
     (tmp_path / "real.json").write_text(json.dumps({"datasets": definitions}), encoding="utf-8")
-    config = configuration(tmp_path, real_datasets="real.json", folds=3)
+    config = configuration(tmp_path, ("person.json",), real_datasets="real.json", folds=3)
 
     def ending(number: int, limit: float) -> RunOutcome:  # the fourth run is the second fold of `four`
         return Timeout(limit, "too slow", Measurement(limit, 9.0)) if number == 4 else Schema({}, {}, Translation("2020-12", False), Measurement(0.5, 9.0))  # noqa: PLR2004
@@ -229,6 +232,50 @@ def test_the_real_benchmark_on_datasets_of_2_4_and_12_documents(tmp_path: Path) 
     assert tomllib.loads((run / "run-config.toml").read_text(encoding="utf-8"))["corpus"]["exclude_ids"] == ["order", "order-2"]
     other = next(run for run in found.runs if (run.system, run.combination.dataset) == ("inferrer", "four"))
     assert tomllib.loads((config.out / "runs" / other.key / "run-config.toml").read_text(encoding="utf-8"))["corpus"]["exclude_ids"] == ["odd", "order", "order-2", "point"]
+
+
+def accepting() -> Stub:
+    return Stub("any", lambda number, limit: Schema({}, {}, Translation("2020-12", False), Measurement(0.5, 9.0)))
+
+
+def test_a_stored_result_is_reused_only_for_the_same_evaluation_data(tmp_path: Path) -> None:
+    # The same output directory, and the configuration changed between two starts (35.9).
+    first = accepting()
+    before = Harness([first]).synthetic(configuration(tmp_path, training_sizes=[6], heldout_documents=20))
+    same = accepting()
+    again = Harness([same]).synthetic(configuration(tmp_path, training_sizes=[6], heldout_documents=20))
+    assert len(first.read) == 3 and same.read == [] and [one.key for one in again.results] == [one.key for one in before.results]
+    more = accepting()
+    after = Harness([more]).synthetic(configuration(tmp_path, training_sizes=[6], heldout_documents=60))
+    # More held-out documents: every run is made again, and no result of 20 documents is reported beside the count 60.
+    assert len(more.read) == 3 and after.datasets["order"]["heldout_documents"] == 60 and not {one.key for one in after.results} & {one.key for one in before.results}  # noqa: PLR2004
+    mutated = accepting()
+    config = configuration(tmp_path, training_sizes=[6], heldout_documents=60)
+    tables = tomllib.loads(config.to_toml())
+    tables["resources"]["mutation.target"] = 1
+    Harness([mutated]).synthetic(BenchConfig.from_tables(tables, tmp_path))
+    assert len(mutated.read) == 3  # noqa: PLR2004
+
+
+def test_the_folds_and_the_documents_of_a_real_dataset_are_part_of_the_resume_key(tmp_path: Path) -> None:
+    (tmp_path / "person.json").write_text(json.dumps(PERSON), encoding="utf-8")
+    (tmp_path / "twelve.jsonl").write_text(lines(*people(12)), encoding="utf-8")
+    (tmp_path / "real.json").write_text(json.dumps({"datasets": [{"id": "twelve", "documents": "twelve.jsonl", "schema": "person.json"}]}), encoding="utf-8")
+    first = accepting()
+    two = Harness([first]).real(configuration(tmp_path, ("person.json",), real_datasets="real.json", folds=2))
+    # Another number of folds with the same output directory: it ended in a ValueError, the verdicts of a stored
+    # fold of six documents being read as those of a fold of four.
+    second = accepting()
+    three = Harness([second]).real(configuration(tmp_path, ("person.json",), real_datasets="real.json", folds=3))
+    assert len(first.read) == 2 and len(second.read) == 3 and three.results[0].metrics["recall"] == 1.0  # noqa: PLR2004
+    assert not {run.key for run in two.runs} & {run.key for run in three.runs}
+    # An edited dataset: its folds are run again.
+    (tmp_path / "twelve.jsonl").write_text(lines(*people(11), {"id": 99, "name": "edited"}), encoding="utf-8")
+    third = accepting()
+    Harness([third]).real(configuration(tmp_path, ("person.json",), real_datasets="real.json", folds=3))
+    unchanged = accepting()
+    Harness([unchanged]).real(configuration(tmp_path, ("person.json",), real_datasets="real.json", folds=3))
+    assert len(third.read) >= 2 and unchanged.read == []  # noqa: PLR2004
 
 
 def test_nothing_runs_when_the_model_bundle_was_trained_on_a_held_out_schema(tmp_path: Path) -> None:

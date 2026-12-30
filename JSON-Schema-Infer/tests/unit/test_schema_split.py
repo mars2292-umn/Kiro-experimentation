@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from jsinfer.bench.real import RealDataset, RealDatasets
-from jsinfer.bench.splits import HELDOUT, SPLITS, TRAIN, VAL, CorpusManifest, ManifestEntry, Omitted, SchemaSplit, Snapshot, SplitError, assign_groups, build_split
+from jsinfer.bench.splits import HELDOUT, SPLITS, TRAIN, VAL, CorpusManifest, ManifestEntry, Omitted, SchemaSplit, Snapshot, SplitError, assign_groups, build_split, content_digest
 from jsinfer.config import resources
 
 
@@ -109,6 +109,10 @@ def test_the_groups_like_a_known_schema_from_outside_are_held_out(tmp_path: Path
     near, far = (json.dumps(fields("a", count)).encode() for count in (13, 14))
     assert {build_split(tmp_path / "s", corpus, parameters(), seed, outside=[near]).split_of("a-near") for seed in range(5)} == {HELDOUT}
     assert HELDOUT not in {build_split(tmp_path / "s", corpus, parameters(), seed, outside=[far, b"{"]).split_of("a-near") for seed in range(5)}
+    # The split names what it was made with, and reads it back; one made with none names none.
+    made = build_split(tmp_path / "s", corpus, parameters(), 0, outside=iter([near, far, near]))
+    assert made.outside == tuple(sorted({content_digest(near), content_digest(far)})) and SchemaSplit.load(tmp_path / "s") == made
+    assert build_split(tmp_path / "s", corpus, parameters(), 0).outside == () and "outside" not in json.loads((tmp_path / "s").read_text())
 
 
 def test_each_reason_to_generate_nothing_from_a_schema(tmp_path: Path) -> None:

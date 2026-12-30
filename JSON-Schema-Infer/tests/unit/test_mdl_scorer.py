@@ -581,3 +581,44 @@ def test_a_quantity_score_codes_non_integral_numbers_and_counts() -> None:
     assert uncoded.data_bits == 0.0 and close(uncoded.model_bits, SCORER.model_bits(N({"minLength": 2, "maxLength": 4})))
     with pytest.raises(ValueError, match="a quantity family is one of"):
         SCORER.quantity_score("size", sizes)
+
+
+def test_the_cheapest_branch_of_rows_scored_together_is_that_of_each_row_scored_alone() -> None:
+    import random
+
+    from jsinfer.mdl.scorer import _Context, _Tally
+
+    random_ = random.Random(8)
+    node = N({"anyOf": [
+        {"type": "object", "properties": {"kind": {"const": "p"}, "n": {"type": "integer", "maximum": 50}}, "required": ["kind", "n"]},
+        {"type": "object", "properties": {"kind": {"const": "q"}, "list": {"type": "array", "items": {"anyOf": [{"type": "integer"}, {"type": "string", "maxLength": 2}]}}}, "required": ["kind"]},
+        {"type": "object", "properties": {"n": {"type": "integer"}}, "required": ["n"], "additionalProperties": False},
+        {"type": ["integer", "string"]},
+        {"type": "integer", "minimum": 3},
+        False,
+    ]})  # fmt: skip
+
+    def value() -> Any:
+        return random_.choice([
+            {"kind": "p", "n": random_.randrange(100)},  # the first branch, or none above 50
+            {"kind": "q", "list": [random_.choice([1, "ab", "abc", None]) for _ in range(random_.randrange(3))]},  # a value below may reject
+            {"n": random_.randrange(100)}, {"n": "x"}, {"kind": "p"}, random_.randrange(8), "text", None, [1],
+        ])  # fmt: skip
+
+    for size in (1, 7, 300):
+        rows = view([value() for _ in range(size)])
+        context = _Context(node, {}, local=False)
+        branches = node.kw["anyOf"]
+        expected = []
+        for row in range(len(rows)):  # the definition: each row alone under each branch
+            mask = np.zeros(len(rows), dtype=bool)
+            mask[row] = True
+            best = (math.inf, -1)
+            for index, branch in enumerate(branches):
+                tally = _Tally()
+                SCORER._data(branch, rows.subset(mask), tally, context)
+                if tally.rejected == 0:
+                    best = min(best, (math.fsum(tally.data), index))
+            expected.append(best[1])
+        assert SCORER._cheapest_branches(branches, rows, context).tolist() == expected
+        assert size < 300 or set(expected) == {-1, 0, 1, 2, 3, 4}  # noqa: PLR2004

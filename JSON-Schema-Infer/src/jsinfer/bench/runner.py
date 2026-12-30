@@ -60,8 +60,9 @@ missing, with the reason the run ended for.
 
 A result is written to ``<out>/<key>.json``, through a temporary file that is renamed, and holds ``"complete":
 true``; its completion marker ``<out>/<key>.done`` is written after it. The key is a digest of the system, the
-dataset with its Dataset_Group, training size, fold and contamination rate, the configuration, the seed, and the
-stamp of the system (``bench/resume.py``: its label and description, the ``jsinfer`` sources, the Model_Bundle).
+dataset with its Dataset_Group, training size, fold and contamination rate, the configuration, the seed, the
+stamp of the system (``bench/resume.py``: its label and description, the ``jsinfer`` sources, the Model_Bundle),
+and the inputs of the run (the file of documents, what the schema is evaluated with, the excluded schemas).
 ``run_combination`` runs nothing for a key whose result is stored. A system that cannot be started has nothing
 written: its results are made in memory by ``unavailable_result``.
 
@@ -70,6 +71,7 @@ written: its results are made in memory by ``unavailable_result``.
 
 from __future__ import annotations
 
+import hashlib
 import inspect
 import json
 import os
@@ -437,15 +439,17 @@ class Result:
     details: Mapping[str, Any] = field(default_factory=dict)
     stamp: str = ""
     """The stamp of the system the result is of (``bench/resume.py``); a part of the key."""
+    inputs: str = ""
+    """The digest of what the run read and what its schema was evaluated with (``inputs_digest``); a part of the key."""
 
     @property
     def key(self) -> str:
-        return result_key(self.system, self.combination, self.configuration, self.stamp)
+        return result_key(self.system, self.combination, self.configuration, self.stamp, self.inputs)
 
     def to_json(self) -> dict[str, Any]:
         """The JSON object of the results file; ``complete`` is its last member."""
         return {
-            "format": FORMAT, "key": self.key, "stamp": self.stamp, "system": self.system, "label": self.label,
+            "format": FORMAT, "key": self.key, "stamp": self.stamp, "inputs": self.inputs, "system": self.system, "label": self.label,
             **asdict(self.combination), "configuration": self.configuration, "outcome": self.outcome, "detail": self.detail,
             "info": None if self.info is None else {**asdict(self.info), "arguments": list(self.info.arguments), "options": dict(self.info.options)},
             "translation": None if self.translation is None else _plain(asdict(self.translation)),
@@ -470,10 +474,21 @@ def _metric_json(value: MetricValue) -> dict[str, Any]:
     return {"undefined": True} if value is None else {"value": value}
 
 
-def result_key(system: str, combination: Combination, configuration: str, stamp: str = "") -> str:
-    """The name of a result's file, the resume key: a digest of the system, the dataset, the configuration, the seed, and the stamp."""
+def result_key(system: str, combination: Combination, configuration: str, stamp: str = "", inputs: str = "") -> str:
+    """The name of a result's file, the resume key: a digest of the system, the dataset, the configuration, the seed, the stamp, and the inputs."""
     held = [system, combination.dataset, combination.group, combination.training_size, combination.fold, configuration, combination.seed]
-    return digest([*held, None if combination.contamination is None else repr(float(combination.contamination)), stamp])[:32]
+    held += [None if combination.contamination is None else repr(float(combination.contamination)), stamp]
+    return digest([*held, inputs] if inputs else held)[:32]
+
+
+def evaluation_digest(*parts: Any) -> str:
+    """The digest of what a schema is evaluated with: JSON values, as the truth, the documents, and the settings read."""
+    return digest(list(parts))
+
+
+def inputs_digest(docs_jsonl: Path, evaluated: str, exclude_ids: Sequence[str]) -> str:
+    """The digest of the inputs of a run: the bytes of the file the system reads, what its schema is evaluated with, and the excluded schemas."""
+    return digest([hashlib.sha256(docs_jsonl.read_bytes()).hexdigest(), evaluated, list(exclude_ids)])
 
 
 def result_file(out: Path, key: str) -> Path:
@@ -522,7 +537,7 @@ def _run(adapter: BaselineAdapter, docs_jsonl: Path, directory: Path, timeout_s:
 
 def run_combination(
     adapter: BaselineAdapter, docs_jsonl: Path, combination: Combination, out: Path, timeout_s: float,
-    evaluate: Callable[[Schema], Evaluation], names: Sequence[str], exclude_ids: Sequence[str] = (),
+    evaluate: Callable[[Schema], Evaluation], names: Sequence[str], exclude_ids: Sequence[str] = (), evaluated: str = "",
 ) -> Result:  # fmt: skip
     """Run one system on a file of documents, evaluate the schema it returns, and write the result.
 
@@ -536,13 +551,20 @@ def run_combination(
 
     Nothing runs when the result of the combination is stored (35.9): the stored one is returned. What an
     interrupted run left of it is removed first otherwise. The result returned is the one the store reads back.
+
+    A stored result is that of the combination only when it was made from the same inputs, so the key holds
+    their digest: the bytes of ``docs_jsonl``, ``exclude_ids``, and ``evaluated``, by which the caller names what
+    ``evaluate`` reads beside the returned schema and that file (``evaluation_digest`` of the truth, the
+    Positive_Documents and Negative_Documents, and the settings). Another number of held-out documents or of
+    folds, another mutation setting, or an edited dataset then reuses no stored result.
     """
     from jsinfer.bench.resume import ResultStore, stamp_of  # it imports this module
 
     configuration = configuration_of(adapter)
     info = adapter.describe()
     stamp = stamp_of(adapter, info)
-    key = result_key(adapter.name, combination, configuration, stamp)
+    inputs = inputs_digest(docs_jsonl, evaluated, exclude_ids)
+    key = result_key(adapter.name, combination, configuration, stamp, inputs)
     store = ResultStore(out)
     stored = store.load(key)
     if stored is not None:
@@ -553,6 +575,7 @@ def run_combination(
     cost = outcome.measurement
     given: dict[str, Any] = {
         "info": info, "seconds": None if cost is None else cost.seconds, "peak_rss_mb": None if cost is None else cost.peak_rss_mb, "stamp": stamp,
+        "inputs": inputs,
     }  # fmt: skip
     if isinstance(outcome, Timeout):
         detail = f"the run was ended after {outcome.timeout_s:g} seconds"

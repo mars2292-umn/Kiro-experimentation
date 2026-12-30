@@ -51,7 +51,7 @@ from jsinfer.bench.corpus_loader import SCHEMASTORE
 from jsinfer.bench.metrics import Unavailable, Value
 from jsinfer.bench.runner import (
     COST_METRICS, ERROR, NOT_COMPUTABLE, SCHEMA, Combination, Evaluation, Excluded, MetricValue, Missing, Result, ResultSet, configuration_of,
-    metric_names, run_combination, unavailable_result,
+    evaluation_digest, metric_names, run_combination, unavailable_result,
 )  # fmt: skip
 from jsinfer.bench.splits import HELDOUT, CorpusManifest, SchemaSplit
 from jsinfer.bench.synthetic import DESCRIPTION_LENGTH, HARMONIC, NEGATIVE_REJECTION, RECALL, SCHEMA_SIZE, data_directory, group_members, write_documents
@@ -475,6 +475,7 @@ def run_real(benchmark: Benchmark, adapters: Sequence[BaselineAdapter]) -> Resul
             "negative_documents": len(dataset.negatives), "no_negatives": dataset.no_negatives, "size_group": size_group(len(dataset.positives)),
         }  # fmt: skip
         members = exclude_ids(dataset, benchmark.split)
+        judged_by = evaluation_digest(dataset.schema, list(dataset.negatives), dict(settings))
         files = []
         for fold, held_out in enumerate(dataset.folds):
             outside = [canonical_bytes(document) for position, document in enumerate(dataset.positives) if position not in held_out]
@@ -491,7 +492,8 @@ def run_real(benchmark: Benchmark, adapters: Sequence[BaselineAdapter]) -> Resul
                     return evaluate_fold(dataset, fold, returned, docs, settings, validator)
 
                 combination = Combination(dataset.id, REAL_GROUP, config.seed, fold=fold)
-                of_folds.append(run_combination(adapter, docs, combination, config.out, timeout, judged, REAL_METRICS, members))
+                evaluated = evaluation_digest(judged_by, [dataset.positives[position] for position in dataset.folds[fold]])
+                of_folds.append(run_combination(adapter, docs, combination, config.out, timeout, judged, REAL_METRICS, members, evaluated))
             runs += of_folds
             results.append(dataset_result(dataset, of_folds, config.seed))
     return ResultSet(tuple(results), tuple(missing.values()), tuple(left_out), recorded, tuple(runs))

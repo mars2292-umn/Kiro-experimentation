@@ -10,7 +10,7 @@ import pytest
 
 from jsinfer.bench.leakage import Benchmark, LeakageError, check_leakage, open_benchmark
 from jsinfer.bench.runner import BenchConfig
-from jsinfer.bench.splits import HELDOUT, TRAIN, VAL, CorpusManifest, ManifestEntry, SchemaSplit, SplitEntry, SplitFileError
+from jsinfer.bench.splits import HELDOUT, TRAIN, VAL, CorpusManifest, ManifestEntry, SchemaSplit, SplitEntry, SplitFileError, content_digest
 from jsinfer.learn.bundle import ModelBundle, TrainingManifest, write_bundle
 
 PLACES = {"a": ("a", TRAIN), "b": ("b", VAL), "held": ("held", HELDOUT), "near": ("held", HELDOUT)}
@@ -125,3 +125,23 @@ def test_a_split_made_from_other_inputs_is_refused(config: BenchConfig) -> None:
     with pytest.raises(SplitFileError, match="does not assign the schemas"):
         run(config)
     assert not config.out.exists()
+
+
+def test_a_known_schema_from_outside_that_the_split_was_not_made_with_is_refused(config: BenchConfig) -> None:
+    # A Real_Dataset added after the Schema_Split was made, with a copy of a training schema as its known schema.
+    trained(config)
+    (config.base / "mine.json").write_text('{"type": "object"}')
+    real = json.loads((config.base / "real.json").read_text())
+    real["datasets"].append({"id": "mine", "documents": "docs.jsonl", "schema": "mine.json"})
+    (config.base / "real.json").write_text(json.dumps(real))
+    with pytest.raises(SplitFileError, match="was not made with the known schema .*mine.json of a Real_Dataset as it is now; make the Schema_Split again"):
+        run(config)
+    assert not config.out.exists()
+    # Made with it, the split names it by its contents.
+    entries = tuple(SplitEntry(id, *place) for id, place in PLACES.items())
+    SchemaSplit("s", 0, entries, outside=(content_digest(b'{"type": "object"}'),)).write(config.schema_split)
+    assert run(config) == ["ran"]
+    # The file changed since: what is similar to it now was not held out.
+    (config.base / "mine.json").write_text('{"type": "array"}')
+    with pytest.raises(SplitFileError, match="was not made with"):
+        open_benchmark(config)

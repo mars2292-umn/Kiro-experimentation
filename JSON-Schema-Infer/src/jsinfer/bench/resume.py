@@ -2,8 +2,11 @@
 
 Every combination of a system, a dataset and a configuration has a resume key, which is the name of its results
 file: the digest ``result_key`` takes over the system, the dataset with its Dataset_Group, training size, fold and
-contamination rate, the identifier of the configuration, the seed, and the *stamp* of the system. The stamp is a
-digest of
+contamination rate, the identifier of the configuration, the seed, the *stamp* of the system, and the digest of
+the run's *inputs*: the bytes of the file of documents the system reads, the identifiers of the excluded schemas,
+and what the returned schema is evaluated with (the truth, the Positive_Documents and Negative_Documents, the
+settings of the configuration). So another number of held-out documents or folds, another setting of the
+mutations or the generator, or an edited dataset reuses no stored result. The stamp is a digest of
 
 - the label of the system;
 - what ``describe`` gives: the version, every argument and every option, which for the Inferrer is the whole
@@ -87,6 +90,7 @@ def result_from_json(held: Any) -> Result:
             None if translation is None else Translation(**{**translation, "translated": _pairs(translation["translated"]), "unsupported": _pairs(translation["unsupported"])}),
             tuple(held["repairs"]), None if certification is None else Certification(**certification),
             held["seconds"], held["peak_rss_mb"], held["exit_status"], held["stderr"], held["schema"], held["details"], held["stamp"],
+            held.get("inputs", ""),
         )  # fmt: skip
     except (KeyError, TypeError, AttributeError) as error:
         raise ValueError(f"not a result: {type(error).__name__}: {error}") from None
