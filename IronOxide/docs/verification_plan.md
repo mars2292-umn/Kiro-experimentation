@@ -4197,7 +4197,7 @@ The Kernel's (`docs/audit_2026-12-22.md`, H4; K-40 of `docs/bugs_found.md`). No 
 
 ### The first seven Medium findings of the audit of 2026-12-22 (2026-12-30)
 
-M1, M2, M4, M6 and M7 are fixed. M3 and M5 are stated in the documents and remain open as proofs. No requirement changed; R9.1's sentence on instant 0 (the audit's M53) is the user's to decide and was not edited.
+M1, M2, M4, M6 and M7 are fixed. M3 and M5 are stated in the documents and remain open as proofs. No requirement changed; R9.1's sentence on instant 0 (the audit's M53) was not edited with these fixes; the user decided it the same day and R9.1 and the glossary's Periodic_Task were amended: instant 0 is the start of the time base, which the Kernel makes immediately before it enables Releases, after Init and the checks of Requirement 12.
 
 - **M1, the three Kani harnesses** (`crates/rsk-kernel/src/arch/cm4/unsafe_module/kani.rs`). Since 2026-12-22 the simulated interrupt controller reads back its enabled and pending state (KS-11); `uj_001_mmio_addresses_valid`, `apply_every_action_is_total` and `timebase_rearm_cancels_the_compare_and_pends_a_due_instant` expected the last word written. They assert the state the writes leave, from any state of the words involved (section 6.3's rows say what each asserts). **Existing assertions changed** in all three. Run with Kani, each alone: pass, 418, 492 and 239 checks, none failed.
 - **M2, the interleaving model** (`crates/rsk-loom`): section 6.4, the paragraph of this date. **Changed that existed:** the drivers of the three Loom tests and of the Shuttle test, which also assert the new counts.

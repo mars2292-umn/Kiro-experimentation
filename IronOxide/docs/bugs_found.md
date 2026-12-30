@@ -243,7 +243,7 @@ All found by reading unless noted.
 **K-41. The first Releases were late by the rest of the boot (medium; 2026-12-30).**
 - *Found by:* reading, the audit of 2026-12-22 (M6), from the rig's table: 17,999 Releases recorded against 18,000 Jobs for each Task. The lateness was computed from the machine code of the pacemaker's reset path, not measured.
 - *What:* `boot_core` started the time base, and Releases were enabled by `start_core`, after the rest of the boot, the checksum over the PPI channels and the Partitions' Init. A Release with a nominal instant inside that stretch was made at the enabling, later than J_rel after its instant (about 9,800 cycles against a J_rel of 7,642 to 9,222 on the pacemaker, by the audit's count). Property 18's premise on the jitter did not hold of the first Releases. No deadline was at risk.
-- *Corrected:* the start's shell starts the time base as its last step before `start_core`. R9.1's sentence on where instant 0 lies was not changed and waits for the user (the audit's M53).
+- *Corrected:* the start's shell starts the time base as its last step before `start_core`. R9.1's sentence on where instant 0 lies was amended on 2026-12-30 on the user's word (the audit's M53): the start of the time base, immediately before Releases are enabled.
 - *Assured now:* Verus: `boot_core` and `boot_shell` leave the time base as they found it, `start_shell` and `reset_shell` return with it running. Mutants `boot-core-starts-the-time-base`, `start-shell-leaves-the-time-base-stopped`. Lean: `reset_bracket` restated with the time base's start inside the reset path's section. The demo and the pacemaker on QEMU pass. Not measured on the rig.
 
 ## 2. The Hardware_Model, the Target tables and the layout
