@@ -62,6 +62,10 @@ class ConfigError(ValueError):
         self.problems: tuple[Problem, ...] = (Problem((), (), problems),) if isinstance(problems, str) else tuple(problems)
         super().__init__("\n".join(str(problem) for problem in self.problems))
 
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Its own arguments, so the error comes back from a worker process as it was raised (pickle calls the class with them)."""
+        return type(self), (list(self.problems),)
+
 
 @dataclass(frozen=True)
 class InputOptions:

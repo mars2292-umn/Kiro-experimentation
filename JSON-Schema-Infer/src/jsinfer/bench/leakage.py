@@ -12,6 +12,7 @@ before it.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from jsinfer.bench.real import RealDatasets, load_real_datasets
 from jsinfer.bench.runner import BenchConfig
@@ -35,6 +36,10 @@ class LeakageError(RuntimeError):
         lines += [f"Document_Collection {id!r} of the training manifest is the one of a Real_Dataset" for id in collections]
         lines += [f"schema {id!r} of the training manifest is not in the corpus" for id in unresolved]
         super().__init__("\n".join(lines))
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Its own arguments, so the error comes back from a worker process as it was raised (pickle calls the class with them)."""
+        return type(self), (self.schemas, self.collections, self.unresolved, self.missing)
 
 
 def _training_manifest(bundle: ModelBundle) -> TrainingManifest:

@@ -172,6 +172,10 @@ class CertifyError(Exception):
         self.cause = self.failures[0][0]
         self.result = result
 
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Its own arguments, so the error comes back from a worker process as it was raised (pickle calls the class with them)."""
+        return type(self), (self.failures, self.result)
+
 
 # ---------------------------------------------------------------------------
 # Reading a Certificate

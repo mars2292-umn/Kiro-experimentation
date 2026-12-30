@@ -69,6 +69,10 @@ class ExplainError(ValueError):
         self.subject = subject
         self.cause = cause
 
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Its own arguments, so the error comes back from a worker process as it was raised (pickle calls the class with them)."""
+        return type(self), (self.check, self.subject, self.cause)
+
 
 @dataclass(frozen=True)
 class ExplanationFile:

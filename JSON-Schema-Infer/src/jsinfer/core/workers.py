@@ -43,6 +43,7 @@ Time
 from __future__ import annotations
 
 import os
+import pickle
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
@@ -175,6 +176,30 @@ def _run_unit(fn: Callable[[U], R], unit: U) -> R:
         return fn(unit)
 
 
+class UnitError(RuntimeError):
+    """A unit's error that cannot be sent back from its worker process as it is: its type name and its message."""
+
+    def __init__(self, name: str, message: str) -> None:
+        super().__init__(name, message)
+        self.name, self.message = name, message
+
+    def __str__(self) -> str:
+        return f"{self.name}: {self.message}" if self.message else self.name
+
+
+def _run_remote(fn: Callable[[U], R], unit: U) -> R:
+    """``_run_unit`` in a worker process. An error that does not survive pickling would break the pool and hide
+    itself behind the pool's own error, so it is raised as a ``UnitError`` that names it."""
+    try:
+        return _run_unit(fn, unit)
+    except Exception as error:
+        try:
+            pickle.loads(pickle.dumps(error))  # noqa: S301 - the bytes were made on the line itself
+        except Exception:  # noqa: BLE001 - whatever stops the round trip
+            raise UnitError(type(error).__name__, str(error)) from None
+        raise
+
+
 def run_chunks(fn: Callable[[U], R], units: Iterable[U], workers: int, stage: str) -> list[R]:
     """Apply ``fn`` to each unit in at most ``workers`` processes; results come back in unit order.
 
@@ -189,7 +214,7 @@ def run_chunks(fn: Callable[[U], R], units: Iterable[U], workers: int, stage: st
             return [_run_unit(fn, unit) for unit in work]
         # joblib returns a list in submission order, not completion order.
         return list(
-            Parallel(n_jobs=workers, backend="loky")(delayed(_run_unit)(fn, unit) for unit in work)
+            Parallel(n_jobs=workers, backend="loky")(delayed(_run_remote)(fn, unit) for unit in work)
         )
     except Exception as exc:
         raise StageError(stage, exc) from exc

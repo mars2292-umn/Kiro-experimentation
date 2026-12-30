@@ -133,14 +133,22 @@ def index_paths(model: SchemaModel, root: View) -> PathIndex:
     """Walk the model with the Observations: a ``$ref`` continues in its ``$defs`` entry, a branch sees what its holder sees.
 
     A Path is left when no value reaches it, so a recursive definition is followed as deep as the documents go.
+    A node is walked once at a Path for the same rows: the branches of a recursive definition that all hold the
+    recursive field reach it with the same rows, and walking it for each of them again took time exponential in
+    the depth and added nothing.
     """
     index = PathIndex()
+    walked: set[tuple[int, Path, bool, str]] = set()
     held = model.root.kw.get("$defs") if model.root.boolean is None else None
     definitions: Mapping[str, SchemaNode] = held if isinstance(held, dict) else {}
 
     def visit(node: SchemaNode, view: View, path: Path, site: bool) -> None:
         if len(view) == 0:
             return
+        here = (node.nid, path, site, view.digest())
+        if here in walked:
+            return
+        walked.add(here)
         if site:
             before = index.views.get(path)
             index.views[path] = view if before is None else before.union(view)

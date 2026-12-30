@@ -86,6 +86,10 @@ class ParseFailure(Exception):
         self.line = line
         self.column = column
 
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Its own arguments, so the error comes back from a worker process as it was raised (pickle calls the class with them)."""
+        return type(self), (self.reason, self.line, self.column)
+
 
 # ---------------------------------------------------------------------------
 # Parsing

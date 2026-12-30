@@ -66,6 +66,10 @@ class CompileError(ValueError):
         self.failure = failure
         self.schema = schema
 
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Its own arguments, so the error comes back from a worker process as it was raised (pickle calls the class with them)."""
+        return type(self), (self.schema_digest, self.failure, self.schema)
+
 
 def declared_draft(schema: Any) -> str | None:
     """The draft a schema declares with ``$schema``, or None when it declares none or one that is not supported."""

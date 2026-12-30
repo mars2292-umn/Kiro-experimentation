@@ -383,6 +383,10 @@ class InferenceError(Exception):
         self.partial_report = partial_report
         self.message = message
 
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Its own arguments, so the error comes back from a worker process as it was raised (pickle calls the class with them)."""
+        return type(self), (self.stage, self.partial_report, self.message)
+
 
 class NoDocumentsError(InferenceError):
     """No document could be read from the inputs (Requirement 1.7)."""

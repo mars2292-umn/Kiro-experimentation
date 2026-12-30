@@ -111,6 +111,10 @@ class SplitFileError(ValueError):
         self.path = Path(path)
         self.problem = problem
 
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Its own arguments, so the error comes back from a worker process as it was raised (pickle calls the class with them)."""
+        return type(self), (self.path, self.problem)
+
 
 def _read_object(path: Path) -> Any:
     try:

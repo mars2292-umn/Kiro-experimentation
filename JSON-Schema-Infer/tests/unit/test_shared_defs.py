@@ -577,3 +577,22 @@ def test_the_pass_leaves_a_model_alone_while_both_techniques_are_disabled(ctx_of
     before, entries_before = document(model), ctx.report.build()
     assert SharedDefinitionPass().run(model, model.sites, ctx) is model
     assert document(model) == before and "$defs" not in before and ctx.report.build() == entries_before and model.definitions == {}
+
+
+def test_a_definition_of_arrays_and_objects_beside_a_closed_enum_keeps_its_array_part(empty_bundle: Any) -> None:
+    # At such a Path the arrays and the objects share one schema object, the node of the Record branch. It was
+    # listed with the objects alone, so the definition inferred again from its two sites was an object schema, and
+    # the soundness check then put the observed arrays, literally, into the enum of the scalars.
+    from jsinfer.pipeline.infer import ValueSource, run_pipeline
+
+    rng = random.Random(3)
+    values = ["none", [1, 2], [2, 3], {"w": 3, "h": 4}]
+    documents = [{"a": rng.choice(values), "b": rng.choice(values)} for _ in range(200)]
+    result = run_pipeline(ValueSource(documents), RunConfiguration.resolve({"model_bundle": str(empty_bundle), "workers": 1}))
+    (name,) = result.document["$defs"]
+    body = result.document["$defs"][name]
+    assert body["type"] == ["array", "object"] and body["items"]["type"] == "integer" and (body["minItems"], body["required"]) == (2, ["h", "w"])
+    for key in ("a", "b"):
+        assert result.document["properties"][key] == {"anyOf": [{"type": "string", "const": "none"}, {"$ref": f"#/$defs/{name}"}]}
+    (counts,) = result.report.to_json()["soundness"]
+    assert (counts["failed_first_pass"], counts["relaxations"], counts["removals"]) == (0, 0, 0)

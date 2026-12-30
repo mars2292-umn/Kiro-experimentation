@@ -120,6 +120,7 @@ if TYPE_CHECKING:
 
 NO_EXAMPLE: Final = "the validation split has no example for the Decision_Point kind"
 COMPANION_OMITTED: Final = "another Learned_Threshold of its Technique is omitted"
+NOTHING_RIGHT: Final = "the objective is 0 at every candidate value: no example of the validation split was decided right"
 
 
 @dataclass(frozen=True, eq=False)
@@ -211,6 +212,10 @@ def candidate_values(spec: ThresholdSpec, val: ValidationExamples) -> list[int |
 def fit_threshold(spec: ThresholdSpec, val: ValidationExamples, companions: Mapping[str, float] | None = None) -> ThresholdRecord | Omission:
     """The value with the highest objective, the smallest on a tie, or why there is none.
 
+    An F1 objective that is 0 at every candidate value says nothing about the values: nothing was decided
+    right at any of them. The tie rule would then store the smallest value, the one that accepts the most, as
+    if it had been learned. The Learned_Threshold is omitted instead, so its Technique falls back (20.6).
+
     Raises ``ValueError`` for an example of a schema outside the validation split, and for an objective that is
     not registered.
     """
@@ -227,6 +232,8 @@ def fit_threshold(spec: ThresholdSpec, val: ValidationExamples, companions: Mapp
     with single_threaded():
         scored = [(objective(val, spec, value, held), value) for value in candidate_values(spec, val)]
     best, fitted = max(scored, key=lambda pair: (pair[0], -pair[1]))
+    if spec.objective.startswith("F1 ") and best <= 0:
+        return Omission(spec.name, NOTHING_RIGHT)
     return ThresholdRecord(spec.name, spec.technique, spec.decision_point, spec.objective, spec.admissible, fitted, float(best), len(val), val.training_data)
 
 

@@ -12,7 +12,7 @@ import pytest
 from jsinfer.config import registry
 from jsinfer.config.run_config import DEFAULT_BUNDLE, ConfigError
 from jsinfer.core.report import ReportBuilder
-from jsinfer.learn.bundle import Missing, ModelBundle, decision_model_artifact, record_substitution
+from jsinfer.learn.bundle import PACKAGE_ROOT, Missing, ModelBundle, decision_model_artifact, record_substitution
 from jsinfer.learn.features import feature_spec
 from jsinfer.learn.labels import JUDGMENT_CLASSES
 from tests.conftest import write_bundle
@@ -197,6 +197,23 @@ def test_the_mapping_of_the_classifier_is_read_whole_or_is_missing(tmp_path: Pat
     (listed / "models" / "semantic_mapping.json").write_bytes(content + b" ")
     assert ModelBundle.open(listed).semantic_mapping() == Missing("checksum")  # other bytes than the manifest's digest is of
     assert ModelBundle.open(write_bundle(tmp_path / "none")).semantic_mapping() == Missing("missing")
+
+
+def test_a_packaged_name_is_not_taken_from_the_working_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A run that names no bundle opens `bundles/default`. A directory of that name where the run starts was
+    # opened in its place, and its pickles loaded.
+    planted = write_bundle(tmp_path / "bundles" / "default", thresholds={"cooccur.min_support": {"value": 0.5}})
+    other = write_bundle(tmp_path / "bundles" / "mine")
+    monkeypatch.chdir(tmp_path)
+    packaged = ModelBundle.open("bundles/default")
+    assert packaged.directory == PACKAGE_ROOT / "bundles" / "default" and packaged.directory != planted.resolve()
+    assert ModelBundle.open("bundles/empty").directory == PACKAGE_ROOT / "bundles" / "empty"
+    # Given as a path it is the directory that is opened; a name the package does not hold is a path as before.
+    for explicit in ("./bundles/default", planted, str(planted.resolve()), Path("bundles/default")):
+        assert ModelBundle.open(explicit).directory.resolve() == planted.resolve()
+    assert ModelBundle.open("bundles/mine").directory.resolve() == other.resolve()
+    with pytest.raises(ConfigError, match="no such bundle"):
+        ModelBundle.open("./bundles/empty")  # not the packaged one: the working directory holds none
 
 
 def test_a_bundle_that_cannot_be_found_raises_config_error_naming_it(tmp_path: Path) -> None:

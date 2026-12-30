@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import importlib
+import inspect
 import math
 import os
 import pickle
+import pkgutil
+from typing import Any
 
 import numpy  # noqa: F401  (loads the shared library the stand-in pool below attaches to)
 import pytest
 from threadpoolctl import LibController, register, threadpool_info
 
-from jsinfer.core.workers import StageError, chunks, run_chunks, single_threaded, stopwatch
+import jsinfer
+from jsinfer.core.workers import StageError, UnitError, chunks, run_chunks, single_threaded, stopwatch
 
 WORKER_COUNTS = [1, 2, 4]
 
@@ -269,3 +274,91 @@ def test_a_stopwatch_runs_during_its_block_and_stands_still_after_it() -> None:
     with pytest.raises(KeyError), stopwatch() as failed:
         raise KeyError
     assert failed.seconds == failed.seconds >= 0
+
+
+# errors that cross a process boundary
+
+
+def _package_errors() -> dict[str, type[BaseException]]:
+    """Every exception class the package defines, by its dotted name (the generated Kernel aside)."""
+    found: dict[str, type[BaseException]] = {}
+    for info in pkgutil.walk_packages(jsinfer.__path__, "jsinfer."):
+        if "._generated" in info.name:
+            continue
+        module = importlib.import_module(info.name)
+        for name, held in vars(module).items():
+            if inspect.isclass(held) and issubclass(held, BaseException) and held.__module__ == info.name:
+                found[f"{info.name}.{name}"] = held
+    return found
+
+
+def _an_error_of(cls: type[BaseException]) -> BaseException:
+    """An instance of the class, made from the annotations of its ``__init__`` (one message for a class without its own)."""
+    from jsinfer.config.run_config import Problem
+    from jsinfer.core.report import ReportBuilder
+    from jsinfer.io.explain import CHECKS
+    from jsinfer.kernel.certify import CertifyResult
+    from jsinfer.learn.synth import Exclusion
+
+    by_name: dict[str, Any] = {
+        "problems": [Problem(("workers",), ("default",), "is not a number"), Problem((), (), "second")], "partial_report": ReportBuilder().build(),
+        "check": CHECKS[0], "failures": [("covers", "no schema covers document 5"), ("schema-digest", "another content")],
+        "result": CertifyResult(documents=3, seconds=1.5), "exclusion": Exclusion("s:1", "unsupported", "detail"), "schemas": {"a": "b"},
+        "collections": ("c",), "unresolved": ("u",), "missing": "no file", "line": 7, "column": 9, "col": 9, "k": 4, "schema_ids": ("s:1", "s:2"),
+        "schema": {"pattern": "("}, "cause": "the cause",
+    }  # fmt: skip
+    if cls.__init__ is BaseException.__init__ or "args" in inspect.signature(cls.__init__).parameters:
+        return cls("the message")
+    given = [by_name.get(name, f"<{name}>") for name in list(inspect.signature(cls.__init__).parameters)[1:]]
+    if cls is StageError:
+        given[1] = ValueError("bad")
+    return cls(*given)
+
+
+def _state(error: BaseException) -> tuple[Any, ...]:
+    held = {name: (repr(value) if isinstance(value, BaseException) else value) for name, value in vars(error).items()}
+    return type(error), str(error), held
+
+
+@pytest.mark.parametrize("name", sorted(_package_errors()))
+def test_every_error_of_the_package_survives_pickling(name: str) -> None:
+    # A worker's error comes back through pickle, which calls the class with what `__reduce__` gives. A class that
+    # formats its arguments into one message came back as a TypeError that broke the pool.
+    error = _an_error_of(_package_errors()[name])
+    assert _state(pickle.loads(pickle.dumps(error))) == _state(error)
+
+
+def _fail_with_a_compile_error(unit: range) -> int:
+    from jsinfer.io.validator import CompileError
+
+    raise CompileError("abc", '"(" is not a "regex"', {"pattern": "("})
+
+
+class _Stuck(Exception):
+    """An error pickle cannot bring back: its class takes two arguments and passes on one."""
+
+    def __init__(self, first: str, second: str) -> None:
+        super().__init__(f"{first} and {second}")
+
+
+def _fail_stuck(unit: range) -> int:
+    raise _Stuck("this", "that")
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_an_error_of_the_package_comes_back_from_a_worker_as_it_was_raised(workers: int) -> None:
+    from jsinfer.io.validator import CompileError
+
+    with pytest.raises(StageError) as raised:
+        run_chunks(_fail_with_a_compile_error, chunks(4, 2), workers, "Certify")
+    cause = raised.value.cause
+    assert isinstance(cause, CompileError) and (cause.schema_digest, cause.failure, cause.schema) == ("abc", '"(" is not a "regex"', {"pattern": "("})
+
+
+def test_an_error_that_cannot_be_sent_back_is_named_and_does_not_break_the_pool() -> None:
+    with pytest.raises(StageError) as raised:
+        run_chunks(_fail_stuck, chunks(4, 2), 2, "Flatten")
+    assert isinstance(raised.value.cause, UnitError) and str(raised.value) == "Flatten: UnitError: _Stuck: this and that"
+    with pytest.raises(StageError) as raised:
+        run_chunks(_fail_stuck, chunks(4, 2), 1, "Flatten")  # in the calling process the error is the cause as it is
+    assert isinstance(raised.value.cause, _Stuck)

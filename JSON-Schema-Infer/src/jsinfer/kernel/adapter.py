@@ -39,6 +39,7 @@ class KernelUnsupported(Exception):
     def __init__(self, pointer: str, construct: str) -> None:
         super().__init__(f"{construct} at {pointer or 'the root'}")
         self.pointer, self.construct = pointer, construct
+    __reduce__ = lambda self: (type(self), (self.pointer, self.construct))  # noqa: E731 - its own arguments: it comes back from a worker process as raised
 
 
 class KernelRefused(Exception):

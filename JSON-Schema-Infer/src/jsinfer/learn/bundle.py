@@ -157,14 +157,21 @@ class ModelBundle:
 
     @classmethod
     def open(cls, identifier_or_path: str | Path, feature_spec: Mapping[str, Any] | None = None) -> ModelBundle:
-        """Open the bundle at a path, or the one an identifier names inside the installed package.
+        """Open the bundle an identifier names inside the installed package, or the one at a path.
+
+        An identifier of a packaged bundle (``bundles/default``, ``bundles/empty``) names that bundle whatever
+        the working directory holds: a run that names no bundle unpickles nothing it finds lying about. A
+        directory of the same name is opened only when it is given as a path: a ``Path``, an absolute path,
+        or one that starts with ``./`` or ``../``. Any other name is looked for in the package, then as a path.
 
         ``feature_spec`` is the specification of the running featurizer:
         ``{"version": ..., "entries": {name: ...}}``. Without one no
         Decision_Model can be shown to fit, and each is ``Missing("feature-spec")``.
         """
         identifier = str(identifier_or_path)
-        candidates = [Path(identifier_or_path), PACKAGE_ROOT / identifier]
+        given = Path(identifier_or_path)
+        explicit = isinstance(identifier_or_path, Path) or given.is_absolute() or identifier.startswith(("./", "../", ".\\", "..\\")) or ".." in given.parts
+        candidates = [given] if explicit else [PACKAGE_ROOT / identifier, given]
         directory = next((candidate for candidate in candidates if candidate.is_dir()), None)
         if directory is None:
             raise ConfigError(f"Model_Bundle {identifier}: no such bundle (looked for {' and '.join(str(c) for c in candidates)})")

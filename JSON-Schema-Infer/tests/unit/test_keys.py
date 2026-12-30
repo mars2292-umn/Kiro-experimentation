@@ -13,7 +13,8 @@ from jsinfer.config.run_config import RunConfiguration
 from jsinfer.core.observations import build_store
 from jsinfer.core.paths import parse, render
 from jsinfer.core.provenance import KIND_SPECIFIC_CONFIDENCE
-from jsinfer.core.views import FlagSet, root_view
+from jsinfer.core.schema_model import SchemaModel, node_from_document
+from jsinfer.core.views import FlagSet, View, root_view
 from jsinfer.deps import keys
 from jsinfer.deps.keys import (
     ARRAY, COLLECTION, FdCandidate, KeyCandidate, ReferenceCandidate, fd_candidates, fd_confidence, holds, index_paths, key_candidates, key_confidence,
@@ -76,6 +77,31 @@ def test_flagged_values_do_not_count() -> None:
 
 
 # --- 56.2 references and dependencies ----------------------------------------------------------------
+
+
+def test_a_recursive_definition_of_several_branches_is_walked_once_per_level() -> None:
+    # An expression tree: each of the four kinds holds `arg`. Every branch reached `arg` with the same rows, and
+    # the definition was walked again for each: four to the power of the depth (58 s at depth 9).
+    def tree(depth: int, kind: int) -> dict[str, Any]:
+        return {"kind": f"k{kind}", "arg": tree(depth - 1, (kind + 1) % 4)} if depth else {"kind": f"k{kind}"}
+
+    documents = [tree(24, number % 4) for number in range(8)]
+    branches = [{"type": "object", "properties": {"kind": {"const": f"k{kind}"}, "arg": {"$ref": "#/$defs/e"}}, "required": ["kind"]} for kind in range(4)]
+    model = SchemaModel(node_from_document({"$ref": "#/$defs/e", "$defs": {"e": {"oneOf": branches}}}))
+    visits = []
+    digest = View.digest
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(View, "digest", lambda self: (visits.append(1), digest(self))[1])
+        index = index_paths(model, root_view(build_store(documents, 3), FlagSet()))
+    deepest = parse("$" + ".arg" * 24 + ".kind")
+    assert len(index.views[deepest]) == 8 and len(index.views) == 50 and len(visits) < 1000  # noqa: PLR2004
+    # Each Path holds the definition, its four branches and the four nodes that refer to it, each once.
+    below = parse("$.arg.arg")
+    assert len(index.nodes[below]) == 9 and len(index.sites[below]) == 4 and index.reached[branches_of(model)[0].nid] >= {below}  # noqa: PLR2004
+
+
+def branches_of(model: SchemaModel) -> list[Any]:
+    return model.root.kw["$defs"]["e"].kw["oneOf"]
 
 
 def references(documents: list[Any], targets: list[str]) -> list[tuple[str, str, int, int]]:

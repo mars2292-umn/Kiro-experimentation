@@ -208,6 +208,8 @@ def test_a_schema_the_kernel_does_not_take_is_named(made: Made, change: Edit, me
 def test_a_schema_that_is_no_json_or_has_a_pattern_without_a_verdict_is_unsupported(made: Made) -> None:
     made.edit_schema(lambda schema: schema["properties"]["tags"]["items"].update(pattern="("))
     assert made.failure().cause == "unsupported-schema" and made.failure().result.documents == 0
+    # With two workers the CompileError comes back from a worker process: the cause is the same, not a broken pool.
+    assert (made.failure(workers=2).cause, str(made.failure(workers=2))) == ("unsupported-schema", str(made.failure()))
     (made.out / "schema.json").write_text("{", encoding="utf-8")
     assert [cause for cause, _ in made.failure().failures] == ["schema-digest", "unsupported-schema"]
 

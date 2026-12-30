@@ -109,6 +109,11 @@ class EmitError(ValueError):
         super().__init__(f"{join_pointer(pointer, keyword)}: {problem}")
         self.pointer = pointer
         self.keyword = keyword
+        self.problem = problem
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Its own arguments, so the error comes back from a worker process as it was raised (pickle calls the class with them)."""
+        return type(self), (self.pointer, self.keyword, self.problem)
 
 
 def _order(keyword: str) -> tuple[int, int, str]:

@@ -118,6 +118,10 @@ class SchemaLoadError(ValueError):
         self.line = line
         self.col = col
 
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Its own arguments, so the error comes back from a worker process as it was raised (pickle calls the class with them)."""
+        return type(self), (self.check, self.message, self.line, self.col)
+
 
 def _is_local_pointer(reference: Any) -> bool:
     return isinstance(reference, str) and (reference == "#" or reference.startswith("#/"))

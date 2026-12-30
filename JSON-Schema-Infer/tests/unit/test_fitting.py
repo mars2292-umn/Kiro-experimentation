@@ -21,7 +21,7 @@ from jsinfer.io.load import load_schema
 from jsinfer.learn import fitting
 from jsinfer.learn.decision_models import Omission
 from jsinfer.learn.fitting import (
-    COMPANION_OMITTED, NO_EXAMPLE, OBJECTIVES, TECHNIQUE_OFF, ThresholdRecord, ValidationExample, ValidationExamples, candidate_values,
+    COMPANION_OMITTED, NO_EXAMPLE, NOTHING_RIGHT, OBJECTIVES, TECHNIQUE_OFF, ThresholdRecord, ValidationExample, ValidationExamples, candidate_values,
     dependent_required_f1, fit_threshold, fit_thresholds, grouping_ari, register_objective,
 )  # fmt: skip
 from jsinfer.learn.labels import derive_labels
@@ -83,6 +83,22 @@ def test_a_tie_goes_to_the_smallest_value(toy) -> None:
     spec = toy(lambda val, spec, value, companions: float(2 <= value <= 7), grid=lambda val: [7, 5, 3, 1])
     found = fit_threshold(spec, examples(ONE))
     assert isinstance(found, ThresholdRecord) and (found.value, found.objective_value) == (3.0, 1.0)
+
+
+def test_an_f1_of_zero_at_every_value_fits_nothing(toy) -> None:
+    # Nothing was decided right at any value, and the tie rule stored the smallest one, which accepts the most.
+    zero = toy(lambda val, spec, value, companions: 0.0, grid=lambda val: [7, 5, 3, 1])
+    spec = dataclasses.replace(zero, objective="F1 of a toy rule against the source schema")
+    register_objective(spec.objective, lambda val, spec, value, companions: 0.0, lambda held, config, data: examples(*held))
+    assert fit_threshold(spec, examples(ONE)) == Omission(spec.name, NOTHING_RIGHT)
+    # An objective that is no F1 may be 0 where the fit is good (the votes of a Labeling_Function): it is fitted as before.
+    found = fit_threshold(zero, examples(ONE))
+    assert isinstance(found, ThresholdRecord) and (found.value, found.objective_value) == (0.0, 0.0)
+    # And an F1 above 0 at one value is fitted.
+    register_objective("F1 of another toy rule", lambda val, spec, value, companions: float(value == 5), lambda held, config, data: examples(*held))  # noqa: PLR2004
+    found = fit_threshold(dataclasses.replace(zero, objective="F1 of another toy rule"), examples(ONE))
+    assert isinstance(found, ThresholdRecord) and (found.value, found.objective_value) == (5.0, 1.0)
+    assert all(name.startswith("F1 ") for name in OBJECTIVES if "F1" in name)  # the rule reads the name of the objective
 
 
 def test_the_values_tried(toy) -> None:

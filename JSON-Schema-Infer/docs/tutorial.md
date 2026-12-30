@@ -306,7 +306,7 @@ The settings you are most likely to want:
 
 | Setting | Effect |
 |---|---|
-| `model_bundle` | The trained models to use, by path |
+| `model_bundle` | The trained models to use: a bundle shipped with the package by its name (`bundles/default`), or a directory by its path. A directory with the name of a shipped bundle is given as `./bundles/default` |
 | `workers` | Number of processes. It changes the speed, never the result |
 | `input.unwrap_arrays` | Read an array in a `.json` file as many documents |
 | `input.ordering_key` | The field with the time of a document, for finding schema versions |

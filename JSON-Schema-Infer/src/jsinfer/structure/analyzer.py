@@ -235,7 +235,13 @@ class StructureAnalyzer:
         if ctx.enabled(SHARED_DEFS) or ctx.enabled(RECURSION):
             built.analyzed[built.node.nid] = Analyzed(view, (first, ctx.report.mark()))
             for branch in step.branches:
-                built.analyzed.setdefault(branch.node.nid, Analyzed(branch.objects))
+                held = branch.objects
+                if step.arrays is not None and len(step.branches) == 1 and branch.node is not built.node:
+                    # The one Record branch shares its schema object with the arrays of the Path (the scalars are a
+                    # Closed_Enum beside them): the node describes both, so it is listed with the rows of both. Listed
+                    # with the objects alone, a Shared_Definition inferred again from its sites lost the array part.
+                    held = view.subset(np.isin(view.array("jtype"), (int(JType.ARRAY), int(JType.OBJECT))))
+                built.analyzed.setdefault(branch.node.nid, Analyzed(held))
         variants = [branch.objects for branch in step.branches] if len(step.branches) > 1 else []
         return Built(built.node, built.records, analyzed=built.analyzed, definitions=built.definitions, variants=variants, entries=(first, ctx.report.mark()))
 
